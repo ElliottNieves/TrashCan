@@ -11,6 +11,7 @@
 !/play.ps1
 !/smoke.ps1
 !/Build-Kit.ps1
+!/Verify-Kit.py
 *.exe
 *.dll
 *.bin
@@ -38,3 +39,5 @@ __pycache__/
 
 !/av-options.ps1
 !/prepare-shaders.ps1
+!/docs/
+!/.github/

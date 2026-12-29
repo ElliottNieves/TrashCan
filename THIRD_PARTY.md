@@ -21,3 +21,22 @@ The [portable manifest](kit/portable.json) identifies the following archives in 
 The Windows kit uses the included build tools and the Universal CRT provided by Windows 10 and 11. Python uses its own bundled runtime files. The game statically links its C++ runtime. No Microsoft development toolset, Windows SDK, game data, firmware or RPCS3 binaries are included.
 
 [Upstream sources and hashes](kit/dependencies.json) are for release authors. Setup checks the [portable archive hashes](kit/portable.json) locally. The launcher does not fetch dependencies, send game paths or upload verification results.
+
+## People and provenance
+
+- The game, characters, logos, original graphics, physics content and sound belong to their respective rights holders. The [original release information](https://www.gamespress.com/Trash-Panic-35147) credits Japan Studio and Sony Computer Entertainment. No game assets, original middleware binaries or game-derived executable ship in this kit.
+- [Ned Heller and the ps3recomp contributors](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/CONTRIBUTORS.md) supply the lifters, runtime, system services and graphics foundation. Caner Saka contributed the live RSX draw engine, dispatch and shader work from Yakuza: Dead Souls EX. Credit also goes to sagemono for the earlier draw engine and n0madic for work including SPU image selection, D3D12 vertex program caching and save services. See the included `CONTRIBUTORS.md` for the individual fixes and other authors.
+- The pinned framework carries additional source notices, including Sean Barrett and contributors’ stb_image and stb_truetype headers, the envytools-derived RSX tiling work credited to Marcelina Kościelnicka, and the shader authors named above. Keep the in-file notices. The bundled framework is a subset of the pinned upstream tree. `kit/portable.py` selects unchanged files. [Local adaptations](docs/TECHNICAL.md) are separate build steps and overrides.
+- [RPCS3 contributors](https://github.com/RPCS3/rpcs3) provided technical references for font layouts (`src/font.inc`), recording memory requests and RSX semaphore initialisation (`src/resc.cpp`). Earlier development used RPCS3 for comparison. The precise historical reference revision was not recorded. The offline kit uses ps3recomp and contains no RPCS3 installation or PS3 firmware.
+- The quick-start layout draws on the examples of [Zelda 64: Recompiled](https://github.com/Zelda64Recomp/Zelda64Recomp) and [Unleashed Recompiled](https://github.com/hedge-dev/UnleashedRecomp). Neither is a runtime dependency.
+
+### Exact portable wheel versions
+
+| Wheel | Version | Wheel | Version |
+| --- | --- | --- | --- |
+| CMake | 4.5.1 | Ninja | 1.13.2 |
+| Capstone | 5.0.9 | Construct | 2.10.70 |
+| Colorama | 0.4.6 | tabulate | 0.10.0 |
+| tqdm | 4.70.2 | | |
+
+The archive hashes and source URLs above identify the actual inputs. The project-specific launcher, integration, testing and packaging were developed with ChatGPT Codex under the maintainer’s direction. That credit does not extend to any upstream work. Please [report a missing attribution](https://github.com/elliottn73/TrashCan/issues/new) with the affected file, upstream source and author.

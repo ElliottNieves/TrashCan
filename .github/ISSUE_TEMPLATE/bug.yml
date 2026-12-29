@@ -1,0 +1,56 @@
+name: Report a problem
+description: Setup, saves, controls, rendering, sound or gameplay
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Never attach game files, archives, keys, licences, generated code, saves or full logs. Remove personal paths, account names and private details.
+  - type: input
+    id: build
+    attributes:
+      label: Version or commit
+      description: See revision.txt in the launcher folder. Include the last working version if known.
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Base title ID, assets and text language
+      placeholder: NPUA80247, Japanese assets, French
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, CPU, GPU and driver
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Keyboard or controller model and backend
+      placeholder: USB Xbox controller, SDL3
+  - type: input
+    id: settings
+    attributes:
+      label: Resolution, FPS target, AA, artwork, cheats and other settings
+  - type: textarea
+    id: steps
+    attributes:
+      label: Shortest steps to reproduce
+      description: Mention the mode, stage, item, new or existing save and frequency. Say if it happens after relaunch.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Short redacted error excerpt
+      description: A few lines from .local/setup.log or the latest .err in .local/<TITLE_ID>/run. Replace personal paths with <private>. Leave blank if unsure.
+      render: text

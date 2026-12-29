@@ -28,7 +28,8 @@ if($LASTEXITCODE){throw 'A clean source checkout is required'}
 $inputs=git ls-tree -r --name-only HEAD
 if($LASTEXITCODE -or !$inputs){throw 'No source tree to package'}
 foreach($entry in $inputs){
-    if($entry -ceq 'src/trashcan.png'){continue}
+    if($entry -ceq 'src/trashcan.png' -or $entry -ceq 'Verify-Kit.py'){continue}
+    if($entry -cmatch '^docs/[A-Za-z0-9_.-]+\.md$|^\.github/ISSUE_TEMPLATE/bug\.yml$'){continue}
     if($entry -cmatch '^(\.gitignore|\.gitattributes|README\.md|THIRD_PARTY\.md|CHANGELOG\.md|Build-Kit\.ps1|av-options\.ps1|play\.ps1|prepare-shaders\.ps1|smoke\.ps1)$'){continue}
     if($entry -cnotmatch '^(kit|launcher|src)/[a-zA-Z0-9_./-]+\.(py|json|cs|xaml|c|cpp|cmake|h|hlsl|md|txt|ps1|inc|in)$' -or
        $entry -match '(^|/)(ppu_recomp|spu_recomp|tp_codec_.*\.inc|EBOOT|generated|\.local|\.cache|original)'){
@@ -37,7 +38,7 @@ foreach($entry in $inputs){
 }
 $dest=Join-Path $PSScriptRoot "TrashCan-$Version-win64.zip"
 # Only committed source in the public tree, the clean launcher and version marker.
-git archive --format=zip "--output=$dest" HEAD -- README.md CHANGELOG.md THIRD_PARTY.md kit src ':(exclude)kit/portable.py'
+git archive --format=zip "--output=$dest" HEAD -- README.md CHANGELOG.md THIRD_PARTY.md docs kit src ':(exclude)kit/portable.py'
 if($LASTEXITCODE){throw 'Release archive failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($dest,'Update')

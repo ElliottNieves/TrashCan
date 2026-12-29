@@ -74,6 +74,14 @@ def add(z, name, data):
 
 def framework(source, output):
     """Repack only build inputs, notices and credits from the pinned tree."""
+    # Includes imports, subprocesses and entry points referenced by upstream CMake.
+    tools = {"tools/"+name+".py" for name in (
+        "build_spu_workloads", "elf_parser", "extract_spu_images", "find_spu_functions",
+        "gen_hle_nids", "gen_imports", "gen_spu_workloads", "nid_database",
+        "ppu_disasm", "ppu_lifter", "ppu_loader", "spu_disasm", "spu_elf",
+        "spu_lifter", "spu_program_pipeline", "wrap_spu_elf",
+    )}
+    tools.add("tools/nid_from_protos.json")
     with zipfile.ZipFile(source) as src, zipfile.ZipFile(output,"w") as dst:
         for entry in sorted(src.infolist(),key=lambda e:e.filename):
             path = entry.filename.partition("/")[2]
@@ -82,9 +90,7 @@ def framework(source, output):
             if (path in ("LICENSE","CONTRIBUTORS.md","CITATION.cff","README.md","CMakeLists.txt")
                     or path.startswith(("cmake/","config/","include/","libs/","runtime/",
                                         "templates/project/","third_party/"))
-                    or (path.startswith("tools/") and path.count("/")==1
-                        and path.endswith((".py","nid_from_protos.json"))
-                        and path not in ("tools/pkg_extract.py","tools/prepare_yakuza_macos.py"))):
+                    or path in tools):
                 add(dst,entry.filename,src.read(entry))
 
 
