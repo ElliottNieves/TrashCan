@@ -63,7 +63,9 @@ Setup reads the selected files and works from private copies. It can identify a 
 
 Setup renders the left panel from the supplied title meshes and textures. The high-resolution portrait is cached locally. A copy containing only icons and metadata falls back to its console icon.
 
-Setup also generates **Enhanced** UI locally from matching display textures, including splash screens, menus, labels, manuals and results. The generator uses the offline toolchain. It reconstructs contours from the original pixels, so its results can differ from hand-finished artwork. Original artwork remains selectable. No retail images or generated texture packs travel with the kit.
+Setup also generates **Enhanced** UI from your own splash screens, menus, labels, manuals and results. It runs entirely offline without AI credits or an account. It applies small edge corrections to recognised splash screens and fits lettering and symbols to matching labels. Other revisions and languages use the textures from your copy with a general upscaling filter. Some lettering uses standard Windows fonts when available. Edges and lettering can differ slightly from the hand-finished previews.
+
+The kit includes processing instructions and no retail images or generated texture packs. You can switch back to **Original** artwork at any time.
 
 The player shares identical textures among editions in the same kit folder. The first start with another language or asset set may take longer while the launcher prepares missing textures. The cache uses lossless compression. It grows with the number of different textures used.
 
@@ -88,7 +90,7 @@ The decoder was checked against 5,013 calls from a local US game replay. The ove
 
 The builder translates the main PowerPC program and supported SPU jobs to native code. The player renders through Direct3D 12 and keeps the original 30 Hz simulation. It can render additional poses between simulation updates. Compatibility code implements PS3 system services and graphics commands. The audio worker calls the native decoder directly. The launcher leaves the general fallback for interpreting dynamically loaded SPU instructions disabled.
 
-This is a preview. Older hardware, sustained frame pacing, audio and rendering parity are still being evaluated. The player learns validated graphics pipeline descriptions and prepares them on subsequent launches. The first visit to a scene may still stutter. The kit uses your original artwork. Replacement artwork and prompt packs are excluded.
+This is a preview. Older hardware, sustained frame pacing, audio and rendering parity are still being evaluated. The player learns validated graphics pipeline descriptions and prepares them on subsequent launches. The first visit to a scene may still stutter.
 
 ## Updating and troubleshooting
 

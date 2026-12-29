@@ -53,11 +53,40 @@ class ArtworkTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ui_catalog.renderer_key(dds[:-1])
 
+    def test_sheet_recipes(self):
+        cases=[
+            ("splash/KIDOU_LOGO_03",1024,1024,"display",4),
+            ("title/PRESS_START_us",1024,256,"display",4),
+            ("menu/ACCEPT_us",128,64,"display",4),
+            ("menu/StaffRoll_1",512,4096,"display",2),
+            ("manual/Manual_fr_01",1024,1024,"display",4),
+            ("results/RANK_A",256,256,"display",4),
+            ("hud/head",512,512,"sharp",2),
+            ("hud/icon",32,32,"sharp",4),
+            ("title/oubei_mozi",1024,1024,"sharp",2),
+        ]
+        for label,w,h,mode,scale in cases:
+            with self.subTest(sheet=label):
+                self.assertEqual(ui_catalog.recipe(label,w,h),(mode,scale))
+
+    def test_calibration_invalidates_old_cache(self):
+        inputs=artwork.UI_SOURCES
+        with tempfile.TemporaryDirectory() as folder,patch.object(artwork,"SOURCE",Path(folder)):
+            for name in ("ui_fit.h","ui_edges.inc","ui_type.h","ui_ranks.h"):
+                self.assertIn(name,inputs)
+                path=Path(folder)/name
+                path.write_bytes(b"old")
+                prev=artwork.revision((name,))
+                path.write_bytes(b"new")
+                self.assertNotEqual(artwork.revision((name,)),prev)
+
     def test_cache_reuse_and_repair(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             code="a"*64
             def compile_ui(command,cwd,check):
+                self.assertEqual((cwd/"jobs.tsv").read_bytes(),
+                                 (code+"\tdisplay\t2\tmenu/sample\n").encode())
                 (cwd/(code+".tprgba")).write_bytes(struct.pack("<8sII",b"TPRGBA1",8,8)+bytes(256))
             with patch.object(artwork,"LOCAL",root),patch.object(artwork,"ui_folders",return_value=[]), \
                 patch.object(artwork,"ensure_compiler"),patch.object(artwork,"subprocess") as process, \

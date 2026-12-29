@@ -14,6 +14,7 @@ struct Vec {
 static float dot(Vec a,Vec b){return a.x*b.x+a.y*b.y;}
 static Vec unit(Vec a){return a*(1.f/sqrtf(max(dot(a,a),.000001f)));}
 #include "ui_metal.h"
+#include "ui_ranks.h"
 struct Node {
     int next[2]={-1,-1};
     Vec pos{};
@@ -196,6 +197,12 @@ static void matte(vector<Pixel>& src,int w,int h){
     }
 }
 static vector<Pixel> upscale(vector<Pixel>& src,int w,int h,int k,const string& label){
+    if(label.rfind("results/RANK_",0)==0 || label.rfind("results/SMALL_RANK_",0)==0){
+        auto letter=label.substr(label.find_last_of('_')+1);
+        if((letter.size()==1 && letter[0]>='A' && letter[0]<='E') ||
+           letter=="S" || letter=="SS" || letter=="SSS")
+            return rank_art(label,w*k,h*k);
+    }
     const bool still=label.rfind("ending/",0)==0 || label=="results/BAD_ENDING" ||
         label=="results/GOLD_GOMIBAKO_CLEAR_us" || label=="results/TOTAL_RESULT" ||
         label=="results/TRAINING_CLEAR" || label.rfind("menu/SS_mission",0)==0;

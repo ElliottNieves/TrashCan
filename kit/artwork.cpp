@@ -128,6 +128,8 @@ static Image readDDS(std::istream& f) {
 }
 #include "portrait.h"
 #include "ui_display.h"
+#include "ui_type.h"
+#include "ui_fit.h"
 
 // Work in a private staging directory. Only publish files after every
 // requested output has been checked by the caller.
@@ -158,6 +160,8 @@ struct Compressor {
     void save(const std::string& id,u32 w,u32 h,const std::vector<Pixel>& pixels){
         std::vector<u8> packed(pixels.size()*4);
         auto n=encode(state,pixels.data(),packed.size(),packed.data(),packed.size()-1);
+        auto stored=n?n:pixels.size()*4;
+        require(fs::space(".").available>=stored+16+(256u<<20),"More space is needed for Enhanced UI.");
         std::ofstream out(id+".tprgba",std::ios::binary);
         out.write(n?"TPRGBA2":"TPRGBA1",8);
         out.write((char*)&w,4);out.write((char*)&h,4);
@@ -174,13 +178,23 @@ static void buildUI(){
     while(std::getline(jobs,line)){
         auto tab=line.find('\t');
         require(tab==64 && line.find_first_not_of("0123456789abcdef")==tab,"Invalid texture key");
-        auto id=line.substr(0,64),label=line.substr(tab+1);
+        auto id=line.substr(0,64);
+        auto delim=line.find('\t',tab+1);
+        require(delim!=line.npos && delim+3<line.size() && line[delim+2]=='\t',"Invalid texture recipe");
+        auto mode=line.substr(tab+1,delim-tab-1),label=line.substr(delim+3);
+        int k=line[delim+1]-'0';
+        require((k==2 || k==4) && (mode=="sharp" || mode=="display"),"Unknown texture recipe");
         std::ifstream f(id+".dds",std::ios::binary);
         Image src=readDDS(f);
         int w=src.w,h=src.h;
         require((w<=1024 && h<=1024)||(w==512 && (h==2048 || h==4096)),"Unsupported interface dimensions");
-        int k=(h>1024 || (w*h>512*512 && label.rfind("splash/",0)!=0))?2:4;
-        auto dst=display_art::upscale(src.pixels,w,h,k,label);
+        require(h<=1024 || k==2,"Oversized staff roll");
+        std::vector<Pixel> dst;
+        if(!splash_fit::apply(id,src,k,dst)){
+            dst=mode=="sharp"?sharpen(enlarge(src.pixels,w,h,k),w*k,h*k,k):
+                              display_art::upscale(src.pixels,w,h,k,label);
+            marks::finish(id,label,dst,w,h,k);
+        }
         compressor.save(id,w*k,h*k,dst);
         if(++completed%25==0)std::cout<<"Preparing Enhanced UI  "<<completed<<" textures"<<std::endl;
     }
@@ -189,7 +203,23 @@ int main(int argc,char **argv)try{
     require(argc==2,"Expected operation");
     if(!strcmp(argv[1],"portrait"))portrait::Scene().render();
     else if(!strcmp(argv[1],"interface"))buildUI();
-    else if(!strcmp(argv[1],"verify"))verify();
+    else if(!strcmp(argv[1],"verify")){
+        verify();
+        Image blank{1024,1024,std::vector<Pixel>(1024*1024)};
+        std::vector<Pixel> out;
+        for(const auto& sheet:splash_fit::sheets){
+            require(!splash_fit::apply(sheet.key,blank,4,out) && out.empty(),
+                    "Blank texture accepted for edge fitting");
+            for(size_t j=0;j<sheet.count;j++){
+                const auto& h=sheet.hints[j];
+                require(h.edge>=-2 && h.edge<int(sheet.edges) &&
+                        std::abs(h.dx)<=256 && std::abs(h.dy)<=256,"Edge adjustment out of range");
+            }
+        }
+        require(!marks::calibrated(std::string(64,'0'),"menu/SELECT_us",256,64),
+                "Unknown prompt accepted for typography");
+        std::cout<<"PASS source-specific layout guards and edge correction bounds\n";
+    }
     else throw std::runtime_error("Unknown artwork operation");
     return 0;
 }catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}

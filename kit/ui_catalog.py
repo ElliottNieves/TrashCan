@@ -51,6 +51,22 @@ EXTRA = {
     "KIDOU_LOGO": ("splash", r"KIDOU_LOGO_01"),
 }
 
+# Preserve artwork embedded on mixed 3D sheets. The contour filter is for
+# flat display art, especially full-size manuals and result screens.
+_mixed=re.compile(
+    r"title/oubei_mozi|hud/(?:head|icon(?:_\d+)?|info|Outlamp|(?:hold|next)_vs0?)|"
+    r"menu/(?:(?:ma|mi|st\d|vs)_\w\w|Tuika_tex|Kanban_tex_.*|Res_tex_.*|name_\d)|"
+    r"results/(?:RANK|EGOECO|Rank_.*_\w\w)")
+
+
+def recipe(label,w,h):
+    if _mixed.fullmatch(label):
+        return ("sharp",4 if max(w,h)<=256 else 2)
+    if h>1024 or (w*h>512*512 and label.startswith(("hud/","title/"))):
+        return ("display",2)
+    return ("display",4)
+
+
 def renderer_key(dds, *, credits=False):
     """Mirror artpack.inc's TPA1 key for stock RSX DXT textures only."""
     if dds[:4] != b"DDS " or struct.unpack_from("<I", dds, 4)[0] != 124:

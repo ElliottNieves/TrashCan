@@ -32,10 +32,12 @@ MODELS={
 PORTRAIT_FILES=tuple("__Comp__/Title_"+name+".sdat" for name in ("Geom","Mat","Tex"))
 
 
-def revision():
-    sources=[SOURCE/name for name in ("artwork.cpp","portrait.h","ui_display.h","ui_metal.h",
-                                      "ui_catalog.py","artwork.py","../src/ui_bc.h")]
-    return hashlib.sha256(b"".join(p.read_bytes() for p in sources)).hexdigest()
+UI_SOURCES=("artwork.cpp","ui_display.h","ui_metal.h","ui_ranks.h","ui_type.h",
+            "ui_fit.h","ui_edges.inc","ui_catalog.py","../src/ui_bc.h")
+
+
+def revision(files=UI_SOURCES+("portrait.h","artwork.py")):
+    return hashlib.sha256(b"".join((SOURCE/name).read_bytes() for name in files)).hexdigest()
 
 
 def ensure_compiler():
@@ -47,7 +49,7 @@ def ensure_compiler():
     print("Preparing the local artwork tools",flush=True)
     with tempfile.TemporaryDirectory(dir=COMPILER.parent) as folder:
         tmp=Path(folder)/"artwork.exe"
-        subprocess.run(["clang++.exe","-O3","-std=c++17","-static",SOURCE/"artwork.cpp","-o",tmp],check=True)
+        subprocess.run(["clang++.exe","-O3","-std=c++17","-static",SOURCE/"artwork.cpp","-lgdiplus","-o",tmp],check=True)
         subprocess.run([tmp,"verify"],check=True)
         tmp.replace(COMPILER)
     stamp.write_text(version,encoding="ascii")
@@ -275,7 +277,7 @@ def textures(packs,language):
                 continue
             seen.add(code)
             label=category+"/"+name[:-4]
-            scale=2 if h>1024 or (w*h>512*512 and category!="splash") else 4
+            _,scale=ui_catalog.recipe(label,w,h)
             yield code,label,w,h,scale,dds
 
 
@@ -299,8 +301,7 @@ def interface(base,art,language):
     folder=LOCAL/"ui-enhanced"
     folder.mkdir(parents=True,exist_ok=True)
     packs=list(ui_folders(base,art))
-    version=hashlib.sha256(b"".join((SOURCE/p).read_bytes() for p in
-        ("artwork.cpp","ui_display.h","ui_metal.h","ui_catalog.py","../src/ui_bc.h"))).hexdigest()
+    version=revision(UI_SOURCES)
     signature=version+" "+language+" "+" ".join(d[k][1] for _,k,d in packs)
     stamp=folder/"active.txt"
     ready=folder/"ready.tsv"
@@ -323,8 +324,11 @@ def interface(base,art,language):
             if code in known and check_texture(folder/(code+".tprgba"),width,height):
                 continue
             (work/(code+".dds")).write_bytes(dds)
-            needed+=16+4*width*height
-            jobs.append((code,label,width,height))
+            # Only one active texture is encoded at a time. Compressed files
+            # go directly to the staging directory, never a full raw pack.
+            needed=max(needed,16+4*width*height)
+            mode,_=ui_catalog.recipe(label,w,h)
+            jobs.append((code,f"{mode}\t{k}\t{label}",width,height))
         if not rows:
             raise ValueError("No suitable UI textures found.")
         if shutil.disk_usage(folder).free<needed+(256<<20):

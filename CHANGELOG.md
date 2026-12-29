@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Improve Enhanced splash screens, title lettering, menu prompts and results. Fit recognised graphics to the local source and preserve scanlines on textured panels.
 - Ask which edition to build when a scan finds multiple versions. Show which editions need a readable executable or other missing files.
 - Show the selected base edition and rebuild warning before setup. List installed editions and mark the base on the Assets tab.
 - Render high-resolution launcher portraits locally from the supplied title scenes. Generate Enhanced UI textures offline and share the compressed cache across editions and languages.
