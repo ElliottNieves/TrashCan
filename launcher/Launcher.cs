@@ -216,6 +216,7 @@ internal sealed partial class Launcher {
         InitEditions();
         InitDisplay();
         InitControls();
+        InitSaves();
         var defaults=new[]{"size="+DefaultSize,"smooth","fullscreen","shadows","enhanced"};
         diskProfile=ReadDisk();
         Apply(diskProfile.Length==0?defaults:diskProfile);
@@ -537,6 +538,7 @@ internal sealed partial class Launcher {
         if(!On("swapFaces")||padStyle.SelectedIndex!=2||!On("boss")||focusMode.SelectedIndex!=0||hotkey!=114||keys[0]!=88||buttons[0]!=6||Slot()!=1||zone.Value!=12||strength.Value!=60||counter.SelectedIndex!=0||!On("shadows")||On("enhanced")!=Toggle("enhanced").IsEnabled)
             throw new Exception("Profile or display reset");
         if(!On("reach") || On("protect"))throw new Exception("Independent Mottainai reach");
+        Toggle("savesTab").IsChecked=true;preview("saves");
         Toggle("cheatsTab").IsChecked=true;preview("cheats");resetPage(Cheats);
         if(On("boss")||On("drops")||On("reach")||hotkey!=114||Slot()!=1)throw new Exception("Cheats reset");
         Toggle("displayTab").IsChecked=true;w.Hide();

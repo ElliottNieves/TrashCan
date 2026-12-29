@@ -1,5 +1,5 @@
 # Developer release command. End users open the included TrashCanLauncher.exe.
-param([switch]$Package,[string]$Version='0.5.0')
+param([switch]$Package,[string]$Version='0.6.0')
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if($Version -notmatch '^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$'){throw 'Invalid version'}
@@ -13,7 +13,7 @@ if((Get-FileHash $python).Hash -ne 'D1F04D990AEE1253D8569E8E5104E30FA9F5FA830899
     throw 'Python archive failed verification'
 }
 $refs=@('WPF\PresentationCore','WPF\PresentationFramework','WPF\WindowsBase','System.Xaml','System.Windows.Forms','System.IO.Compression','System.IO.Compression.FileSystem')|ForEach-Object{"/r:$fx\$_.dll"}
-$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions')|ForEach-Object{"launcher\$_.cs"}
+$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions','Saves')|ForEach-Object{"launcher\$_.cs"}
 $scripts=@('play.ps1','smoke.ps1','av-options.ps1','prepare-shaders.ps1')|ForEach-Object{"/resource:$_,$_"}
 $scripts+='/resource:launcher\pso_history.py,pso_history.py'
 $scripts+='/resource:THIRD_PARTY.md,THIRD_PARTY.md'

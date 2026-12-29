@@ -72,6 +72,22 @@ def add(z, name, data):
     z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
 
 
+def framework(source, output):
+    """Repack only build inputs, notices and credits from the pinned tree."""
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(output,"w") as dst:
+        for entry in sorted(src.infolist(),key=lambda e:e.filename):
+            path = entry.filename.partition("/")[2]
+            if entry.is_dir() or "tests" in path.split("/"):
+                continue
+            if (path in ("LICENSE","CONTRIBUTORS.md","CITATION.cff","README.md","CMakeLists.txt")
+                    or path.startswith(("cmake/","config/","include/","libs/","runtime/",
+                                        "templates/project/","third_party/"))
+                    or (path.startswith("tools/") and path.count("/")==1
+                        and path.endswith((".py","nid_from_protos.json"))
+                        and path not in ("tools/pkg_extract.py","tools/prepare_yakuza_macos.py"))):
+                add(dst,entry.filename,src.read(entry))
+
+
 def main():
     deps = json.loads(toolchain.LOCK.read_text())
     toolchain.CACHE.mkdir(exist_ok=True)
@@ -79,7 +95,12 @@ def main():
     for name,digest in expected.items():
         if name == ARCHIVE:
             continue
-        source = fetch((name,deps[name]))
+        if name=="ps3recomp.zip":
+            source=toolchain.CACHE/name
+            if not source.exists() or toolchain.sha(source)!=digest:
+                framework(fetch(("ps3recomp-upstream.zip",deps[name])),source)
+        else:
+            source = fetch((name,deps[name]))
         if toolchain.sha(source) != digest:
             raise ValueError("Unexpected version of "+name)
     if (toolchain.CACHE/ARCHIVE).is_file() and toolchain.sha(toolchain.CACHE/ARCHIVE)==expected[ARCHIVE]:

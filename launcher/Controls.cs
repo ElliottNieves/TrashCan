@@ -32,7 +32,7 @@ internal sealed partial class Launcher {
     readonly ComboBox[] padFields=new ComboBox[16];
     readonly Button[] keyFields=new Button[16];
     readonly string[] panes={"displayPane","controlsPane","cheatsPane","assetsPane","bindingPane"};
-    const int Display=0,Controls=1,Cheats=2,Assets=3,Pad=4,KeyboardPage=5;
+    const int Display=0,Controls=1,Cheats=2,Assets=3,Pad=4,KeyboardPage=5,Saves=6;
     int section,capture=-2,hotkey=112;
     bool writing;
     ComboBox counter,padStyle,focusMode;
@@ -110,7 +110,10 @@ internal sealed partial class Launcher {
     void Page(int page){
         CancelListen();section=page;
         for(int i=0;i<panes.Length;i++)Find<StackPanel>(panes[i]).Visibility=
-            i==Math.Min(page,Pad)?Visibility.Visible:Visibility.Collapsed;
+            page!=Saves && i==Math.Min(page,Pad)?Visibility.Visible:Visibility.Collapsed;
+        ShowElement("sectionFooter",page!=Saves);
+        ShowElement("savesPane",page==Saves);
+        if(page==Saves){ReadSaves();return;}
         var name=new[]{"display","controls","cheats","regional settings","controller buttons","keyboard bindings"}[page];
         Find<Button>("resetSection").Content="Reset "+name+" to defaults";
         if(page>=Pad)BuildBindings();

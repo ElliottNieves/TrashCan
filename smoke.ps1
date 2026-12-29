@@ -283,6 +283,15 @@ if($Interactive) { "jobLanes=$JobLanes xInputOnly=$XInputOnly timerWaitUs=$env:P
 "pipelines=$env:TP_PSO_WARM returnCamera=$env:TP_RETURN_CAMERA stagePair=$env:TP_STAGE_PAIRS phone=$env:TP_PHONE_MOTION phoneShape=$env:TP_PHONE_SHAPE"| Add-Content "$log.settings"
 "sharedCamera=$env:TP_SHARED_CAMERA fragments=$env:TP_STATIC_FRAGMENT coffin=$env:TP_COFFIN_MOTION scenery=$env:TP_SCENERY_CAMERA surfaceCamera=$env:TP_SURFACE_CAMERA sign=$env:TP_SIGN_SKIN score=$env:TP_SCORE_MOTION oilSnapshot=$env:TP_OIL_SNAPSHOT oilPoints=$env:TP_OIL_POINTS oilSurface=$env:TP_OIL_SURFACE stall=$env:TP_STALL_POSE" | Add-Content "$log.settings"
 "mfcCache=$env:SPU_MFC_LOOKUP_CACHE interior=$env:TP_GRID_INTERIOR advect=$env:TP_ADVECT_FAST rowWide=$env:TP_ROW_WIDE avx2=$env:TP_TEXTURE_AVX2" | Add-Content "$log.settings"
+if ($Interactive) {
+    $slot = & "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\saves.py" $edition prepare
+    if($LASTEXITCODE -or !$slot -or $slot -notmatch '^[A-Za-z0-9][A-Za-z0-9 _-]{0,29}$'){
+        throw 'Unable to prepare your save. Open Saves and select another slot or restore a backup.'
+    }
+    # The working directory is .local/<base>/run. Use a short ASCII path
+    # for the upstream runtime, including when the installation path is long.
+    $env:PS3_GAMEDATA_ROOT="../../../saves/$slot"
+}
 $proc = Start-Process -FilePath "$gameRoot\$program" -ArgumentList ('"'+$elf+'"') -WorkingDirectory $run -WindowStyle $style -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
 if ($Interactive) {
  "pid=$($proc.Id) result=interactive" | Add-Content "$log.settings"

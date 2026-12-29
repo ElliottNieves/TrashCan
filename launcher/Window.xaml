@@ -36,7 +36,7 @@
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Foreground" Value="#B1C1D4"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
-   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="FontSize" Value="14"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
     <!-- Keep the whole column clickable. Only the label gets a highlight. -->
     <Grid Background="Transparent" Height="40">
@@ -197,11 +197,12 @@
     </Button>
     <Border DockPanel.Dock="Right" Width="1" Background="#314056" Height="24" Margin="10,0,12,0"/>
     <TextBlock x:Name="setupTitle" DockPanel.Dock="Left" Margin="16,0,0,0" Text="Setup" Visibility="Collapsed" FontSize="29" FontWeight="Bold" VerticalAlignment="Center"/>
-    <UniformGrid x:Name="tabs" Columns="4" VerticalAlignment="Center">
+    <UniformGrid x:Name="tabs" Columns="5" VerticalAlignment="Center">
      <RadioButton x:Name="displayTab" Style="{StaticResource settingsTab}" Content="Display" IsChecked="True"/>
      <RadioButton x:Name="assetsTab" Style="{StaticResource settingsTab}" Content="Assets"/>
      <RadioButton x:Name="controlsTab" Style="{StaticResource settingsTab}" Content="Controls"/>
      <RadioButton x:Name="cheatsTab" Style="{StaticResource settingsTab}" Content="Cheats"/>
+     <RadioButton x:Name="savesTab" Style="{StaticResource settingsTab}" Content="Saves"/>
     </UniformGrid>
    </DockPanel>
    <Grid Grid.Column="1" Margin="32,90,42,25">
@@ -428,6 +429,31 @@
       <UniformGrid x:Name="bindingRows" Columns="2" Rows="8" Margin="-6,0,-6,10"/>
       <TextBlock x:Name="bindHint" FontSize="13" Foreground="#A9B9CE" TextWrapping="Wrap"/>
      </StackPanel>
+     <StackPanel x:Name="savesPane" Visibility="Collapsed">
+      <TextBlock Text="Save files" FontSize="25" FontWeight="Bold"/>
+      <TextBlock Text="Choose a slot before playing. Progress stays with the slot when you switch artwork or language." Foreground="#B8CDDF" TextWrapping="Wrap" Margin="0,4,0,16" FontSize="13"/>
+      <TextBlock Style="{StaticResource caption}" Text="ACTIVE SAVE"/>
+      <ComboBox x:Name="saveList" Height="39" AutomationProperties.Name="Active save"/>
+      <TextBlock x:Name="saveStatus" Foreground="#B8CDDF" FontSize="13" Margin="0,5,0,15" TextWrapping="Wrap"/>
+      <TextBlock Style="{StaticResource caption}" Text="NEW SLOT"/>
+      <DockPanel>
+       <Button x:Name="createSave" DockPanel.Dock="Right" Width="102" Height="38" Background="#234266" Margin="8,0,0,0" Content="Create"/>
+       <TextBox x:Name="slotName" MaxLength="30" Padding="8,0" Background="#152131" Foreground="White" CaretBrush="White" BorderBrush="#354760" VerticalContentAlignment="Center" AutomationProperties.Name="New slot name"/>
+      </DockPanel>
+      <TextBlock Text="Enter a name to start fresh or restore a backup into a new slot." Foreground="#B8CDDF" TextWrapping="Wrap" FontSize="13" Margin="0,5,0,12"/>
+      <UniformGrid Columns="2">
+       <Button x:Name="backupSave" Background="#192B40" Margin="0,0,4,0" Height="38" Content="Back up to ZIP"/>
+       <Button x:Name="restoreSave" Background="#192B40" Margin="4,0,0,0" Height="38" Content="Restore from ZIP"/>
+      </UniformGrid>
+      <Button x:Name="openSaves" HorizontalAlignment="Left" Foreground="#91CCFF" Margin="0,7,0,14" Height="26" Content="Open saves folder"/>
+      <TextBlock Style="{StaticResource caption}" Text="REGIONAL EXPORT"/>
+      <DockPanel>
+       <Button x:Name="exportRecord" Width="102" Height="38" Background="#192B40" Margin="8,0,0,0" DockPanel.Dock="Right" Content="Export"/>
+       <ComboBox x:Name="exportRegion" Height="38" AutomationProperties.Name="Region for raw export"/>
+      </DockPanel>
+      <TextBlock Text="Exports a raw GOMI-REC in a region-named folder. PS3 consoles require additional save data. Use ZIP for PC backups." TextWrapping="Wrap" FontSize="13" Foreground="#B8CDDF" Margin="0,6,0,0"/>
+      <TextBlock x:Name="saveFeedback" Foreground="#F4BD6B" FontSize="13" Margin="0,10,0,0" TextWrapping="Wrap" MaxHeight="60"/>
+     </StackPanel>
      <StackPanel x:Name="cheatsPane" Visibility="Collapsed">
       <TextBlock x:Name="cheatsTitle" Style="{StaticResource caption}" Text="CHEATS"/>
       <CheckBox x:Name="drops" Content="Unlimited drops"/>
@@ -445,7 +471,7 @@
       <CheckBox x:Name="reach" Content="Unlimited Mottainai reach"/>
       <TextBlock Text="Helpers can grab Mottainai at any height in the bin." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,0"/>
      </StackPanel>
-     <Border BorderThickness="0,1,0,0" BorderBrush="#2B384B" Margin="0,18,0,0" Padding="0,6,0,0">
+     <Border x:Name="sectionFooter" BorderThickness="0,1,0,0" BorderBrush="#2B384B" Margin="0,18,0,0" Padding="0,6,0,0">
       <Button x:Name="resetSection" HorizontalAlignment="Right" Foreground="#9CCFFF" Padding="6,6,0,6"
               FontSize="13" ToolTip="Restore only this section to its defaults"/>
      </Border>
