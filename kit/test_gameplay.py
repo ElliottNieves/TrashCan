@@ -82,6 +82,17 @@ class GameplayBuild(unittest.TestCase):
             code=[title for title,files in data.items() if "USRDIR/EBOOT.elf" in files]
             return code,tools,lift,link
 
+    def test_multiple_copies_need_an_explicit_choice(self):
+        with self.assertRaisesRegex(ValueError,"Choose a base edition"):
+            self.setup_game()
+        self.assertFalse((self.root/".local/build-edition.txt").exists())
+
+    def test_base_choices_explain_missing_files(self):
+        items=[SimpleNamespace(title=t,ready=not missing,missing=missing) for t,missing in
+               [(regions.US,[]),(regions.EU,["USRDIR/EBOOT.elf"]),(regions.JP,["PARAM.SFO"])]]
+        self.assertEqual(build.base_options(items),
+                         "BaseOptions NPUA80247=ready NPEA00122=elf NPJA00042=incomplete")
+
     def test_multiple_complete_copies(self):
         for title in regions.PROFILES:
             code,tools,lift,link=self.setup_game("--edition",title)

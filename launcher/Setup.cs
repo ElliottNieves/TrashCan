@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using UniformGrid=System.Windows.Controls.Primitives.UniformGrid;
 using System.Windows.Media;
 using Forms=System.Windows.Forms;
 using System.Text.RegularExpressions;
@@ -98,7 +99,7 @@ internal sealed partial class Launcher {
                         lock(file){
                             file.WriteLine(line);
                             if(line.StartsWith("Setup failed. "))reason=line.Length>220?"The build stopped. See the local setup log.":line;
-                            if(line.StartsWith("Buildable ")||line.StartsWith("Preview ")||line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
+                            if(line.StartsWith("BaseOptions ")||line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
                                line.StartsWith("Matching ")||line.StartsWith("Translating ")||line.StartsWith("Compiling ")||
                                line.StartsWith("Build complete")||line.StartsWith("  ... emitting ")||
                                (line.StartsWith("[") && line.Contains("] Building "))){
@@ -170,8 +171,6 @@ internal sealed partial class Launcher {
         };
         Find<Button>("clearSelection").Click+=delegate{
             sources=new string[0];
-            preferredBuild=null;
-            validated=false;
             UpdateSelection();
             ShowElement("setupArt",true);
             ShowElement("editionBadge",false);
@@ -179,15 +178,6 @@ internal sealed partial class Launcher {
             Find<ProgressBar>("buildProgress").Value=0;
             Feedback("Waiting for your game files.");
             UpdateBuildButton();
-        };
-        var choice=Find<ComboBox>("buildChoice");
-        StyleChoice(choice);
-        choice.SelectionChanged+=(s,e)=>{
-            if(choice.SelectedIndex>=0){
-                preferredBuild=candidates[choice.SelectedIndex];
-                PreviewEdition(preferredBuild);
-                if(!checking)UpdateBuildButton();
-            }
         };
         w.AllowDrop=true;
         w.DragOver+=(s,e)=>{
@@ -202,7 +192,7 @@ internal sealed partial class Launcher {
         };
         w.Closing+=(s,e)=>{if(checking)e.Cancel=true;};
         UpdateBuildButton();
-        var primary=preferredBuild=BuildEdition();
+        var primary=BuildEdition();
         var previous=editions.OrderBy(id=>id==primary?0:1).Select(id=>At(@"original\"+id)).Where(folder=>File.Exists(Path.Combine(folder,@"USRDIR\EBOOT.elf"))).ToArray();
         if(previous.Length>0){
             Find<TextBlock>("setupTitle").Text="Update your build";
@@ -221,33 +211,68 @@ internal sealed partial class Launcher {
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
     void UpdateSelection(){
+        validated=false;
+        preferredBuild=null;
         bool any=sources.Length!=0;
         Find<Button>("pickFolder").Content=any?"Add folder":"Choose folder";
         Find<Button>("pickFile").Content=any?"Add files":"Choose files";
         Find<TextBlock>("sourcePath").Text=!any?"Drop folders, files or ZIPs here":sources.Length==1?sources[0]:sources.Length+" files or folders selected";
         Find<TextBlock>("sourcePath").ToolTip=any?string.Join("\n",sources.Take(10))+(sources.Length>10?"\n…":""):null;
         Find<TextBlock>("baseNotice").Text="Choose your base edition";
-        Find<ComboBox>("buildChoice").Items.Clear();
+        Find<UniformGrid>("buildChoice").Children.Clear();
         candidates=new string[0];
         ShowElement("buildChoice",false);
+        ShowElement("localBuildLabel",true);
     }
     void SelectGame(params string[] selected){
         if(checking || !settingUp)return;
         sources=MergePaths(sources,selected);
         UpdateSelection();
-        validated=false;
         if(sources.Length!=0)CheckSelection();
         else{UpdateBuildButton();Feedback("Choose a local file or folder.",true);}
     }
-    void PreviewEdition(string id){
-        if(!editions.Contains(id))return;
-        var path=At(@".local\preview\"+id+@"\ICON0.PNG");
-        if(!File.Exists(path))return;
-        PaintEdition(id,path);
-        ShowElement("setupArt",false);
+    void SelectBase(string id){
+        if(!candidates.Contains(id))return;
+        preferredBuild=id;
         string region=regions[Array.IndexOf(editions,id)];
         Find<TextBlock>("region").Text=region+"   /   "+id;
         Find<TextBlock>("baseNotice").Text="Base game   ·   "+region;
+        var path=At(@".local\preview\"+id+@"\ICON0.PNG");
+        if(File.Exists(path)){
+            PaintEdition(id,path);
+            ShowElement("setupArt",false);
+        }
+        if(!checking)UpdateBuildButton();
+    }
+    void ShowBases(string options){
+        var entries=options.Split(' ');
+        var found=editions.Where(id=>entries.Any(item=>item.StartsWith(id+"="))).ToArray();
+        candidates=found.Where(id=>entries.Contains(id+"=ready")).ToArray();
+        if(found.Length==1 && candidates.Length==1){SelectBase(found[0]);return;}
+        var grid=Find<UniformGrid>("buildChoice");
+        grid.Children.Clear();
+        ShowElement("buildChoice",found.Length>1);
+        ShowElement("localBuildLabel",found.Length<=1);
+        Find<TextBlock>("region").Text=found.Length==1?
+            regions[Array.IndexOf(editions,found[0])]+"   /   "+found[0]:
+            found.Length+" editions found   ·   "+candidates.Length+" ready to build";
+        Find<TextBlock>("baseNotice").Text=candidates.Length==0?"Base game files needed":"Choose your base edition";
+        foreach(var id in found){
+            string label=regions[Array.IndexOf(editions,id)];
+            bool ready=candidates.Contains(id);
+            string detail=ready?id+(Experimental(id)?"  ·  Preview":""):
+                entries.Contains(id+"=elf")?"Needs EBOOT.elf":"Missing files";
+            var lines=new StackPanel();
+            lines.Children.Add(new TextBlock{Text=label,FontSize=13,HorizontalAlignment=HorizontalAlignment.Center});
+            lines.Children.Add(new TextBlock{Text=detail,FontSize=11,FontWeight=FontWeights.Normal,
+                HorizontalAlignment=HorizontalAlignment.Center});
+            var option=new RadioButton{GroupName="baseEdition",Content=lines,Tag=id,IsEnabled=ready,
+                Margin=new Thickness(0,6,0,0),ToolTip=label+"   /   "+id};
+            System.Windows.Automation.AutomationProperties.SetName(option,label+" "+detail);
+            ToolTipService.SetShowOnDisabled(option,true);
+            option.Checked+=(s,e)=>SelectBase(id);
+            grid.Children.Add(option);
+        }
     }
     void Feedback(string message,bool error=false){
         var text=Find<TextBlock>("buildStatus");
@@ -255,13 +280,15 @@ internal sealed partial class Launcher {
         text.ToolTip=message;
         text.Foreground=new SolidColorBrush(error?Color.FromRgb(255,158,131):Color.FromRgb(193,211,233));
     }
+    bool CanBuild {get{return !checking && validated && candidates.Contains(preferredBuild);}}
     void UpdateBuildButton(){
         if(!settingUp)return;
-        Find<Button>("play").IsEnabled=!checking && validated;
+        Find<Button>("play").IsEnabled=CanBuild;
         Find<Button>("clearSelection").IsEnabled=sources.Length!=0 && !checking;
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
-            if(validated)Feedback(Experimental(preferredBuild)?
+            if(validated && !CanBuild)Feedback("Choose a base edition above to enable Build.");
+            else if(CanBuild)Feedback(Experimental(preferredBuild)?
                 "Preview edition. Ready to build.":"Ready to build from the selected edition.");
         }
     }
@@ -271,6 +298,7 @@ internal sealed partial class Launcher {
         Find<StackPanel>("setupPane").IsEnabled=!busy;
         var bar=Find<ProgressBar>("buildProgress");
         bar.IsIndeterminate=busy && inspect;
+        if(!busy && inspect)bar.Value=0;
         if(busy){
             bar.Value=0;
             Find<TextBlock>("launchText").Text=inspect?"Checking files…":"Building…";
@@ -279,19 +307,8 @@ internal sealed partial class Launcher {
     }
     void Step(string message){
         if(!settingUp || !checking)return;
-        if(message.StartsWith("Buildable ")){
-            var choice=Find<ComboBox>("buildChoice");
-            candidates=message.Substring(10).Split(' ').Where(editions.Contains).Distinct().ToArray();
-            foreach(var id in candidates)choice.Items.Add("Base game   ·   "+regions[Array.IndexOf(editions,id)]+"   /   "+id+(Experimental(id)?"   ·   Preview":""));
-            ShowElement("buildChoice",candidates.Length>1);
-            if(candidates.Length>0)choice.SelectedIndex=Math.Max(0,Array.IndexOf(candidates,preferredBuild));
-            return;
-        }
-        if(message.StartsWith("Preview ")){
-            PreviewEdition(message.Substring(8).Split(' ')[0]);
-            return;
-        }
-        if(message.StartsWith("Detected ")){Find<TextBlock>("region").Text=message.Substring(9);return;}
+        if(message.StartsWith("BaseOptions ")){ShowBases(message.Substring("BaseOptions ".Length));return;}
+        if(message.StartsWith("Detected "))return;
         var bar=Find<ProgressBar>("buildProgress");
         double progress=bar.Value;
         var m=Regex.Match(message,@"^Compiling (\d+)/(\d+)");
@@ -315,10 +332,11 @@ internal sealed partial class Launcher {
         Busy(true,true);
         try{
             await Task.Run(()=>Install(sources[0],Notify,true,null,false,sources.Skip(1).ToArray()));
-            validated=true;
+            validated=candidates.Length>0;
+            if(!validated)Feedback("No base edition is ready. Check the setup log.",true);
         }catch(Exception ex){
             if(Find<TextBlock>("region").Text=="Checking release…")Find<TextBlock>("region").Text="No supported game detected";
-            Feedback(ex.Message,true);
+            Feedback(ex.Message.StartsWith("Setup failed. ")?ex.Message.Substring("Setup failed. ".Length):ex.Message,true);
         }finally{
             Find<Button>("buildLog").IsEnabled=File.Exists(At(@".local\setup.log"));
             Busy(false,true);
@@ -328,7 +346,7 @@ internal sealed partial class Launcher {
         w.Dispatcher.Invoke(new Action(()=>Step(line)));
     }
     async void BuildGame(){
-        if(!settingUp || checking || !validated)return;
+        if(!settingUp || !CanBuild)return;
         if(Process.GetProcessesByName("TrashCanPlayer").Length!=0){
             Feedback("Close the running game before building.",true);
             return;

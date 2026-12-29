@@ -193,7 +193,7 @@
    <Grid Grid.Column="1" Margin="32,90,42,25">
     <StackPanel x:Name="setupPane" Visibility="Collapsed">
      <TextBlock x:Name="setupTitle" Text="Set up TrashCan" FontWeight="Bold" FontSize="29"/>
-     <TextBlock Text="Choose your own legally obtained, decrypted copy. The game is built on this PC and your files stay here." TextWrapping="Wrap" Margin="0,7,0,20" Foreground="#AEC0D6"/>
+     <TextBlock Text="Choose your own legally obtained, decrypted copy. The game is built on this PC and your files stay here." TextWrapping="Wrap" Margin="0,7,0,14" Foreground="#AEC0D6"/>
      <TextBlock Text="GAME FILES" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
      <Border Background="#142132" CornerRadius="7" Margin="0,8,0,8" Padding="13,12" BorderBrush="#334D68" BorderThickness="1">
       <StackPanel>
@@ -206,20 +206,20 @@
       <Button x:Name="pickFile" Content="Choose files" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
      </UniformGrid>
      <Button x:Name="clearSelection" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
-     <ComboBox x:Name="buildChoice" Height="38" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.Name="Edition to build"/>
      <Border Background="#241F19" BorderBrush="#684C26" BorderThickness="1" Padding="12,10" CornerRadius="7">
       <StackPanel>
        <TextBlock x:Name="baseNotice" Text="Choose your base edition" Foreground="#FFBC55" FontWeight="SemiBold" FontSize="15"/>
-       <TextBlock Text="The edition you build during setup becomes your base game. Changing it later requires a rebuild." Foreground="#F6E5CC" TextWrapping="Wrap" FontSize="14" Margin="0,3,0,0"/>
-       <TextBlock Text="You can add artwork, sounds and languages at any time." Foreground="#D2BFA1" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
+       <UniformGrid x:Name="buildChoice" Columns="2" Margin="-4,2,-4,3" Visibility="Collapsed" AutomationProperties.Name="Base edition"/>
+       <TextBlock Text="Changing your base edition later requires a rebuild." Foreground="#F6E5CC" TextWrapping="Wrap" FontSize="14" Margin="0,3,0,0"/>
+       <TextBlock Text="Other editions can supply artwork, sounds and languages." Foreground="#D2BFA1" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
       </StackPanel>
      </Border>
-     <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,15,0,0">
+     <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
       <StackPanel>
-       <TextBlock Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold"/>
+       <TextBlock x:Name="localBuildLabel" Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold"/>
        <TextBlock x:Name="toolInfo" Text="8 GB free recommended for one edition. Offline build with native audio. No firmware or emulator needed. See THIRD_PARTY.md." Foreground="#A7BBD4" Margin="0,6,0,12" TextWrapping="Wrap" FontSize="13"/>
        <ProgressBar x:Name="buildProgress" Height="5" Foreground="#FFAD31" Background="#29394B" BorderThickness="0" Maximum="100"/>
-       <TextBlock x:Name="buildStatus" Foreground="#C1D3E9" Text="Waiting for your game files." TextWrapping="Wrap" Margin="0,9,0,0" MaxHeight="74" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="buildStatus" Foreground="#C1D3E9" Text="Waiting for your game files." TextWrapping="Wrap" Margin="0,9,0,0" MaxHeight="42" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
      </Border>
     </StackPanel>

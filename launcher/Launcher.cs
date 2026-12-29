@@ -265,29 +265,48 @@ internal sealed partial class Launcher {
            !next.Command().Contains("-SkipIntro"))throw new Exception("Next launch lost live settings "+ready);
         next.w.Close();
     }
-    void TestImportChoices(){
+    static void TestImportChoices(string settings){
         var first=new Launcher(settings,true);
         try{
             first.sources=MergePaths(new[]{home},new[]{home,At("revision.txt")});
-            first.UpdateSelection();
-            first.checking=true;
-            first.preferredBuild=editions[1];
-            first.Step("Buildable "+string.Join(" ",editions));
-            var box=first.Find<ComboBox>("buildChoice");
-            if(box.Visibility!=Visibility.Visible || box.SelectedIndex!=1 || first.sources.Length!=2)
+            Action<string> scan=result=>{
+                first.UpdateSelection();
+                first.Busy(true,true);
+                first.Step("BaseOptions "+result);
+                first.validated=first.candidates.Length>0;
+                first.Busy(false,true);
+            };
+            var box=first.Find<UniformGrid>("buildChoice");
+            var play=first.Find<Button>("play");
+            scan(editions[1]+"=ready");
+            if(!play.IsEnabled || first.preferredBuild!=editions[1] || box.Visibility!=Visibility.Collapsed)
+                throw new Exception("Single edition selection");
+            scan(string.Join(" ",editions.Reverse().Select(id=>id+"=ready")));
+            if(box.Visibility!=Visibility.Visible || box.Children.Count!=4 || first.sources.Length!=2 ||
+               first.preferredBuild!=null || play.IsEnabled)
                 throw new Exception("Multiple edition selection");
-            box.SelectedIndex=2;
-            if(first.preferredBuild!=editions[2])throw new Exception("Change of build edition");
-            first.checking=false;
-            first.validated=true;
-            first.UpdateBuildButton();
+            for(int i=0;i<editions.Length;i++){
+                ((RadioButton)box.Children[i]).IsChecked=true;
+                if(!play.IsEnabled || first.preferredBuild!=editions[i] ||
+                    !first.Find<TextBlock>("region").Text.Contains(editions[i]))
+                    throw new Exception("Change of build edition");
+            }
+            scan(editions[1]+"=elf "+editions[2]+"=incomplete "+editions[3]+"=elf");
+            if(play.IsEnabled || first.preferredBuild!=null || box.Children.Count!=3 ||
+                box.Children.OfType<RadioButton>().Any(option=>option.IsEnabled))
+                throw new Exception("Incomplete base editions");
+            scan(editions[0]+"=ready "+editions[1]+"=elf");
+            if(play.IsEnabled || !box.Children[0].IsEnabled || box.Children[1].IsEnabled)
+                throw new Exception("Mixed base editions");
+            ((RadioButton)box.Children[0]).IsChecked=true;
+            if(!play.IsEnabled || first.preferredBuild!=editions[0])throw new Exception("Select complete base");
             first.Find<Button>("clearSelection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if(first.sources.Length!=0 || first.validated || first.Find<Button>("play").IsEnabled ||
+            if(first.sources.Length!=0 || first.validated || first.preferredBuild!=null || play.IsEnabled ||
                box.Visibility!=Visibility.Collapsed)throw new Exception("Clear import");
         }finally{first.checking=false;first.w.Close();}
     }
     void Test(bool sync){
-        TestImportChoices();
+        TestImportChoices(settings);
         if(File.Exists(settings))throw new Exception("Startup changed preferences");
         w.ShowActivated=false;w.ShowInTaskbar=false;w.Opacity=0;
         w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-16000;w.Top=-16000;
@@ -313,12 +332,8 @@ internal sealed partial class Launcher {
         SwitchPage(true);
         Find<TextBlock>("launchText").Text="Build";
         preview("initial-setup");
-        var baseChoice=Find<ComboBox>("buildChoice");
-        StyleChoice(baseChoice);
-        baseChoice.Items.Add("Base game   ·   "+regions[Array.IndexOf(editions,buildEdition)]+"   /   "+buildEdition);
-        baseChoice.SelectedIndex=0;
-        ShowElement("buildChoice",true);
-        PreviewEdition(buildEdition);
+        ShowBases(string.Join(" ",editions.Select(id=>id+"=ready")));
+        ((RadioButton)Find<UniformGrid>("buildChoice").Children[Array.IndexOf(editions,buildEdition)]).IsChecked=true;
         Feedback("Ready to build from the selected edition.");
         preview("base-notice");
         var notice=Find<TextBlock>("buildStatus");
@@ -544,7 +559,8 @@ internal sealed partial class Launcher {
     }
     [STAThread] static int Main(string[] args){
         bool sync=args.Length==1 && args[0]=="--test-sync";
-        bool test=sync || (args.Length==1 && args[0]=="--test");
+        bool testSetup=args.Length==1 && args[0]=="--test-setup";
+        bool test=sync || testSetup || (args.Length==1 && args[0]=="--test");
         try{
             var app=new Application();
             string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".local");
@@ -552,13 +568,23 @@ internal sealed partial class Launcher {
                 app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
                 Directory.CreateDirectory(local);
                 string temporary=Path.Combine(local,"launcher-test-"+Guid.NewGuid().ToString("N")+".ini");
-                try{new Launcher(temporary).Test(sync);}
+                try{
+                    if(testSetup)TestImportChoices(temporary);
+                    else new Launcher(temporary).Test(sync);
+                }
                 finally{File.Delete(temporary);}
                 return 0;
             }
             Directory.CreateDirectory(local);
             if(args.Length>=2 && (args[0]=="--setup" || args[0]=="--inspect")){
-                Install(args[1],s=>{},args[0]=="--inspect",null,false,args.Skip(2).ToArray());
+                int option=Array.IndexOf(args,"--edition");
+                string selected=null;
+                if(option>=0){
+                    if(args[0]!="--setup" || option<2 || option!=args.Length-2 || !editions.Contains(args[option+1]))
+                        throw new ArgumentException("Use --setup followed by the input paths and --edition TITLE_ID.");
+                    selected=args[option+1];
+                }
+                Install(args[1],s=>{},args[0]=="--inspect",selected,false,args.Take(option<0?args.Length:option).Skip(2).ToArray());
                 return 0;
             }
             app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
