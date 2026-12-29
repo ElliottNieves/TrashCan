@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- Choose regional artwork separately from in-game language. Setup and the Assets tab preview artwork from the supplied copy, with additional logo choices for the Asian release.
+- Use translations embedded in the installed game, including menus, descriptions and manual pages where available.
+- Add several editions by folder or ZIP. Setup distinguishes verified build inputs from supplemental artwork. The installed executable and save location stay fixed.
+- Only North America 01.00 is verified as a standalone build.
+
 ## 0.5.0
 
 - An original blue trash-can icon identifies the launcher and player.

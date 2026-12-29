@@ -148,6 +148,7 @@ internal sealed partial class Launcher {
         // Let the child shell initialize the default path for its own edition.
         info.EnvironmentVariables.Remove("PSModulePath");
         ControlEnvironment(info);
+        using(var guard=new FileStream(At(@".local\setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
         using(var p=Process.Start(info)){
             var log=p.StandardOutput.ReadToEndAsync();
             var err=p.StandardError.ReadToEndAsync();
@@ -295,7 +296,28 @@ internal sealed partial class Launcher {
         if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=SelectedEdition)
             throw new Exception("Edition or language selection");
         preview("assets");
+        for(int i=0;i<gameAssets.Items.Count;i++){
+            gameAssets.SelectedIndex=i;
+            CheckSaved("game assets");
+            ControlEnvironment(options);
+            if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=installedEditions[i] ||
+               options.EnvironmentVariables["TP_BUILD_EDITION"]!=buildEdition)throw new Exception("Regional settings changed one another");
+            gameLanguage.SelectedIndex=3;
+            CheckSaved("language change");
+            if(SelectedEdition!=installedEditions[i])throw new Exception("Language switched the artwork");
+            preview("assets-"+SelectedEdition);
+            gameLanguage.SelectedIndex=2;
+        }
+        if(installedEditions.Count>1){
+            gameLanguage.SelectedIndex=3;
+            string choice=SelectedEdition;
+            var report=RunGameScript(true).GetAwaiter().GetResult();
+            if(!report.Contains("assets="+choice+" language=fr build="+buildEdition))throw new Exception("Regional launch routing");
+            RefreshFields(()=>LoadEditions(File.ReadAllLines(settings)));
+            if(SelectedEdition!=choice || SelectedLanguage!="fr")throw new Exception("Regional settings on reopen");
+        }
         resetPage(Assets);
+        if(SelectedEdition!=buildEdition)throw new Exception("Asset reset changed the build");
         Toggle("displayTab").IsChecked=true;
         if((string)rates.Items[rates.Items.Count-1]!="Unlimited")throw new Exception("Rate order");
         var initial=OutputSize;
@@ -466,7 +488,7 @@ internal sealed partial class Launcher {
         reopened.w.Close();
         File.WriteAllText(Here(@".local\launcher-check.log"),output+practice+extras);
         File.WriteAllText(Here(@".local\launcher-test.log"),"PASS "+ratios.Sum(a=>a.Count)+
-            " resolutions, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
+            " resolutions, "+installedEditions.Count+" artwork choices, language, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
             (sync?" In-game changes, launcher refresh, simultaneous edits and next launch passed.":""));
     }
     [STAThread] static int Main(string[] args){
@@ -510,5 +532,3 @@ internal sealed partial class Launcher {
         }
     }
 }
-
-

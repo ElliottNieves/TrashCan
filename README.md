@@ -30,15 +30,20 @@ You can select the game folder, a parent containing `dev_hdd0/game/NPUA80247`, `
 | Edition | Title ID | Status |
 | --- | --- | --- |
 | North America | NPUA80247 | Builds with the verified 01.00 release |
-| Europe and Australia | NPEA00122 | Recognised, compatibility unverified |
-| Japan | NPJA00042 | Recognised, compatibility unverified |
-| Asia | NPHA80058 | Recognised, compatibility unverified |
+| Europe and Australia | NPEA00122 | Title artwork available. Standalone build unverified |
+| Japan | NPJA00042 | Title artwork available. Standalone build unverified |
+| Asia | NPHA80058 | Title artwork available. Standalone build unverified |
 
 ## Assets and language
 
-Use **Assets → Add game editions** to import another compatible edition after setup. **Game Assets** selects an installed edition for the next launch and immediately previews its locally supplied background. **UI / Text Language** requests a system language from the game. Available translations depend on the edition. Text baked into artwork follows the artwork.
+You can drop several folders or ZIPs during setup. Setup uses the first compatible complete copy to build the player. **Assets → Choose folder** and **Choose ZIPs** also work after setup. Drop files onto that tab to add several at once. The installed edition stays fixed when you change the two selectors. Settings save immediately. Changes to the game take effect on the next launch.
 
-The current build requires the verified US 01.00 executable and matching game data. A regional copy with that same executable and data can use its own preview art. Regional copies with different executables or game data need separate verification. The hooks depend on the exact executable. Other editions need independent verification before they can be enabled. See [title IDs](https://serialstation.com/games/22bfda51-df9b-4b64-8764-b18f87a726b6).
+- **Game assets** switches the artwork on the left immediately. The launcher reads the selected copy’s own icon. North America and Europe share the same design. Asia also offers Korean and Traditional Chinese logos when its alternate icons are supplied. The game uses the selected title model from the verified data pack. The Assets tab identifies copies that supply only artwork. Their executable and data packs are never installed.
+- **UI and text language** uses translations already in the installed data. It can be changed independently even with just one complete copy. This covers available menus, item descriptions, prompts, results, mission text and manual pages. Korean and Traditional Chinese coverage is partial. Missing variants retain the original text. Graphics with lettering built into them can only change as a unit. The Windows launcher and PC settings overlay are in English.
+
+Only North America 01.00 has been verified for a standalone build. A different edition must match the verified executable and data profile before it can run. Recognising an edition’s metadata or displaying its artwork does not prove that its executable is compatible. Some releases contain different sets of files. Keep the complete original directory layout of each copy.
+
+For a second copy with recognised retail artwork, setup can use its readable **PARAM.SFO** and **ICON0.PNG** even when its executable or packs are unavailable. It never uses the second copy to replace the installed game’s executable, save template or save directory. The launcher constructs the selected presentation in a private runtime copy. Resetting the Assets section restores the build edition and default language.
 
 Setup reads the selected files and works from private copies. It can identify a PS3 package from its header. It cannot import encrypted packages, use RAP licences or run demos. No game, key, licence, generated game source, game executable or firmware is included. Game files and verification results stay on your PC.
 

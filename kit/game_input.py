@@ -17,8 +17,8 @@ DEMO = {"NPEA90042","NPUA70047"}
 SFO = (1040,"73639c7255136dd98220bea6aba65aca69f48e02c752992f1fc8ab87e234eafa")
 ICON = (114328,"03b8e664025e135ada473a9a1f5b6746b511eaf1566ac473ee332442ecdee2bc")
 EXE = (8806736,"59863797fa4337715885994836bfe34a2e4b9ec6a171638f68d75b61b842d6f1")
+EDITION_INFO = json.loads(Path(__file__).with_name("editions.json").read_text())
 DATA = json.loads(Path(__file__).with_name("pack.json").read_text())
-
 
 
 def region(title):
@@ -101,9 +101,9 @@ def zip_entries(archive):
             raise ValueError("Duplicate filenames in archive.")
         entries[name]=info
     roots=[name[:-9] for name in entries if name.split("/")[-1]=="param.sfo" and
-           any(k.startswith(name[:-9]+"usrdir/") for k in entries)]
+           (name[:-9]+"icon0.png" in entries or any(k.startswith(name[:-9]+"usrdir/") for k in entries))]
     if len(roots)!=1:
-        raise ValueError("Choose a ZIP containing a single game with PARAM.SFO and USRDIR.")
+        raise ValueError("Choose a ZIP containing one game folder with PARAM.SFO and ICON0.PNG.")
     root=roots[0]
     return {k[len(root):]:v for k,v in entries.items() if k.startswith(root)}
 
@@ -165,6 +165,67 @@ def source(path):
         raise ValueError("Invalid or incomplete ZIP.") from e
 
 
+def art_files(src):
+    # The XMB image and metadata are independent of the executable and SDATs.
+    param=src.item("PARAM.SFO")
+    if not param or src.length(param)>65536:
+        raise ValueError("Missing or invalid PARAM.SFO.")
+    with src.read(param) as stream:
+        title,version=identity(stream.read(65536))
+    if title not in EDITION_INFO or version!="01.00":
+        raise ValueError(region(title)+" "+title+" "+version+" is not a recognised retail edition.")
+    files={}
+    for name,(size,digest) in EDITION_INFO[title].items():
+        item=src.item(name)
+        if not item or src.length(item)!=size or src.digest(item)!=digest:
+            raise ValueError(title+" needs its original "+name+" for regional artwork.")
+        files[name]=(item,(size,digest))
+    return title, files
+
+
+def extra_icons(src,title):
+    # Some retail versions include alternate XMB icons in multiple languages.
+    files={}
+    for variant,info in EDITION_INFO.items():
+        if not variant.startswith(title+"-"):
+            continue
+        for name,(size,digest) in info.items():
+            for key in (name,"USRDIR/DATA_PACK/__RAW__/"+name):
+                item=src.item(key)
+                if item and src.length(item)==size and src.digest(item)==digest:
+                    files[name]=(item,(size,digest))
+                    break
+    return files
+
+
+def has_art(root,choice):
+    title=choice.split("-",1)[0]
+    if title not in REGIONS or choice not in EDITION_INFO:
+        return False
+    for parent in (root/"original",root/".local/editions"):
+        folder=parent/title
+        if all((folder/name).is_file() and (folder/name).stat().st_size==size and
+               toolchain.sha(folder/name)==digest for key in {title,choice}
+               for name,(size,digest) in EDITION_INFO[key].items()):
+            return True
+    return False
+
+
+def protected_inputs(src):
+    def wrapped(name,magic):
+        item=src.item(name)
+        if item:
+            with src.read(item) as f:
+                return f.read(4)==magic
+        return False
+    errors=[]
+    if not src.item("USRDIR/EBOOT.elf") and wrapped("USRDIR/EBOOT.BIN",b"SCE\0"):
+        errors.append("EBOOT.elf")
+    if wrapped("USRDIR/DATA_PACK/__Comp__/Title_Res.sdat",b"NPD\0"):
+        errors.append("readable DATA_PACK files")
+    return errors
+
+
 def check(src,elf=None,compare=False):
     param=src.item("PARAM.SFO")
     if not param or src.length(param)>65536:
@@ -175,6 +236,12 @@ def check(src,elf=None,compare=False):
     print(f"Detected {region(title)}  /  {title}  /  v{version}",flush=True)
     if title not in REGIONS:
         raise ValueError(region(title)+". Choose the full retail release.")
+    if not compare:
+        missing=protected_inputs(src)
+        if elf and "EBOOT.elf" in missing:
+            missing.remove("EBOOT.elf")
+        if missing:
+            raise ValueError(title+" needs "+" and ".join(missing)+" for a standalone build.")
     supported=title==US and version=="01.00" and hashlib.sha256(raw).hexdigest()==SFO[1]
     if not compare and (version!="01.00" or (title==US and not supported)):
         raise ValueError(f"{region(title)} {title} v{version} has no matching build profile.")
@@ -218,6 +285,7 @@ def check(src,elf=None,compare=False):
                 break
     if compare:
         return dict(title=title,version=version,region=region(title),matches=matches,changed=changed,
+                    needs=protected_inputs(src),
                     missing=missing,us_executable=bool(executable),verified=supported and bool(executable) and not changed+missing)
     if not executable:
         raise ValueError(f"{title} needs a compatible, already-readable executable. No verified match was found.")

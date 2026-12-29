@@ -279,6 +279,7 @@ internal sealed partial class Launcher {
     }
     void ControlEnvironment(ProcessStartInfo info){
         var ini=Profile(true);
+        info.EnvironmentVariables["TP_BUILD_EDITION"]=buildEdition;
         info.EnvironmentVariables["TP_GAME_ASSETS"]=SelectedEdition;
         info.EnvironmentVariables["PS3_LANG"]=SelectedLanguage;
         info.EnvironmentVariables["TP_SWAP_FACES"]=swaps[0]?"1":"0";

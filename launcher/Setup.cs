@@ -29,7 +29,7 @@ internal sealed partial class Launcher {
                File.Exists(At(@"probe\play_options.ps1")) &&
                File.Exists(At("play.ps1")) && File.Exists(At("smoke.ps1")) &&
                File.Exists(At("av-options.ps1")) && File.Exists(At("prepare-shaders.ps1")) &&
-               editions.Any(HasEdition);
+               BuildEdition()!=null;
         if(!complete)return false;
         if(!File.Exists(At(@"probe\pso_history.py"))){
             using(var guard=new FileStream(At(@".local\setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
@@ -73,7 +73,7 @@ internal sealed partial class Launcher {
             };
             string args="-B -u -X utf8 kit/build.py "+quote(path);
             if(additional!=null)foreach(var item in additional)args+=" "+quote(item);
-            if(inspect)args+=" --inspect";
+            if(inspect)args+=" --inspect --preview";
             if(assetsOnly)args+=" --add-assets";
             if(elf!=null)args+=" --elf "+quote(elf);
             var proc=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),args){
@@ -91,7 +91,7 @@ internal sealed partial class Launcher {
                     lock(file){
                         file.WriteLine(line);
                         if(line.StartsWith("Setup failed. "))reason=line.Length>220?"The build stopped. See the local setup log.":line;
-                        if(line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
+                        if(line.StartsWith("Preview ")||line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
                            line.StartsWith("Matching ")||line.StartsWith("Translating ")||line.StartsWith("Compiling ")||
                            line.StartsWith("Build complete")||line.StartsWith("  ... emitting ")||
                            (line.StartsWith("[") && line.Contains("] Building "))){
@@ -181,7 +181,8 @@ internal sealed partial class Launcher {
         };
         w.Closing+=(s,e)=>{if(checking)e.Cancel=true;};
         UpdateBuildButton();
-        var previous=editions.Select(id=>At(@"original\"+id)).Where(folder=>File.Exists(Path.Combine(folder,@"USRDIR\EBOOT.elf"))).ToArray();
+        var primary=BuildEdition();
+        var previous=editions.OrderBy(id=>id==primary?0:1).Select(id=>At(@"original\"+id)).Where(folder=>File.Exists(Path.Combine(folder,@"USRDIR\EBOOT.elf"))).ToArray();
         if(previous.Length>0){
             Find<TextBlock>("setupTitle").Text="Update your build";
             w.Loaded+=delegate{SelectGame(previous);};
@@ -231,6 +232,20 @@ internal sealed partial class Launcher {
     }
     void Step(string message){
         if(!settingUp || !checking)return;
+        if(message.StartsWith("Preview ")){
+            var parts=message.Substring(8).Split(' ');
+            var id=parts[0];
+            if(!editions.Contains(id))return;
+            var path=At(@".local\preview\"+id+@"\ICON0.PNG");
+            if(File.Exists(path)){
+                PaintEdition(id,path);
+                ShowElement("setupArt",false);
+                ShowElement("editionBadge",true);
+                var count=parts.Length>1 && parts[1]!="1"?"   ·   "+parts[1]+" editions":"";
+                Find<TextBlock>("region").Text=regions[Array.IndexOf(editions,id)]+"   /   "+id+count;
+            }
+            return;
+        }
         if(message.StartsWith("Detected ")){Find<TextBlock>("region").Text=message.Substring(9);return;}
         var bar=Find<ProgressBar>("buildProgress");
         double progress=bar.Value;
@@ -249,6 +264,8 @@ internal sealed partial class Launcher {
     async void CheckSelection(){
         if(checking || source==null)return;
         validated=false;
+        ShowElement("setupArt",true);
+        ShowElement("editionBadge",false);
         Find<TextBlock>("region").Text="Checking release…";
         Busy(true,true);
         try{

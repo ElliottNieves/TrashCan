@@ -132,7 +132,23 @@
   <Viewbox Stretch="Uniform"><Grid Width="964" Height="799">
    <Grid.ColumnDefinitions><ColumnDefinition Width="486"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <Grid x:Name="art" Background="Black" ClipToBounds="True">
-    <Rectangle x:Name="hero" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Rectangle x:Name="hero" Opacity=".56" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Grid>
+     <Grid.OpacityMask>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+       <GradientStop Color="#00FFFFFF" Offset="0"/><GradientStop Color="White" Offset=".14"/>
+       <GradientStop Color="White" Offset=".86"/><GradientStop Color="#00FFFFFF" Offset="1"/>
+      </LinearGradientBrush>
+     </Grid.OpacityMask>
+     <Rectangle x:Name="cover" Height="526" VerticalAlignment="Center" Margin="0,0,0,54" RenderOptions.BitmapScalingMode="HighQuality">
+     <Rectangle.OpacityMask>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+       <GradientStop Color="#00FFFFFF" Offset="0"/><GradientStop Color="White" Offset=".01"/>
+       <GradientStop Color="White" Offset=".988"/><GradientStop Color="#00FFFFFF" Offset="1"/>
+      </LinearGradientBrush>
+     </Rectangle.OpacityMask>
+    </Rectangle>
+    </Grid>
     <Rectangle Height="103" VerticalAlignment="Bottom"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#000D131E" Offset="0"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
     <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#000D131E" Offset=".83"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
     <StackPanel x:Name="editionBadge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,28" Orientation="Horizontal">
@@ -314,17 +330,25 @@
       <TextBlock VerticalAlignment="Center" Text="FPS counter"/>
      </DockPanel>
      </StackPanel>
-     <StackPanel x:Name="assetsPane" Visibility="Collapsed">
+     <StackPanel x:Name="assetsPane" Visibility="Collapsed" Background="Transparent">
       <TextBlock Text="Game assets" FontSize="26" FontWeight="Bold"/>
-      <TextBlock Text="Choose the edition for the title screen and game artwork." TextWrapping="Wrap" Margin="0,6,0,22" Foreground="#A7BBD4"/>
+      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,6,0,24"/>
       <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
-      <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game Assets"/>
-      <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,22"/>
-      <TextBlock Style="{StaticResource caption}" Text="UI / TEXT LANGUAGE"/>
-      <ComboBox x:Name="gameLanguage" Height="40" AutomationProperties.Name="UI and text language"/>
-      <TextBlock Text="The game uses this language when available. Text printed on artwork follows the selected edition." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20"/>
-      <Button x:Name="addEdition" Height="40" Foreground="#9CCFFF" Background="#192330" Content="Add game editions"/>
-      <TextBlock x:Name="editionStatus" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="92" TextTrimming="CharacterEllipsis"/>
+      <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game assets"/>
+      <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20" MinHeight="38"/>
+      <TextBlock Style="{StaticResource caption}" Text="UI AND TEXT LANGUAGE"/>
+      <ComboBox x:Name="gameLanguage" Height="40" MaxDropDownHeight="300" AutomationProperties.Name="UI and text language"/>
+      <TextBlock x:Name="languageInfo" MinHeight="38" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20"/>
+      <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,18,0,0">
+       <StackPanel>
+        <TextBlock Style="{StaticResource caption}" Text="ADD EDITIONS"/>
+        <UniformGrid Columns="2">
+         <Button x:Name="addEdition" Height="40" Margin="0,0,5,0" Foreground="#9CCFFF" Background="#192330" Content="Choose folder"/>
+         <Button x:Name="addArchives" Height="40" Margin="5,0,0,0" Foreground="#9CCFFF" Background="#192330" Content="Choose ZIPs"/>
+        </UniformGrid>
+        <TextBlock x:Name="editionStatus" Text="You can also drop game folders or ZIPs here." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+       </StackPanel>
+      </Border>
      </StackPanel>
      <StackPanel x:Name="controlsPane" Visibility="Collapsed">
       <DockPanel Margin="0,0,0,4">

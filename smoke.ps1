@@ -14,16 +14,15 @@ if($RecordWork -and !($Pose60 -and $LiveEngine -and $Interactive)){throw 'Use pl
 $base = "$PSScriptRoot\.local\NPUA80247"
 $run = "$base\run"
 $vfs = "$run\dev_hdd0"
-$edition=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{'NPUA80247'}
-if($edition -notin 'NPUA80247','NPEA00122','NPJA00042','NPHA80058'){throw 'Unknown game assets'}
+$installed = "$PSScriptRoot\.local\build-edition.txt"
+$edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}elseif(Test-Path -LiteralPath $installed){(Get-Content -Raw -LiteralPath $installed).Trim()}else{'NPUA80247'}
+$art=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{$edition}
+if(!$env:PS3_LANG){$env:PS3_LANG='en'}
+if(Get-Process -Name TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
+& "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\presentation.py" $edition $art $env:PS3_LANG
+if($LASTEXITCODE){throw 'Could not prepare game assets. Check the installed editions in Assets.'}
 $game = "$vfs\game\$edition"
-$original = "$PSScriptRoot\original\$edition"
-if(!(Test-Path -LiteralPath "$original\USRDIR\EBOOT.elf" -PathType Leaf)){throw 'Selected edition is missing. Run setup again.'}
 $elf = "$game\USRDIR\EBOOT.elf"
-if (!(Test-Path -LiteralPath $game)) {
- New-Item -ItemType Directory -Force "$vfs\game" | Out-Null
- Copy-Item -LiteralPath $original -Destination $game -Recurse
-}
 if (!(Test-Path -LiteralPath $elf -PathType Leaf)){throw "Missing game executable $elf"}
 if ((Get-FileHash -LiteralPath $elf).Hash -ne '59863797fa4337715885994836bfe34a2e4b9ec6a171638f68d75b61b842d6f1') {throw 'Unexpected ELF build'}
 $env:SPU_DUMP_MISS=if($CaptureJobs){(New-Item -ItemType Directory -Force "$base/jobs").FullName}else{$null}
@@ -195,7 +194,6 @@ if ($Interactive) {
 $env:TP_PROBE_BOOT='1'
 $env:PS3_TITLE='TrashCan'
 $env:PS3_BOOT_PATH="/dev_hdd0/game/$edition/USRDIR/EBOOT.BIN"
-if(!$env:PS3_LANG){$env:PS3_LANG='en'}
 $env:PS3_VFS_ROOT=$vfs.Replace('\','/')
 $env:PS3_HDD0_ROOT=$env:PS3_VFS_ROOT
 # No firmware mount or interpreted audio worker. Keep unrelated optional lookups local.
@@ -233,7 +231,7 @@ $waterDropClock=$waterPointsOn -and (!$env:TP_WATER_SNAPSHOT -or $env:TP_WATER_S
 $waterDropMotion=$paired -and $waterDropClock -and $env:TP_WATER_MOTION -ne '0'
 $waterReport="waterSnapshot=$waterSnapshotOn spray=$waterPointsOn dropClock=$waterDropClock dropMotion=$waterDropMotion"
 if($CheckLaunch){
-    "assets=$edition language=$env:PS3_LANG"
+    "assets=$art language=$env:PS3_LANG build=$edition"
     "Ready $program height=$Height pose60=$env:TP_POSE60 fullscreen=$env:TP_FULLSCREEN enhanced=$Enhanced pack=$env:TP_ART_PACK skipIntro=$SkipIntro"
     $waterReport
     $sizeReport

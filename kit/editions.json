@@ -1,0 +1,54 @@
+{
+  "NPUA80247": {
+    "PARAM.SFO": [
+      1040,
+      "73639c7255136dd98220bea6aba65aca69f48e02c752992f1fc8ab87e234eafa"
+    ],
+    "ICON0.PNG": [
+      114328,
+      "03b8e664025e135ada473a9a1f5b6746b511eaf1566ac473ee332442ecdee2bc"
+    ]
+  },
+  "NPEA00122": {
+    "PARAM.SFO": [
+      1040,
+      "9780bb31be6b04ab4a64c35e4c6bf1a2e699f289da344d88a54ffcaec77563d4"
+    ],
+    "ICON0.PNG": [
+      114328,
+      "03b8e664025e135ada473a9a1f5b6746b511eaf1566ac473ee332442ecdee2bc"
+    ]
+  },
+  "NPHA80058": {
+    "PARAM.SFO": [
+      1652,
+      "a4e23e64bd18704691c20122e97f6459e1a3ffb8baaaba9b73e3834029204bab"
+    ],
+    "ICON0.PNG": [
+      114290,
+      "b5e060878e8df59d3456a71fb0f3b6442912122f5d83a8bdfc685858a2da6045"
+    ]
+  },
+  "NPJA00042": {
+    "PARAM.SFO": [
+      1040,
+      "9bc0af20fbeba7611f258939afa67d9b6be5ad965e1599cbb99ab0cadf54cceb"
+    ],
+    "ICON0.PNG": [
+      110919,
+      "3a11437a8d5dc0ba80ec3ec1fdb9f359443e4f771f91784a0546dfd9f03fa9ec"
+    ]
+  },
+  "NPHA80058-ko": {
+    "ICON0_09.PNG": [
+      114878,
+      "6e24fe30b20155b74bcfb57ee4bbb0d83d31ad658490bc2fd1c5148a5dc9849d"
+    ]
+  },
+  "NPHA80058-zh-t": {
+    "ICON0_10.PNG": [
+      115566,
+      "cfd0c9a9b85af78f5fff6d0824d45c204a46356e39ab1662cc170811a2ea7079"
+    ]
+  }
+}
