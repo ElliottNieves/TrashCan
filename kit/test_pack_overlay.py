@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
 import game_input
 import pack_overlay as o
@@ -48,10 +49,15 @@ class PackOverlayTest(unittest.TestCase):
                      {key:clip(b"new!",b"2")},{key:clip(b"too long")},{key:b"bad"}):
             self.assertEqual(o.sound_edits({key:base},bank),{})
         self.assertEqual(o.sound_edits({key:base},{key:replacement}),{key:replacement})
-        mixer=p.Mixer(Path("."),regions.US,regions.JP,"en",[regions.US,regions.JP])
-        mixer.donor=lambda title,name: {key:replacement} if name=="__Comp__/Stage5_Snd.sdat" else {}
-        prefix=struct.pack("<I12x",2)+record(b"untouched",0)
-        self.assertEqual(mixer.apply("__Comp__/Stage5_Ref_Snd.sdat",prefix+base),(prefix+replacement,1))
+        def donor(title,name):
+            self.assertEqual(title,regions.JP)
+            return {key:replacement} if name=="__Comp__/Stage5_Snd.sdat" else {}
+        # Initialization also looks for shared title art. Keep the entire
+        # resource lookup synthetic, including the constructor.
+        with patch.object(p.Mixer,"donor",side_effect=donor):
+            mixer=p.Mixer(Path("."),regions.US,regions.JP,"en",[regions.US,regions.JP])
+            prefix=struct.pack("<I12x",2)+record(b"untouched",0)
+            self.assertEqual(mixer.apply("__Comp__/Stage5_Ref_Snd.sdat",prefix+base),(prefix+replacement,1))
         self.assertEqual(o.sibling("__Comp__/Stage6_Ref_Snd.sdat",regions.JP),
                          "__Comp__/Stage6_eco_Snd.sdat")
         self.assertEqual(p.Mixer(Path("."),regions.US,regions.JP,"en",[regions.US]).sound_source,regions.US)
