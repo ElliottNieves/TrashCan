@@ -165,12 +165,13 @@
        <GradientStop Color="#223B58" Offset="0"/><GradientStop Color="#132337" Offset=".65"/><GradientStop Color="#101A29" Offset="1"/>
       </LinearGradientBrush>
      </Grid.Background>
-     <Ellipse Width="368" Height="368" Stroke="#233F5A" StrokeThickness="1" Margin="0,-105,0,0"/>
-     <Ellipse Width="315" Height="315" Stroke="#28455F" StrokeThickness="1" StrokeDashArray="3,6" Margin="0,-105,0,0"/>
-     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,32,0,0">
-      <Image x:Name="setupLogo" Width="245" Height="245" Margin="0,0,0,70" RenderOptions.BitmapScalingMode="HighQuality"/>
-      <TextBlock Text="TRASHCAN" HorizontalAlignment="Center" FontSize="45" FontFamily="Segoe UI Black" Foreground="#F7F9FD"/>
-      <TextBlock Text="NATIVE PLAYER    /    WINDOWS" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="13" Foreground="#9DBAD1" Margin="0,4,0,0"/>
+     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-32,0,0">
+      <Grid>
+       <Ellipse Width="368" Height="368" Stroke="#233F5A" StrokeThickness="1"/>
+       <Ellipse Width="315" Height="315" Stroke="#28455F" StrokeThickness="1" StrokeDashArray="3,6"/>
+       <Image x:Name="setupLogo" Width="245" Height="245" RenderOptions.BitmapScalingMode="HighQuality"/>
+      </Grid>
+      <TextBlock Text="TrashCan" HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="45" FontFamily="Segoe UI Black" Foreground="#F1AE20"/>
      </StackPanel>
     </Grid>
    </Grid>
