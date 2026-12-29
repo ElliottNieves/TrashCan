@@ -152,10 +152,20 @@ static inline int tp_office_stream(u32 tex,u32 z,u64 shader){
     return tp_skin_last_actor==0x0034c900 && (tp_office_last&part) &&
            (z==0x08d39000 || z==0x07439000) && shader==UINT64_C(0x9a132be93c06f985);
 }
+/* The Japanese and Asian Stage 6 actor shares the western shader pair,
+ * but has its own material. Keep the real material as the vertex cache key. */
+static inline int tp_stage6_eastern_actor(u32 tex){
+#ifdef TP_EASTERN_RELEASE
+    return tex==0x027be700;
+#else
+    (void)tex;
+    return 0;
+#endif
+}
 static int tp_skin_confirm_actor(u32 tex,u32 z,u64 shader){
     if(tex==0x0013e900 && z==0x06a59000 && shader==UINT64_C(0xdc80e67f96a16a40))
         tp_skin_seen_actor=tex;
-    if(tex!=0x0000c800 && tex!=0x0034c900)return 1;
+    if(tex!=0x0000c800 && tex!=0x0034c900 && !tp_stage6_eastern_actor(tex))return 1;
     if(z==0x06a59000 && shader==UINT64_C(0xdc80e67f96a16a40)){
         tp_skin_seen_actor=tex;
         return 1;
@@ -251,7 +261,8 @@ static inline int tp_skin_stream(u32 tex,u32 z,u64 shader){
     if(tex==0x0034c900 && !tp_legacy_stage_pose)
         return (z==0x06a59000 && shader==UINT64_C(0xdc80e67f96a16a40)) ||
                ((z==0x08d39000 || z==0x07439000) && shader==UINT64_C(0x9a132be93c06f985));
-    if((tex==0x0013e900 || tex==0x0000c800 || tex==0x00289f00) && !tp_legacy_stage_pose)
+    if((tex==0x0013e900 || tex==0x0000c800 || tex==0x00289f00 ||
+        tp_stage6_eastern_actor(tex)) && !tp_legacy_stage_pose)
         return (z==0x06a59000 && shader==UINT64_C(0xdc80e67f96a16a40)) ||
                (z==0x08d39000 && shader==UINT64_C(0x9a132be93c06f985)) ||
                tp_stage_light(z,shader);
@@ -261,6 +272,14 @@ static inline int tp_skin_stream(u32 tex,u32 z,u64 shader){
 static inline int tp_skin_mesh(u32 index,u32 tex,u32 z,u64 shader,const u8 *data,u32 n,
                         u32 stride,int uvslot,u8 *dst){
     if(!tp_skin_enabled)return 0;
+    if(tp_stage6_eastern_actor(tex)){
+        /* Require the Stage 6 backdrop and observed colour/depth layouts
+         * before allowing this allocation to contribute to pose history. */
+        const tp_pose_set *s=&tp_history[index];
+        const tp_observed *p=s->entries;
+        if(!s->count || p->tex!=0x01ce7800 || p->depth!=0x08d39000 ||
+           p->shader!=UINT64_C(0x9a132be93c06f985) || stride!=(z==0x06a59000?48u:32u))return 0;
+    }
     if(tp_deform_skin && (tex==0x00c87600 || tex==0x0b940000 || tex==0x0a9ae000 ||
                           (tp_phone_motion && tex==0x00aef500)))
         return tp_sack_mesh(index,tex,z,shader,data,n,stride,uvslot,dst);

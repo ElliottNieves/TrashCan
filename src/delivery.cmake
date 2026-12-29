@@ -166,8 +166,13 @@ tp_edit("    /* GCM_CTXDBG=1: which context the title is actually driving." [=[
     /* Record the actual acquired pointer without an extra guest read. */
     tp_record(tp_stamp(),23,0,s_fifo_getoff,put);
     /* GCM_CTXDBG=1: which context the title is actually driving.]=])
+# The native frame clock already supplies VBlank ticks. The SDK's fallback
+# advances the count on reads too, so a fast PPU can finish a two-blank
+# wait in one blank. Keep the game's original counter test and sleep loop.
+tp_edit("static u32 s_vblank_count = 0;" "static _Atomic u32 s_vblank_count = 0;")
 tp_edit("void cellGcmTickVBlank(void) { s_vblank_count++;" "void cellGcmTickVBlank(void) { tp_record(tp_stamp(),15,0,0,0); tp_count_clock(0); s_vblank_count++;")
-tp_edit("    return s_vblank_count++;" "    tp_count_clock(1);\n    return s_vblank_count++;")
+tp_edit("    /* Approximate: increment each time queried (games use this for timing) */
+    return s_vblank_count++;" "    tp_count_clock(1);\n    return atomic_load_explicit(&s_vblank_count,memory_order_relaxed);")
 tp_edit("    if ((m == 0x1D70u || m == 0x1D74u) && !gcm_get_eq_put())" [=[
     if(m == 0x1D70u || m == 0x1D74u){
         extern void tp_field_release(void);

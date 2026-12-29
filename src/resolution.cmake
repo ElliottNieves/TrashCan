@@ -143,3 +143,7 @@ tp_edit("#define SRV_RING_TABLES  4096" [=[static unsigned tp_srv_count=4096u;
 #define SRV_RING_TABLES tp_srv_count]=])
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tp_video.c" "${src}")
 tp_variant("${video}/rsx_live_draw.c" "${CMAKE_CURRENT_BINARY_DIR}/tp_video.c" "${video}")
+if(TP_EASTERN_RELEASE)
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/tp_video.c" TARGET_DIRECTORY ps3recomp_runtime
+                 APPEND PROPERTY COMPILE_DEFINITIONS TP_EASTERN_RELEASE)
+endif()

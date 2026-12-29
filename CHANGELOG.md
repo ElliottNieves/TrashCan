@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the 30 Hz gameplay clock steady on fast PCs by counting display refreshes independently of how often the game checks the clock.
+- Smooth Stage 6 character animation in the Japanese and Asian editions. Give the renderer more time to deliver intermediate poses during gameplay.
+- Accelerate Japanese and Asian grid, water, oil and SPU worker calculations with checked SSE4.1 and AVX2 paths in the same player.
 - Improve Enhanced splash screens, title lettering, menu prompts and results. Fit recognised graphics to the local source and preserve scanlines on textured panels.
 - Apply the same corrections to identical textures across languages. Allow temporary upload space when multiple high-resolution screens load together.
 - Ask which edition to build when a scan finds multiple versions. Show which editions need a readable executable or other missing files.

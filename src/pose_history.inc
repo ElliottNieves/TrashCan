@@ -78,7 +78,22 @@ int tp_visible_fade(void){
 }
 unsigned tp_visible_stage(void){
     if(tp_history_frame!=g_ld_frames || tp_identity || tp_draws<500)return 0;
-    return tp_world_stage(&tp_history[tp_history_index]);
+    const tp_pose_set *s=&tp_history[tp_history_index];
+    const unsigned actor=tp_world_stage(s);
+    if(actor || s->count<3)return actor;
+    /* Stage 6 has no unique actor ID. Use its three opening depth draws
+     * for pacing only. Do not route geometry through another stage. */
+#ifdef TP_EASTERN_RELEASE
+    const u32 backdrop=0x01ce7800;
+#else
+    const u32 backdrop=0x0c674000;
+#endif
+    for(unsigned i=0;i<3;i++){
+        const tp_observed *p=&s->entries[i];
+        if(p->tex!=backdrop || p->depth!=0x08d39000 ||
+           p->shader!=UINT64_C(0x9a132be93c06f985))return 0;
+    }
+    return backdrop;
 }
 int tp_busy_pose(void){
     if(tp_identity || tp_history_frame!=g_ld_frames)return 0;

@@ -9,10 +9,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cpu_tool}" "${
 execute_process(COMMAND python -B "${cpu_tool}" "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND_ERROR_IS_FATAL ANY OUTPUT_VARIABLE expected_images OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(TP_GRID_SIMD OR TP_EASTERN_RELEASE)
-    set(pair_grid_options --sse)
-    if(TP_EASTERN_RELEASE)
-        list(APPEND pair_grid_options --track-only)
-    endif()
     execute_process(COMMAND python -B "${CMAKE_CURRENT_LIST_DIR}/grid_codegen.py"
         "${CMAKE_CURRENT_BINARY_DIR}/generated_spu" "${cpu_dir}/grid" ${pair_grid_options}
         COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)

@@ -2,6 +2,9 @@
 #ifndef TP_SSE_GRID
 #include "grid_row_wide.h"
 #endif
+#ifndef TP_ROW_CONSTANT
+#define TP_ROW_CONSTANT 0xc20
+#endif
 // Specialization of the lifted loop at LS 0x830 in job 0x662200.
 // Four neighboring cells in word 0 or word 2, with the guest byte order
 // reversed inside each word. The shuffles do not interpret FP bit patterns.
@@ -24,7 +27,7 @@ static inline int tp_row_prefix(uint8_t *ls,uint32_t a,uint32_t b,uint32_t dst,u
     // No aliasing between the source windows and this row, no LS wrap.
     if(count!=255 || ((a|b|dst|sp)&15u) || dst>0x3f000 || dst<0x3000 ||
        a<0x1020 || b<0x1020 || a>dst-0x2020 || b>dst-0x2020 ||
-       spu__dw_get(tp_load(ls,0xc20),0)!=0x4050000000000000ULL) return 0;
+       spu__dw_get(tp_load(ls,TP_ROW_CONSTANT),0)!=0x4050000000000000ULL) return 0;
 #ifdef TP_GRID_LOW
     // Both row kernels store the same non-wrapping 252-vector prefix.
     if(dst+4032>TP_GRID_LOW)tp_grid_state=TP_FULL_RESET;

@@ -78,7 +78,7 @@ def build(root,local,elf,jobs,run,title=regions.US):
           "-DPython3_EXECUTABLE="+Path(sys.executable).as_posix(),"-DPORT_SPU_INPUTS="+";".join([elf.as_posix()]+inputs),
           "-DPORT_EXTENSIONS="+(root/"probe/probe.cmake").as_posix()]
     if regions.PROFILES[title].get("eastern"):
-        args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=OFF"])
+        args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=ON"])
     args.append("-DTP_DIRECT_NAME="+("ON" if title==regions.US else "OFF"))
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)

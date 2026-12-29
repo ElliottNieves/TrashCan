@@ -10,6 +10,7 @@ parser.add_argument("out", nargs="?", type=Path, help="defaults to tp_grid besid
 parser.add_argument("--water-only", action="store_true", help="emit only the water/oil job into an explicit output directory")
 parser.add_argument("--sse", action="store_true", help="use SSE4.1 in grid and serial jobs")
 parser.add_argument("--track-only",action="store_true",help="track private workspace writes with original arithmetic")
+parser.add_argument("--eastern",action="store_true",help="use the verified Japan/Asia worker layouts")
 options = parser.parse_args()
 if options.water_only and options.out is None:
     parser.error("--water-only requires a separate output directory")
@@ -35,6 +36,19 @@ advection = {
     'caffdb2e594864d3b4a3438500c8d6d769bdf2adbc5774f06cb8fbcac2adfec6': (1, 12, 0x684e80),
     'd35084342a7fdf27680cd21d0a1cd81f96abde4132f75a2b604a82b446255bcf': (2, 15, 0x663080),
 }
+row_digest="3856e257adf955ac7a1a10001e2ed0726c00d1f936a2b0742b84d20e929a5aac"
+stencil_digest="e829b4d1969b001dbf4a13871cefc60dd44aa92beb9519c943d1e4260a4d4643"
+if options.eastern:
+    # Same input registers and operations, different local temporaries.
+    # The row constant also moved to LS 0xc30. Preserve each original
+    # loop for the tail so every scratch register gets its own live-out.
+    row_digest="afb80ffc04550d02f050120a13cf3a5b496a65d613aa056f9424956eb69b2b08"
+    stencil_digest="9d2f1131e73f0b0eb61734ec5c75d987d87cb5e17317a8ba351f2f4b7865ded5"
+    advection={
+        "73dceea7ae804b43523d48ca1a585592a6b82b1de36bce00672292b728bf0740": (0,12,0x65b780),
+        "6f75c87fd3de715990e3524e103307b30beccde2727e2ae7bfb9a7fe2578c9de": (1,12,0x684e80),
+        "dd7da0670302e3ba24e6ba7bbde6109411d5f88f94c8b01ac765868c1eb375f9": (2,15,0x663080),
+    }
 
 
 def local_loop(m):
@@ -69,8 +83,9 @@ def local_loop(m):
     for r in sorted(reads|writes,key=int):
         init=f" = ctx->gpr[{r}]" if r in reads else ""
         lines.append(f"            u128 tp_r{r}{init};")
-    if hashlib.sha256(m[0].encode()).hexdigest()=="3856e257adf955ac7a1a10001e2ed0726c00d1f936a2b0742b84d20e929a5aac":
-        if reads!={"1","21","22","23","24"}:
+    digest=hashlib.sha256(m[0].encode()).hexdigest()
+    if digest==row_digest:
+        if job_addr!=0x662200 or reads!={"1","21","22","23","24"}:
             raise ValueError("Unexpected loop-carried state in 0x662200")
         lines.extend(["            if(tp_row_prefix(ctx->ls,tp_r21._u32[0],tp_r22._u32[0],tp_r23._u32[0],tp_r1._u32[0],tp_r24._u32[0])) {",
                       "                tp_r21=spu_a(tp_r21,spu_il(4032));",
@@ -78,8 +93,7 @@ def local_loop(m):
                       "                tp_r23=spu_a(tp_r23,spu_il(4032));",
                       "                tp_r24=spu_ai(tp_r24,-252);",
                       "            }"])
-    digest=hashlib.sha256(m[0].encode()).hexdigest()
-    stencil=digest=="e829b4d1969b001dbf4a13871cefc60dd44aa92beb9519c943d1e4260a4d4643"
+    stencil=digest==stencil_digest
     if stencil:
         if job_addr!=0x679a80 or reads!={str(r) for r in range(18,26)}:
             raise ValueError('Review grid stencil state')
@@ -219,7 +233,7 @@ def grid_cell(source,code,folder):
 def convert(code,serial=False):
     if serial:
         import worker_codegen
-        code,methods=worker_codegen.prepare(code,sse=options.sse)
+        code,methods=worker_codegen.prepare(code,sse=options.sse,eastern=options.eastern)
     result, block = [], []
     def flush():
         hits = [i for i,s in enumerate(block) if op_re.search(s)]
@@ -277,10 +291,14 @@ def emit(folder,code):
 
 seen=set()
 water_seen=False
+serial_seen=False
 for name,pos in json.loads((here / "jobs.json").read_text()).items():
     addr=int(pos,16)+0x10000
     serial=addr==0x664d80 and name=="spujob_A4084A2A2EE2BFB4_81408.bin"
     water=addr==0x65ea80 and name=="spujob_1EDE774FD4CA06EC_14160.bin"
+    if options.eastern:
+        serial=name=="spujob_6DFBD85FE76CEB3F_81408.bin"
+        water=name=="spujob_2D7C031E09BFE913_14288.bin"
     if not water and (options.water_only or (addr not in allowed and not serial)):
         continue
     fp=name.split('_')[1]
@@ -288,8 +306,7 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
     job_addr=addr
     source=(root/folder/"spu_recomp.c").read_text()
     if options.track_only:
-        # The eastern jobs have different code and data. Do not use the
-        # western loop transforms, SIMD math, water or serial replacements.
+        # Diagnostic fallback with unmodified arithmetic and store tracking.
         if addr not in allowed:
             continue
         header='#include "spu_helpers.h"'
@@ -300,25 +317,28 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
         seen.add(addr)
         continue
     if water:
-        if water_seen or folder!=water_codegen.IMAGE:
-            raise ValueError("Review the US water/oil registration")
+        if water_seen or folder!=(water_codegen.EAST_IMAGE if options.eastern else water_codegen.IMAGE):
+            raise ValueError("Review the water/oil registration")
         # This image already runs in serial and private contexts. Keep its
         # original store handling, including full resets for untracked jobs.
-        emit(folder,water_codegen.prepare(source))
+        emit(folder,water_codegen.prepare(source,eastern=options.eastern))
         water_seen=True
         continue
-    if addr==0x67ec00:
+    # Direct interior stores rely on western register assignments.
+    direct_cells=addr==0x67ec00 and not options.eastern
+    if direct_cells:
         source=grid_division(source,folder)
     code=convert(source,serial)
-    if addr==0x67ec00:
+    if direct_cells:
         code=grid_cell(source,code,folder)
     if addr==0x662200 and "tp_row_prefix(" not in code:
         raise ValueError("Review the changed loop at 0x662200 before enabling the row kernel")
     if "tp_row_prefix(" in code:
-        code=code.replace('#include "grid_math.h"', '#include "grid_math.h"\n#include "grid_row.h"')
+        constant='#define TP_ROW_CONSTANT 0xc30\n' if options.eastern else ''
+        code=code.replace('#include "grid_math.h"', '#include "grid_math.h"\n'+constant+'#include "grid_row.h"')
     if not serial:
         code=track_grid(code,folder)
-        if addr==0x67ec00:
+        if direct_cells:
             code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_div.h"\n#include "grid_cell.h"')
             import grid_interior
             code=grid_interior.prepare(source,code,folder,out)
@@ -334,7 +354,10 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
     if 'tp_begin_rz();' not in code:
         continue
     emit(folder,code)
+    serial_seen |= serial
 if not options.track_only and not water_seen:
-    raise ValueError("US water/oil job missing from the manifest")
+    raise ValueError("Water/oil job missing from the manifest")
+if options.eastern and not options.water_only and not options.track_only and not serial_seen:
+    raise ValueError("Missing eastern serial worker")
 if not options.water_only and allowed!=seen:
-    raise ValueError("Grid binary list and US job manifest disagree")
+    raise ValueError("Grid binary list and job manifest disagree")

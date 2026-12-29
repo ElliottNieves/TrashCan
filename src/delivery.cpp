@@ -126,8 +126,8 @@ extern "C" void tp_gate_wait(){
     tp_label_wait();
     tp_record(tp_stamp(),22,201,0,0);
 }
-// Count calls from the original pacing routine separately from real clock
-// ticks. Never poll the guest counter as a diagnostic: the HLE increments it.
+// Count calls from the original pacing routine separately from clock ticks.
+// Sampling the counter here would add synthetic reads to the statistics.
 extern "C" void tp_count_clock(unsigned kind){
     static const bool bench=std::getenv("TP_GRID_BENCH")!=nullptr;
     if(bench && kind<6)clocks[kind].fetch_add(1,std::memory_order_relaxed);

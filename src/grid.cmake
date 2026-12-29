@@ -9,13 +9,17 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endif()
 endif()
 if(TP_EASTERN_RELEASE)
-    # Keep the translated instructions. Only optimize the scratch reset
-    # after an audited private dispatch. Unknown jobs still reset all LS.
-    list(APPEND grid_codegen_options --track-only)
+    if(TP_GRID_SIMD)
+        list(APPEND grid_codegen_options --eastern)
+    else()
+        list(APPEND grid_codegen_options --track-only)
+    endif()
 endif()
 if((TP_GRID_SIMD OR TP_EASTERN_RELEASE) AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(grid_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_spu")
     set(script "${CMAKE_CURRENT_LIST_DIR}/grid_codegen.py")
+    # Generate the same guest arithmetic for the fallback CPU image.
+    set(pair_grid_options ${grid_codegen_options} --sse)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/worker_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/hk_vertex_head.py" "${CMAKE_CURRENT_LIST_DIR}/worker_8558.py" "${CMAKE_CURRENT_LIST_DIR}/worker_6a8c.py" "${CMAKE_CURRENT_LIST_DIR}/worker_396c.py" "${CMAKE_CURRENT_LIST_DIR}/water_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/grid_interior.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${script}" "${CMAKE_CURRENT_LIST_DIR}/jobs.json" "${CMAKE_CURRENT_LIST_DIR}/parallel.inc")
     execute_process(COMMAND python "${script}" "${grid_dir}" ${grid_codegen_options}

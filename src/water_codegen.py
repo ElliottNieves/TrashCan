@@ -1,4 +1,4 @@
-"""Produce a host-only arithmetic variant of US JobWater / JobOil (0x65ea80).
+"""Produce host-only arithmetic variants for the verified water/oil workers.
 
 prepare(source) is called on the unmodified generated source. The standalone
 entry point writes only a test fixture, never the generated SPU worker.
@@ -13,6 +13,8 @@ import sys
 
 IMAGE = 'spu_6c2f7636aa1f44609b4f484c186a8fddd760676e039f405696f412e24f586270'
 DIGEST = '8b3850b44637afbd51cfcd732a58ab68ba98208e6384809f3d8ec0a7a819d860'
+EAST_IMAGE = 'spu_2242873bc10c2eb7749ff956f7bc6e9e31a9b2bcffd33b90b7057e41c0a45a0f'
+EAST_DIGEST = '94622b145f06a2f7731de3db436ae625211b7f82de996919dee255a955f7376b'
 ARITH = {'fa', 'fs', 'fm', 'fma', 'fms', 'fnms'}
 # Restrict the optimized ranges to straight-line, register-only helpers.
 # AVX2 estimates and conversions are bit operations or exact f64 widening.
@@ -60,9 +62,13 @@ static inline void tp_water_run(u128 *g,tp_water_fn ref,tp_water_fn fast,const c
 '''
 
 
-def generate(source):
-    if sha256(source.encode()).hexdigest() != DIGEST:
-        raise ValueError('Review the changed US water/oil worker before specializing')
+def generate(source,eastern=False):
+    image=EAST_IMAGE if eastern else IMAGE
+    if sha256(source.encode()).hexdigest() != (EAST_DIGEST if eastern else DIGEST):
+        raise ValueError('Review the changed water/oil worker before specializing')
+    # The eastern 14,288-byte worker has its own arithmetic boundaries.
+    # Exclude the short estimate chains in either layout.
+    polynomial, tail, estimate = ('1870','1E7C','2788') if eastern else ('17A0','1DC4','26E0')
     rows, out, definitions, fixtures = [], [], [HEADER], []
     pc = None
 
@@ -70,8 +76,9 @@ def generate(source):
         arithmetic = sum(op in ARITH for _, op, _, _ in rows)
         # Keep the short reciprocal-square-root chain and marginal regions on
         # their original paths. The MXCSR switch is expensive in short runs.
-        if (arithmetic < 6 or (pc == '17A0' and arithmetic < 27)
-                or (pc == '1DC4' and arithmetic < 20) or pc == '26E0'):
+        if (arithmetic < 6 or (eastern and pc == '0DB8' and arithmetic == 8)
+                or (pc == polynomial and arithmetic < 27)
+                or (pc == tail and arithmetic < 20) or pc == estimate):
             out.extend(line for _, _, _, line in rows)
             rows.clear()
             return
@@ -113,17 +120,20 @@ def generate(source):
             rows.append((None, None, None, line))
         else:
             flush()
-            if line.startswith('void ' + IMAGE + '_spu_func_'):
+            if line.startswith('void ' + image + '_spu_func_'):
                 pc = line.split('(')[0][-4:]
             out.append(line)
     flush()
-    if len(fixtures) != 9 or not any('water_17A0_' in f and ',27,12}' in f for f in fixtures):
+    if eastern:
+        if len(fixtures)!=9 or not any('water_0DB8_' in f and ',80,0}' in f for f in fixtures):
+            raise ValueError('Review eastern arithmetic coverage')
+    elif len(fixtures) != 9 or not any('water_17A0_' in f and ',27,12}' in f for f in fixtures):
         raise ValueError('Review the polynomial common subexpressions')
     return '\n'.join(out) + '\n', '\n'.join(definitions), '\n'.join(fixtures)
 
 
-def prepare(source):
-    body, definitions, _ = generate(source)
+def prepare(source,eastern=False):
+    body, definitions, _ = generate(source,eastern)
     include = '#include "spu_helpers.h"'
     return body.replace(include, include + '\n' + definitions)
 

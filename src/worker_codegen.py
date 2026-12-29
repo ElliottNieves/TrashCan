@@ -1,4 +1,4 @@
-"""Localize hot LS-only sections in the user's lifted US 0x664d80 job."""
+"""Localize reviewed, local-store-only sections of the serial SPU worker."""
 import hashlib
 import re
 
@@ -124,9 +124,25 @@ transforms = {
 }
 
 
-def sections(code):
+EAST_DIGEST="bca8928873656d89d7671feb3425bcbff42d0e246059b9f0e19157f9b1c0fc61"
+# The eastern worker uses the same register sequences 16 bytes later.
+# Two loop exits and one transform's outgoing branch target moved too.
+EAST_BODIES={
+    "6A8C":"aab14f9898885497690b1bd4b28f70107005669332a7ecc1e9f336bd0d499cb2",
+    "396C":"5bd6fe20a521a726b3651c34326466642ac4c0283879397c88082192f512dd02",
+    "1259C":"bef9428d4c3216380bc55cf8f88e4bf28575b476535d328756462550fbd61d74",
+}
+
+
+def sections(code,eastern=False):
+    if eastern and hashlib.sha256(code.encode()).hexdigest()!=EAST_DIGEST:
+        raise ValueError("Review the changed eastern serial worker")
+    def location(pc):
+        return f"{int(pc,16)+16:X}" if eastern else pc
     for index, (pc, digest) in enumerate(loops.items()):
-        label = "loc_0000"+pc
+        if eastern:
+            digest=EAST_BODIES.get(pc,digest)
+        label = "loc_0000"+location(pc)
         begin, end = label+":\n", "goto "+label+";"
         body = code.split(begin)[1].split(end)[0]
         if hashlib.sha256(body.encode()).hexdigest() != digest or code.count(end) != 1:
@@ -148,7 +164,9 @@ def sections(code):
             control = control.replace(outgoing, "return;")
         yield index, pc, control, source, begin+body+end, outgoing
     for index, (pc, (digest, boundary)) in enumerate(transforms.items(), len(loops)):
-        marker = "_spu_func_000"+pc+"(spu_context* ctx) {\n"
+        if eastern:
+            digest=EAST_BODIES.get(pc,digest)
+        marker = "_spu_func_000"+location(pc)+"(spu_context* ctx) {\n"
         if code.count(marker)!=1:
             raise ValueError("Missing worker transform "+pc)
         body = code.split(marker)[1].split("\n}")[0]
@@ -160,9 +178,9 @@ def sections(code):
         yield index, pc, prefix, prefix, prefix, ""
 
 
-def prepare(code,sse=False):
+def prepare(code,sse=False,eastern=False):
     methods = ['#include "worker_loop.h"']
-    for index, pc, control, source, original, outgoing in sections(code):
+    for index, pc, control, source, original, outgoing in sections(code,eastern):
         if "SPU_" in source or "spu_wrch" in source or "spu_rdch" in source:
             raise ValueError("Cannot replay a loop with external effects")
         regs = sorted(set(reg.findall(source)), key=int)
@@ -233,7 +251,8 @@ def prepare(code,sse=False):
             from worker_6a8c import fuse_6a8c
             methods[pos:]=specialize_6a8c("\n".join(methods[pos:]),writes)
             methods[-1]=fuse_6a8c(methods[-1])
-        call = f"tp_worker_loop(ctx,{index},0x{pc},control_{pc},fast_{pc});"
+        actual=int(pc,16)+(16 if eastern else 0)
+        call = f"tp_worker_loop(ctx,{index},0x{actual:X},control_{pc},fast_{pc});"
         if pc in transforms:
             call = "if(tp_use_transform()) { "+call+" } else {\n"+original+"\n        }"
         code = code.replace(original, "        "+call+("\n        "+outgoing if outgoing else ""))

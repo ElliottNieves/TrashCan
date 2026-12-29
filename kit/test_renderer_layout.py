@@ -20,6 +20,36 @@ class RendererLayout(unittest.TestCase):
         raw=b"0x068390000ull 0x06a5900010000000 0x06839001 0x02608401 0x06839000_tag a0x06839000"
         self.assertEqual(r.Layout(r.JP).apply("pose_view.h",raw),raw)
 
+    def test_stage_six_motion_inputs(self):
+        # Material IDs are distinct from the relocated render surfaces.
+        sample=b"0x027be700 0x01ce7800 0x08d39000 0x06a59000 0x07339000"
+        east=b"0x027be700 0x01ce7800 0x06d39000 0x04a59000 0x05339000"
+        for title in (r.US,r.EU,r.JP,r.ASIA):
+            with self.subTest(title=title):
+                self.assertEqual(r.Layout(title).apply("pose_skin.inc",sample),
+                                 east if title in (r.JP,r.ASIA) else sample)
+
+    def test_eastern_grid_workers(self):
+        root=Path(r.__file__).resolve().parent.parent
+        template=(root/"src/grid_codegen.py").read_bytes()
+        for title in (r.JP,r.ASIA):
+            layout=r.Layout(title)
+            with self.subTest(title=title):
+                grid=layout.profile["grid"]
+                jobs={int(addr,16)+0x10000 for addr in layout.jobs.values()}
+                self.assertEqual(len(set(grid.values())),12)
+                for old,new in grid.items():
+                    self.assertIn(int(new,16),jobs)
+                    self.assertEqual(layout.apply("grid_codegen.py",("0x"+old).encode()),
+                                     ("0x"+new).encode())
+                generated=layout.apply("grid_codegen.py",template)
+                for addr in ("662200","679a80","65b780","663080","684e80","67ec00"):
+                    self.assertIn(("0x"+grid[addr]).encode(),generated)
+                self.assertEqual(re.findall(rb'[0-9a-f]{64}',generated),
+                                 re.findall(rb'[0-9a-f]{64}',template))
+                other=b"0x66220000 0x662200u 0x00000838 0x65ea80"
+                self.assertEqual(layout.apply("grid_codegen.py",other),other)
+
     def test_renderer_coverage(self):
         # The build kit includes these project templates. Check for new files
         # using an existing surface outside the renderer allowlist.

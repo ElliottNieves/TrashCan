@@ -77,6 +77,14 @@ class Layout:
             raw=_eastern_surfaces(name,raw)
             if name=="jobs.json":
                 return json.dumps(self.jobs,indent=2).encode()
+            if name=="grid_codegen.py":
+                # Only translate the twelve reviewed grid job addresses. The
+                # per-loop hashes and the serial/water image IDs are independent.
+                grid={int(x,16):int(y,16) for x,y in p["grid"].items()}
+                def grid_site(m):
+                    value=grid.get(int(m[0],16))
+                    return hex(value).encode() if value is not None else m[0]
+                return re.sub(rb"\b0x[0-9a-f]{6}\b",grid_site,raw)
             if name in ("fast.cmake","havok_cache.inc"):
                 # These IDs and fingerprints guard thread reuse and a byte-for-byte
                 # image cache only. Never apply western arithmetic kernels here.

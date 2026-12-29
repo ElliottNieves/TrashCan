@@ -105,13 +105,18 @@ struct Pacer {
     // guest latch, FIFO order, number of game steps, or either image.
     // Increase headroom after a near miss. Tighten it much more slowly
     // so contacts and input reversals never toggle between two delays.
-    void adjustReserve(Tick margin){
+    void adjustReserve(Tick margin,bool stage){
+        // A one-blank delay in delivery can otherwise discard an already
+        // rendered midpoint. Budget for it only in a recognised paired
+        // scene. Slew in 0.25 ms steps, split over both presentations.
         if(margin<hz/250){
             waitBudget=std::min(hz*38/1000,waitBudget+hz/1000);
             reserveHold=45;
+        }else if(stage && margin<hz/40){
+            waitBudget=std::min(hz*38/1000,waitBudget+hz/4000);
         }else if(reserveHold){
             --reserveHold;
-        }else if(margin>hz/100){
+        }else if(margin>(stage?hz*29/1000:hz/100)){
             waitBudget=std::max(hz*18/1000,waitBudget-hz/4000);
         }
     }
@@ -194,7 +199,7 @@ struct Pacer {
             std::fprintf(stderr,"[tp-overlay] unavailable, continuing with startup settings\n");
         // Start interactive geometry playback roughly a refresh earlier.
         // Retain the historical reserve for automated and 30 Hz playback.
-        liveInput=poses && !bench && std::getenv("TP_INTERACTIVE");
+        liveInput=poses && (bench ? std::getenv("TP_BENCH_LIVE_RESERVE") : std::getenv("TP_INTERACTIVE"));
         waitBudget=hz*(liveInput?22:poses?38:32)/1000;
         if(bench && poses && recoverSplit)std::fprintf(stderr,"[tp-recover-split] enabled=1\n");
         thread=CreateThread(nullptr,0,[](void *arg)->DWORD{
@@ -480,7 +485,7 @@ struct Pacer {
                 tp_slow_pose_lead(next-phase,gap,previousGap,hz) : 0;
             const Tick previousReserve=waitBudget;
             if(liveInput && s.hasPose && !s.menuHz && !s.fade && doubleTick && pairs>=3)
-                adjustReserve(next+waitBudget-s.ready);
+                adjustReserve(next+waitBudget-s.ready,s.stage && s.stage==frames[prior].stage);
             Tick lead=slowLead ? slowLead : tp_recovery_lead(recoverSplit,
                 inScene && doubleTick,s.stage,continuous ? frames[prior].stage : 0,
                 recovery,next-phase,hz);
