@@ -1,4 +1,4 @@
-// Local system-font fallback for the US probe. The game still constructs,
+// Local system-font fallback for all editions. The game still constructs,
 // positions, colors and composites its own strings. Layouts follow RPCS3's
 // Emu/Cell/Modules/cellFont.h and the US PPU callers in 0x65100..0x670cc.
 #pragma comment(lib,"gdi32.lib")
@@ -19,25 +19,60 @@ static float get(uint32_t a) {
 static bool valid(uint32_t a){return a>=0x10000 && (a<=0x2fffff00 || (a>=0xd0000000 && a<0xdfffff00));}
 struct Raster {
     HDC dc=CreateCompatibleDC(nullptr);
-    HFONT font=nullptr;
+    HFONT fonts[7]{};
+    int current=-1;
+    HGDIOBJ initial=dc?GetCurrentObject(dc,OBJ_FONT):nullptr;
     int size=0, width=0;
     bool italic=false,bold=false;
     unsigned slot=slots++;
-    ~Raster(){ if(dc) DeleteDC(dc); if(font) DeleteObject(font); }
-    bool select(uint32_t a) {
+    void clear(){
+        if(dc && initial)SelectObject(dc,initial);
+        current=-1;
+        for(auto &f:fonts){if(f)DeleteObject(f);f=nullptr;}
+    }
+    ~Raster(){clear();if(dc)DeleteDC(dc);}
+    bool choose(int index){
+        static const wchar_t *names[]={L"Arial",L"Yu Gothic",L"MS Gothic",
+            L"Microsoft JhengHei",L"Malgun Gothic",L"Microsoft YaHei",L"Segoe UI Symbol"};
+        if(index==current)return true;
+        auto &f=fonts[index];
+        if(!f)f=CreateFontW(-size,0,0,0,bold?FW_BOLD:FW_NORMAL,italic,FALSE,FALSE,DEFAULT_CHARSET,
+            OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,names[index]);
+        if(!f || !SelectObject(dc,f))return false;
+        current=index;
+        return true;
+    }
+    bool select(uint32_t a,uint32_t ch=0) {
         float h=get(a+4),w=get(a);
         int px=(h>=1 && h<=180)?int(h+.5f):22;
         int em=(w>=1 && w<=180)?int(w+.5f):px;
         bool b=get(a+16)>.45f, i=get(a+8)>.1f;
         if (!dc || slot>=16) return false;
-        if(font && size==px && width==em && i==italic && b==bold) return true;
-        HFONT f=CreateFontW(-px,0,0,0,b?FW_BOLD:FW_NORMAL,i,FALSE,FALSE,DEFAULT_CHARSET,
-            OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,L"Arial");
-        if(!f) return false;
-        SelectObject(dc,f);
-        if(font) DeleteObject(font);
-        font=f; size=px; width=em; italic=i; bold=b;
-        return true;
+        if(size!=px || width!=em || i!=italic || b!=bold){
+            clear();
+            size=px;width=em;italic=i;bold=b;
+        }
+        if(ch<0x100 || ch>0xffff)return choose(0);
+        // GetGlyphOutlineW does not perform font linking. Select the same
+        // installed face for measurement, the guest mask and enhanced ink.
+        static const int preference=[]{
+            const char *lang=getenv("PS3_LANG");
+            if(lang && !strcmp(lang,"ko"))return 4;
+            if(lang && !strcmp(lang,"zh-t"))return 3;
+            return 1;
+        }();
+        wchar_t c=wchar_t(ch);
+        int first=(ch>=0xac00 && ch<=0xd7af)?4:preference;
+        const int order[]={0,first,1,2,3,4,5,6};
+        unsigned seen=0;
+        for(int n:order){
+            if(seen&(1u<<n))continue;
+            seen|=1u<<n;
+            WORD glyph=0xffff;
+            if(choose(n) && GetGlyphIndicesW(dc,&c,1,&glyph,GGI_MARK_NONEXISTING_GLYPHS)==1 &&
+               glyph!=0xffff && glyph!=0)return true;
+        }
+        return choose(0);
     }
 };
 static thread_local Raster face;
@@ -154,7 +189,7 @@ static bool ending_ink(C *c,uint32_t a,uint32_t s,uint32_t ch,MAT2 &matrix,doubl
 template<bool draw> static void glyph(C* c) {
     const uint32_t a=c->gpr[3], ch=c->gpr[4], p=c->gpr[draw?8:5], s=c->gpr[5], t=c->gpr[9];
     c->gpr[3]=bad;
-    if(!valid(a)||!face.select(a))return;
+    if(!valid(a)||!face.select(a,ch))return;
     MAT2 matrix{};
     matrix.eM11.value=face.width/face.size;
     matrix.eM11.fract=((face.width%face.size)*65536)/face.size;

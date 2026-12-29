@@ -1,6 +1,6 @@
 # TrashCan
 
-A Windows build kit for the PS3 releases of Trash Panic, Gomibako and Trash Box, based on [ps3recomp](https://github.com/sp00nznet/ps3recomp). Build a native x64 player from your own decrypted copy, then use the same launcher to configure and play it.
+A Windows build kit for four regional PS3 releases, based on [ps3recomp](https://github.com/sp00nznet/ps3recomp). Build a native x64 player from your own decrypted copy, then use the same launcher to configure and play it.
 
 **[Download the Windows kit](https://github.com/elliottn73/TrashCan/releases/download/v0.5.0/TrashCan-0.5.0-win64.zip)** · [Release notes](CHANGELOG.md) · [Components and terms](THIRD_PARTY.md)
 
@@ -34,10 +34,10 @@ This is the layout setup creates privately. You can supply a different arrangeme
 | --- | --- | --- |
 | North America | NPUA80247 | Main development build |
 | Europe and Australia | NPEA00122 | Native build reached the European language menu |
-| Japan | NPJA00042 | Experimental native build reached the Japanese opening notice |
-| Asia | NPHA80058 | Experimental native build reached the English opening notice |
+| Japan | NPJA00042 | Native preview displayed Japanese text and French controls |
+| Asia | NPHA80058 | Native preview displayed English text and German controls |
 
-**You do not need a US copy to build a different edition.** Japanese and Asian builds still need gameplay, performance and audio checks. They use their own translated workers. The US-specific cheats and several optimisations are unavailable in those builds.
+**You do not need a US copy to build a different edition.** All four players include the seven practice options, audio wait handling, and water and oil synchronization. Japan and Asia use their own translated workers. Their late stages, audio and sustained performance still need playtesting. Some western CPU optimizations remain disabled for these two releases.
 
 - You can choose a parent with multiple editions, a title folder, USRDIR, DATA_PACK or individual files. Setup checks contents by size and SHA-256. It recognises readable EBOOT.elf or EBOOT.BIN, renamed files, extensionless packs and copies with extra suffixes. There is no need to rename or overwrite the original SDATs.
 - Combine folders, loose files and archives. Standard unencrypted ZIPs support Store, Deflate, BZIP2 and LZMA. ZIPs can contain multiple games or two further levels of ZIPs. TAR, TAR.GZ, TAR.BZ2 and TAR.XZ also work. Extract 7z, RAR and disc images first.
@@ -49,10 +49,13 @@ This is the layout setup creates privately. You can supply a different arrangeme
 
 Use **Assets → Choose folder** or **Choose files** after installation, or drop files on that tab. The selectors save immediately and apply in game on the next launch. To change the installed player, choose **Assets → Open setup**, select the edition and click **Build**. Closing setup before you build keeps the installed player.
 
-- **Game assets** previews the selected copy’s own icon on the left. North America and Europe share the same design. Asia also offers Korean and Traditional Chinese logos when supplied. Western builds can select title treatments present in their own verified data. Japanese and Asian builds currently switch the launcher artwork only.
-- **UI and text language** is independent of the artwork. The US build can use its embedded menu, description and manual translations. Korean and Traditional Chinese coverage is partial. Other builds use the game's own system language handling. The European game can present a language menu, and unavailable translations can fall back to an edition's default. The Windows launcher and PC settings overlay are in English.
+- **Game assets** changes the launcher preview and title treatment. With complete game data it also selects compatible regional object graphics, scenery and ending artwork. The USA and Europe share game archives. Asia includes separate Korean and Traditional Chinese title options when you supply the matching icons.
+- **UI and text language** selects the menu labels, HUD, item names, result text, mission text and manual pages that your copies contain. A US or European data set unlocks all 16 options on any player. A standalone Japanese or Asian installation offers Japanese, English, Korean and Traditional Chinese. Coverage varies, especially for Korean and Traditional Chinese. Some prompts have no translated version. The game can still show its own initial language picker, agreement, system dialogs and network text. The launcher and PC settings are in English.
+- **Installed game** identifies the executable you built. Changing the artwork or language preserves that edition’s saves, collision data, scripts and simulation. Resetting Assets restores its default selections.
 
-For a second copy with recognised retail artwork, setup can use its readable **PARAM.SFO** and **ICON0.PNG** even when its executable or packs are unavailable. It never uses the second copy to replace the installed game’s executable, save template or save directory. The launcher constructs the selected presentation in a private runtime copy. Resetting the Assets section restores the build edition and default language.
+For example, you can build the Japanese player, add European game files, select Japan under Game assets and choose French for the UI. Switch the artwork to Europe to change the title and object graphics while keeping those French labels.
+
+A second edition can supply its **PARAM.SFO**, **ICON0.PNG** and all readable **DATA_PACK** files without a second executable. Metadata and icons alone can provide a preview and select an existing title model. A western title on a Japanese or Asian player needs western game data. The launcher builds a private runtime copy on the next Play and reuses it until your choices or available editions change.
 
 Setup reads the selected files and works from private copies. It can identify a PS3 package from its header. It cannot import encrypted packages, use RAP licences or run demos. No game, key, licence, generated game source, game executable or firmware is included. Game files and verification results stay on your PC.
 

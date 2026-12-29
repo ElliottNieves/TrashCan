@@ -70,12 +70,6 @@ class PresentationTest(unittest.TestCase):
             with Collection() as scan, self.assertRaisesRegex(ValueError,"recognised"):
                 scan.scan([archive])
 
-    def test_native_language_selection(self):
-        self.assertEqual(p.text_override(game_input.US,"fr"),"fr")
-        for title in ("NPEA00122","NPHA80058","NPJA00042"):
-            # No US texture key swaps in the other releases.
-            self.assertEqual(p.text_override(title,"fr"),"en")
-
     def test_bad_input(self):
         with self.assertRaises(ValueError):
             list(p.records(pack((b"bad",b"data"))[:-1]))
@@ -89,8 +83,8 @@ class PresentationTest(unittest.TestCase):
             original=root/"original"/base
             run=root/".local"/base/"run/dev_hdd0/game"/base
             data=Path("USRDIR/DATA_PACK")
-            texture="__Comp__/Demo_Tex.sdat"
-            files={p.TITLE:relay(),texture:pack((b"label_us.dds",b"a"),(b"label_fr.dds",b"b")),
+            texture="__Comp__/Demo_Res.sdat"
+            files={p.TITLE:relay(),texture:pack((b"label_us.dat",b"a"),(b"label_fr.dat",b"b")),
                    "__Comp__/untouched.sdat":b"keep"}
             for key,value in files.items():
                 path=original/data/key

@@ -27,8 +27,7 @@ class Layout:
         self.mapped={int(x,16):int(y,16) for part in ("data","pcs") for x,y in p.get(part,{}).items()}
         if self.eastern:
             self.mapped.update({int(x,16):int(y,16) for x,y in p["grid"].items()})
-            # Different SPU builds, including a different water job size. Only the
-            # two reviewed decoder sites are patched in the PPU translation.
+            # Each eastern profile includes its own SPU job locations and PPU hooks.
             self.jobs={key:hex(int(value,16)+p["job_delta"])
                        for key,value in json.loads((ROOT/p["jobs"]).read_text()).items()}
             return
@@ -52,14 +51,24 @@ class Layout:
                                 ("A6D1C34412A16AA3","9B3817DEAF889466"),
                                 ("145620u","147548u"),("94108u","95644u")):
                     raw=raw.replace(old.encode(),new.encode()).replace(old.lower().encode(),new.lower().encode())
+            if name=="water_list.h":
+                # Eastern water and oil use the same descriptor and record
+                # stride, with a different 14,288-byte worker at a new EA.
+                worker=self.jobs["spujob_2D7C031E09BFE913_14288.bin"]
+                addr=hex(int(worker,16)+0x10000).encode()
+                return raw.replace(b"381876067",b"304359539").replace(
+                    b"0x65ea80",addr).replace(b"0x03750008",b"0x037d0008")
+            if name=="water_ppu.cmake":
+                # The extra actor diagnostics are for US replay fixtures only.
+                raw=raw[:raw.index(b"# Observe the isolated")]
             if name=="delivery.cmake":
-                start=raw.index(b'set(original "${RECOMP_DIR}/ppu_recomp_001')
-                end=raw.index(b'if(TP_AVX2 AND CMAKE_CXX_COMPILER_ID MATCHES',start)
-                raw=raw[:start]+raw[end:]
                 # Disable US-specific wait hints. Guest sleeps and checks remain.
                 for site in (b'0x72420',b'0x7211c',b'0x72088',b'0x43f84'):
                     raw=raw.replace(b'ctx->lr=='+site,b'false')
             if name not in ("prepare_jobs.py","native_atrac.cmake","resc.cpp","delivery.cmake",
+                            "practice.cmake","practice_items.cmake","water_ppu.cmake",
+                            "voice_defer.h","voice_defer.cmake","voice_wait.cmake",
+                            "ppu_hot.cmake","ppu_permute.py","hot_stage.cmake",
                             "parallel.inc","fast.cmake","havok_cache.inc","flag_watch.inc"):
                 return raw
         if name=="jobs.json":

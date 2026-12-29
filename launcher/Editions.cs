@@ -38,7 +38,10 @@ internal sealed partial class Launcher {
             return File.Exists(file)?file:At(@".local\editions\NPHA80058\"+icon);
         }
         var source=At(@"original\"+id+@"\ICON0.PNG");
-        return HasEdition(id)?source:At(@".local\editions\"+id+@"\ICON0.PNG");
+        return File.Exists(source)?source:At(@".local\editions\"+id+@"\ICON0.PNG");
+    }
+    static bool WesternData {
+        get{return editions.Take(2).Any(id=>File.Exists(At(@"original\"+id+@"\USRDIR\DATA_PACK\__Comp__\CommonTexture_Tex.sdat")));}
     }
     static bool HasEdition(string id){
         var game=At(@"original\"+id);
@@ -58,20 +61,15 @@ internal sealed partial class Launcher {
         gameLanguage=Find<ComboBox>("gameLanguage");
         StyleChoice(gameAssets);StyleChoice(gameLanguage);
         buildEdition=BuildEdition();
-        foreach(var name in languageNames)gameLanguage.Items.Add(name);
-        if(Experimental(buildEdition)){
-            Find<TextBlock>("cheatsTitle").Text="CHEATS   ·   Unavailable for this edition";
-            Find<StackPanel>("cheatsPane").IsEnabled=false;
-        }
         RefreshEditions();
         gameAssets.SelectionChanged+=(s,e)=>ShowEdition();
         gameLanguage.SelectionChanged+=(s,e)=>{
             if(gameLanguage.SelectedIndex<0)return;
-            Find<TextBlock>("languageInfo").Text=buildEdition!="NPUA80247"?
-                "Sets the system language for this edition. The game may ask you to choose a language or use its own default.":
+            Find<TextBlock>("languageInfo").Text=!WesternData?
+                "Add US or European data for more languages. Some text stays in the original language.":
                 SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
-                "Includes descriptions and manual pages. Many prompts remain in English.":
-                "Applies on the next launch. Missing translations use the game’s original text.";
+                "Includes descriptions and manual pages. Some prompts keep their original text.":
+                "Applies at launch. System prompts and agreements can use the installed edition’s language.";
         };
         Find<Button>("openSetup").Click+=delegate{
             if(checking || !Find<Button>("play").IsEnabled)return;
@@ -117,6 +115,14 @@ internal sealed partial class Launcher {
         w.Closing+=(s,e)=>{if(checking)e.Cancel=true;};
     }
     void RefreshEditions(){
+        gameLanguage.Items.Clear();
+        bool western=WesternData;
+        for(int i=0;i<languageCodes.Length;i++){
+            string code=languageCodes[i];
+            bool supported=western || code=="en" || code=="ja" || code=="ko" || code=="zh-t";
+            gameLanguage.Items.Add(new ComboBoxItem{Content=languageNames[i],IsEnabled=supported,
+                Visibility=supported?Visibility.Visible:Visibility.Collapsed});
+        }
         gameAssets.Items.Clear();
         installedEditions.Clear();
         for(int i=0;i<editions.Length;i++){
@@ -141,7 +147,7 @@ internal sealed partial class Launcher {
         gameAssets.SelectedIndex=index<0?installedEditions.IndexOf(buildEdition):index;
         string saved=Setting(profile,"language");
         int language=Array.IndexOf(languageCodes,saved);
-        gameLanguage.SelectedIndex=language>=0?language:(buildEdition=="NPJA00042"?2:buildEdition=="NPEA00122"?1:0);
+        gameLanguage.SelectedIndex=language>=0 && ((ComboBoxItem)gameLanguage.Items[language]).IsEnabled?language:(buildEdition=="NPJA00042"?2:buildEdition=="NPEA00122"?1:0);
         ShowEdition();
     }
     // Keep the centre of the retail icon intact. Extend its star field into
@@ -167,8 +173,11 @@ internal sealed partial class Launcher {
         var id=SelectedEdition;
         PaintEdition(id,Artwork(id));
         Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another edition to unlock the artwork selector.":
-            Experimental(buildEdition)?"Launcher artwork only. The game uses the installed edition’s own data.":
-            HasEdition(id.Split('-')[0]) && editions.Take(2).Contains(id)?"Uses the selected edition’s game files and title art.":"Title artwork only. Other game files come from the installed game.";
+            Experimental(buildEdition) && editions.Take(2).Contains(id) && !WesternData?
+            "Launcher artwork only. Add US or European data for the in-game title.":
+            Directory.Exists(At(@"original\"+id.Split('-')[0]+@"\USRDIR\DATA_PACK"))?
+            "Changes title and object artwork. Your build, language and saves stay the same.":
+            "Changes the preview and available title art. Add game data for object artwork.";
     }
     string[] pending=new string[0];
     async Task AddEditions(params string[] paths){

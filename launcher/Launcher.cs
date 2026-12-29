@@ -121,15 +121,13 @@ internal sealed partial class Launcher {
         if(focusMode.SelectedIndex==1)args+=" -NoBlur";
         if(On("shadows"))args+=" -HighShadows";
         if(On("skipIntro"))args+=" -SkipIntro";
-        if(!Experimental(buildEdition)){
-            if(On("drops"))args+=" -UnlimitedDrops";
-            if(On("boss"))args+=" -BossAssist";
-            if(On("smash"))args+=" -BreakOnLanding";
-            if(On("burn"))args+=" -PersistentFire";
-            if(On("rot"))args+=" -DryDecomposition";
-            if(On("protect"))args+=" -InvincibleMottainai";
-            if(On("reach"))args+=" -UnlimitedMottainaiReach";
-        }
+        if(On("drops"))args+=" -UnlimitedDrops";
+        if(On("boss"))args+=" -BossAssist";
+        if(On("smash"))args+=" -BreakOnLanding";
+        if(On("burn"))args+=" -PersistentFire";
+        if(On("rot"))args+=" -DryDecomposition";
+        if(On("protect"))args+=" -InvincibleMottainai";
+        if(On("reach"))args+=" -UnlimitedMottainaiReach";
         if(On("xbox"))args+=" -XInputOnly";
         if(On("rumble"))args+=" -Rumble";
         return args;
@@ -326,19 +324,19 @@ internal sealed partial class Launcher {
             ControlEnvironment(options);
             if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=installedEditions[i] ||
                options.EnvironmentVariables["TP_BUILD_EDITION"]!=buildEdition)throw new Exception("Regional settings changed one another");
-            gameLanguage.SelectedIndex=3;
+            gameLanguage.SelectedIndex=WesternData?3:9;
             CheckSaved("language change");
             if(SelectedEdition!=installedEditions[i])throw new Exception("Language switched the artwork");
             preview("assets-"+SelectedEdition);
             gameLanguage.SelectedIndex=2;
         }
         if(installedEditions.Count>1){
-            gameLanguage.SelectedIndex=3;
+            gameLanguage.SelectedIndex=WesternData?3:9;
             string choice=SelectedEdition;
             var report=RunGameScript(true).GetAwaiter().GetResult();
-            if(!report.Contains("assets="+choice+" language=fr build="+buildEdition))throw new Exception("Regional launch routing");
+            if(!report.Contains("assets="+choice+" language="+(WesternData?"fr":"ko")+" build="+buildEdition))throw new Exception("Regional launch routing");
             RefreshFields(()=>LoadEditions(File.ReadAllLines(settings)));
-            if(SelectedEdition!=choice || SelectedLanguage!="fr")throw new Exception("Regional settings on reopen");
+            if(SelectedEdition!=choice || SelectedLanguage!=(WesternData?"fr":"ko"))throw new Exception("Regional settings on reopen");
         }
         resetPage(Assets);
         if(SelectedEdition!=buildEdition)throw new Exception("Asset reset changed the build");

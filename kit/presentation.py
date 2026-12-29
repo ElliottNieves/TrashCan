@@ -1,4 +1,4 @@
-"""Resolve a title model and UI language inside a verified local retail data set.
+"""Resolve regional artwork and UI language from verified local retail data.
 
 The originals are never patched. Work on private VFS files, using only records
 already in the installed game. Keep the code, game ID and saves on the build
@@ -14,6 +14,7 @@ import zlib
 
 import game_input
 import regions
+import pack_overlay as overlay
 
 # PS3 language, texture suffix, model-description suffix, manual directory
 LANGUAGES = {
@@ -174,83 +175,267 @@ def install_file(path, source, replacement=None):
             tmp.unlink(missing_ok=True)
 
 
-# The European executable has a language picker. Swapping US and French
-# keys there would turn the native French menu back into US English.
-def text_override(base,lang):
-    if base==regions.US:
-        return lang
-    return "en"
+class Mixer:
+    def __init__(self,root,base,art,lang,available):
+        self.root=root
+        self.base=base
+        self.art=art
+        self.lang=lang
+        self.eastern=base in overlay.EASTERN
+        selected=art.split("-",1)[0]
+        self.texture_source=selected if selected!=base and selected in available and (
+            self.eastern or selected in overlay.EASTERN) else None
+        self.west=next((t for t in (selected,base,*overlay.WESTERN)
+                        if t in available and t in overlay.WESTERN),None)
+        self.east=next((t for t in (base,*overlay.EASTERN)
+                        if t in available and t in overlay.EASTERN),None)
+        self.graft=self.eastern and selected in overlay.WESTERN and self.west
+        self.common={}
+        self.art_count=0
+        self.siblings={}
+        self.shared_art={}
+        self.fallbacks=set()
+        self.native=(base==regions.US and lang=="en" or base==regions.JP and lang=="ja"
+                     or base==regions.ASIA and lang=="en" and not self.west)
+        if self.eastern and not self.west and lang not in ("ja","en","ko","zh-t"):
+            raise ValueError("Install US or European game data for this translation.")
+        if self.eastern and self.west and (not self.native or self.texture_source==self.west):
+            common=self.donor(self.west,overlay.COMMON)
+            if not self.native:
+                self.common=self.sources(common)
+            if self.texture_source==self.west:
+                self.shared_art={k:v for k,v in common.items() if overlay.art_slot(*k)}
+        elif not self.eastern and self.texture_source:
+            shared=self.donor(self.texture_source,"__Comp__/Title_Tex.sdat")
+            self.shared_art={k:v for k,v in shared.items() if overlay.art_slot(*k)}
+
+    def donor(self,title,key):
+        if not title or key not in regions.PACKS[title]:
+            return {}
+        blob=overlay.read_verified(self.root/"original"/title,key,regions.PACKS[title])
+        return {pair(g,n):blob[a:b] for g,n,a,b in records(blob)}
+
+    def sources(self,entries,*,native=False):
+        # Retain only the requested language, even for a large common pack.
+        result={}
+        seeds=set(entries)
+        if native or not self.west:
+            seeds={z for k in entries if (z:=overlay.native_keys(*k))}
+        for group,name in sorted(seeds):
+            spec=overlay.variants(group,name,self.lang,self.art,localized)
+            if not spec:
+                continue
+            family,requests=spec
+            source=next((entries[k] for k in requests if k in entries),None)
+            if source is None:
+                continue
+            for key in family:
+                if self.base!=regions.US or key==(group,name):
+                    result[key]=source
+        return result
+
+    def text(self,key,entries,donor):
+        if self.native or not (key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX):
+            return {}
+        corpus=entries
+        if self.eastern and self.west:
+            corpus=donor if self.texture_source==self.west and key.endswith("_Tex.sdat") else self.donor(self.west,key)
+        chosen=self.common.copy()
+        chosen.update(self.sources(corpus))
+        if self.eastern and self.west:
+            # Asia also has a handful of native-language slots with no US
+            # suffix. Fill those only if they are unavailable in the donor.
+            for k,v in self.sources(entries,native=True).items():
+                chosen.setdefault(k,v)
+        if self.lang=="ja" and self.east and key in ("__Comp__/Title_Tex.sdat","__Comp__/Menu_Tex.sdat"):
+            # Most western copies use Portuguese in the unsuffixed slot.
+            source=entries if self.eastern else self.donor(self.east,key)
+            value=source.get(("pressstart","press_start.dds"))
+            if value:
+                for k in entries:
+                    if k[0]=="pressstart" and k[1].startswith("press_start"):
+                        chosen[k]=value
+        elif self.lang=="ja" and not self.east:
+            chosen={k:v for k,v in chosen.items() if k[0]!="pressstart"}
+        ref=[]
+        if self.eastern and self.west and key.startswith("__Comp__/Stage") and key.endswith("_Res.sdat"):
+            reference=self.donor(self.west,overlay.sibling(key,self.west))
+            ref=[overlay.unpack(r) for (g,n),r in self.sources(reference).items()
+                 if n.endswith("_desc_model_us.dat")]
+        edits={}
+        for k,record in entries.items():
+            g,n=k
+            source=chosen.get(k)
+            if source is None or record[128:]==source[128:]:
+                continue
+            if n.endswith(".dds"):
+                # Never substitute a differently sized atlas or texture.
+                if not overlay.compatible(record,source):
+                    self.fallbacks.add(k)
+                    continue
+            if "_desc_model_" in n and self.eastern and self.west:
+                raw=overlay.unpack(record)
+                merged=overlay.item_names(raw,[overlay.unpack(source),*ref])
+                if raw!=merged:
+                    edits[k]=overlay.encode(record,merged)
+                continue
+            if key==INDEX and self.eastern and self.west:
+                if n.startswith("result"):
+                    # The 54 shared rows are followed by 21 western-only rows.
+                    lines=overlay.unpack(source).splitlines(keepends=True)
+                    if len(lines)!=75 or len(overlay.unpack(record).splitlines())!=54:
+                        raise ValueError("Unexpected result table.")
+                    edits[k]=overlay.encode(record,b"".join(lines[:54]))
+                    continue
+                if n.startswith("networds"):
+                    # Different network dialog layout in the two engines.
+                    self.fallbacks.add(k)
+                    continue
+            edits[k]=record[:128]+source[128:]
+        return edits
+
+    def apply(self,key,blob):
+        rows=[(pair(g,n),a,b) for g,n,a,b in records(blob)]
+        entries={k:blob[a:b] for k,a,b in rows}
+        visuals=self.texture_source and key.endswith(("_Tex.sdat","_Geom.sdat","_Mat.sdat"))
+        donor=self.donor(self.texture_source,key) if visuals and (
+            key.endswith("_Tex.sdat") or any(overlay.art_slot(*k) for k in entries)) else {}
+        edits=self.text(key,entries,donor)
+        if visuals:
+            sibling=overlay.sibling(key,self.texture_source)
+            for k,r in entries.items():
+                if not overlay.art_slot(*k) or k in edits:
+                    continue
+                other=donor.get(k) or self.shared_art.get(k)
+                if not other and sibling:
+                    if sibling not in self.siblings:
+                        source=self.donor(self.texture_source,sibling)
+                        self.siblings[sibling]={z:v for z,v in source.items() if overlay.art_slot(*z)}
+                    other=self.siblings[sibling].get(k)
+                if other and other[128:]!=r[128:]:
+                    if overlay.art_compatible(k[1],r,other):
+                        edits[k]=r[:128]+other[128:]
+                        self.art_count+=1
+                    else:
+                        self.fallbacks.add(k)
+        if key==TITLE and self.eastern and (self.graft or self.art in MODELS):
+            west=self.donor(self.west,key) if self.graft else {}
+            for k,r in entries.items():
+                name=k[1]
+                if name==overlay.SERIES:
+                    table=overlay.unpack(r)
+                    updated=overlay.route_title(table,self.art,MODELS,WEST,
+                                                overlay.unpack(west[k]) if west else None)
+                    if updated!=table:
+                        edits[k]=overlay.encode(r,updated)
+                elif west and name in ("title_relay_node.dat","title_state_model.dat","title_state_node2.dat"):
+                    updated=overlay.western_table(name,overlay.unpack(r),overlay.unpack(west[k]))
+                    edits[k]=overlay.encode(r,updated)
+        elif key==TITLE and not self.eastern and self.art in MODELS:
+            updated=bytearray(blob)
+            adapt(updated,key,self.art,"en")
+            for k,a,b in rows:
+                if k[1]==overlay.SERIES:
+                    edits[k]=bytes(updated[a:b])
+        replace_group=self.graft and key in overlay.GROUPS
+        if not edits and not replace_group:
+            return blob,0
+        out=bytearray(blob[:16])
+        inserted=removed=0
+        for k,a,b in rows:
+            if replace_group and k[0]=="title_asia":
+                if not inserted:
+                    source=donor or self.donor(self.west,key)
+                    for (group,name),record in source.items():
+                        if group=="oubei_title":
+                            out.extend(record)
+                            inserted+=1
+                removed+=1
+                continue
+            out.extend(edits[k] if k in edits else memoryview(blob)[a:b])
+        if replace_group:
+            if inserted!=overlay.GROUPS[key] or removed!=(4 if key.endswith("_Tex.sdat") else inserted):
+                raise ValueError("Incomplete title graphics set.")
+            struct.pack_into("<I",out,0,len(rows)+inserted-removed)
+        return out,len(edits)+inserted
+
+
+def pair(g,n):
+    return g.decode("ascii","replace").lower(),n.decode("ascii","replace").lower()
+
 
 def prepare(root, base, art, lang):
     if base not in regions.PROFILES or art not in game_input.EDITION_INFO or lang not in LANGUAGES:
         raise ValueError("Unknown game edition or UI language.")
-    if art != base and not game_input.has_art(root,art):
+    if art!=base and not game_input.has_art(root,art):
         raise ValueError("Add the selected game edition in Assets first.")
-    original = root/"original"/base
-    assets = root/"original"/art.split("-",1)[0]
-    if (not (assets/"USRDIR/EBOOT.elf").is_file() or
-            regions.RELEASES[base]["pack"]!=regions.RELEASES[assets.name]["pack"]):
-        assets = original
-    western=base in (regions.US,regions.EU)
-    override=text_override(base,lang)
-    local = root/".local"/base
-    manifest=game_input.DATA if western else regions.PACKS[base]
-    game = local/"run/dev_hdd0/game"/base
-    runtime = game.resolve()
-    if not runtime.is_relative_to(root.resolve()/".local") or runtime.is_relative_to((root/"original").resolve()):
-        raise ValueError("Invalid game runtime directory.")
+    original=root/"original"/base
     if not (original/"USRDIR/EBOOT.elf").is_file():
         raise ValueError("Missing the verified game files. Run setup again.")
-    stamp = local/("presentation-"+base+".json")
-    version = hashlib.sha256(Path(__file__).read_bytes()+Path(game_input.__file__).read_bytes()+
-                             (regions.ROOT/regions.RELEASES[base]["pack"]).read_bytes()).hexdigest()
-    choice = [base,art,lang,version,assets.name]
-    last = {}
-    if stamp.is_file():
-        try:
-            last = json.loads(stamp.read_text(encoding="utf8"))
-        except (ValueError, OSError):
-            pass
-    data = Path("USRDIR/DATA_PACK")
-    previous = last.get("choice") if isinstance(last,dict) else None
+    available=[t for t in regions.PROFILES if t==base or
+               all((root/"original"/t/overlay.DATA/k).is_file() for k in regions.PACKS[t])]
+    local=root/".local"/base
+    manifest=game_input.DATA if base in overlay.WESTERN else regions.PACKS[base]
+    game=local/"run/dev_hdd0/game"/base
+    runtime=game.resolve()
+    if not runtime.is_relative_to(root.resolve()/".local") or runtime.is_relative_to((root/"original").resolve()):
+        raise ValueError("Invalid game runtime directory.")
+    stamp=local/("presentation-"+base+".json")
+    version=hashlib.sha256(b"".join(Path(m).read_bytes() for m in
+        [__file__,game_input.__file__,overlay.__file__,*(regions.ROOT/regions.RELEASES[t]["pack"] for t in available)])).hexdigest()
+    choice=[base,art,lang,version,available]
+    try:
+        last=json.loads(stamp.read_text(encoding="utf8"))
+    except (ValueError,OSError):
+        last={}
+    previous=last.get("choice") if isinstance(last,dict) else None
     if not (isinstance(previous,list) and len(previous)==len(choice) and previous[3:]==choice[3:]
             and previous[0]==base and isinstance(last.get("changed"),dict)):
         last={}
-    prior=last.get("changed",{})
+    data=overlay.DATA
     metadata=("PARAM.SFO","ICON0.PNG","USRDIR/EBOOT.elf")
     if last and previous==choice and all((game/key).is_file() for key in metadata) and all(
             (game/data/key).is_file() for key in manifest):
         return
-    # Publish the new stamp last. An interrupted update leaves no stamp and
-    # is rebuilt from the clean import on the next start.
+    mixer=Mixer(root,base,art,lang,available)
+    prior=last.get("changed",{})
     stamp.unlink(missing_ok=True)
     changed={}
-    same_text=last and previous[2]==lang
-    for key, (size,digest) in manifest.items():
-        # The build ID, executable, save template and game metadata stay
-        # together. Select only data files from a second complete installation.
-        src = (assets if key.startswith("__Comp__/") else original)/data/key
-        dst = game/data/key
-        change_card=(same_text and lang in ("fr","es") and (art==game_input.US)!=(previous[1]==game_input.US)
-                     and key in ("__Comp__/Title_Tex.sdat","__Comp__/Menu_Tex.sdat"))
-        if same_text and key!=TITLE and not change_card and dst.is_file():
-            # Retain the other translated packs and their restoration list
-            # when only the regional title changes.
-            if key in prior:
-                changed[key]=prior[key]
-            continue
+    visuals_changed={}
+    omissions={}
+    for key in manifest:
+        src=original/data/key
+        dst=game/data/key
         if not dst.resolve().is_relative_to(runtime):
             raise ValueError("Invalid data destination.")
-        needs_text = override!="en" and (key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX)
-        needs_model = western and key==TITLE and art in MODELS
-        if not (needs_text or needs_model or key in prior or not last) and dst.is_file():
-            continue
-        if src.stat().st_size!=size:
-            raise ValueError("Changed game file. Run setup again for "+key)
-        blob=bytearray(src.read_bytes())
-        if hashlib.sha256(blob).hexdigest()!=digest:
-            raise ValueError("Game data no longer matches the installed profile: "+key)
-        updates=adapt(blob,key,art,override) if needs_text or needs_model else 0
+        title=key==TITLE or key in overlay.GROUPS
+        ui=key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX
+        visuals=key.endswith(("_Tex.sdat","_Geom.sdat","_Mat.sdat"))
+        affected=title or key in prior or (ui and not mixer.native) or (visuals and mixer.texture_source)
+        if last and dst.is_file():
+            if not affected and key not in prior:
+                continue
+            if (previous[2]==lang and not title and
+                    not (visuals and previous[1].split("-",1)[0]!=art.split("-",1)[0] and
+                         (mixer.texture_source or previous[1].split("-",1)[0] in available and previous[1]!=base)) and
+                    not (lang in ("fr","es") and key=="__Comp__/Menu_Tex.sdat")):
+                if key in prior:
+                    changed[key]=prior[key]
+                if key in last.get("visuals",{}):
+                    visuals_changed[key]=last["visuals"][key]
+                if key in last.get("omissions",{}):
+                    omissions[key]=last["omissions"][key]
+                continue
+        blob=overlay.read_verified(original,key,manifest)
+        updates=0
+        if affected:
+            mixer.art_count=0
+            mixer.fallbacks.clear()
+            blob,updates=mixer.apply(key,blob)
+            if mixer.art_count:
+                visuals_changed[key]=mixer.art_count
+            if mixer.fallbacks:
+                omissions[key]=sorted(mixer.fallbacks)
         if updates:
             changed[key]=updates
         if updates or key in prior or not last or not dst.is_file():
@@ -260,8 +445,11 @@ def prepare(root, base, art, lang):
             continue
         if not (game/key).resolve().is_relative_to(runtime):
             raise ValueError("Invalid game destination.")
-        install_file(game/key, original/key)
-    state=dict(choice=choice,changed=changed,records=sum(changed.values()))
+        install_file(game/key,original/key)
+    state=dict(choice=choice,changed=changed,records=sum(changed.values()),
+               visuals=visuals_changed,omissions=omissions,
+               fallbacks=sorted({tuple(k) for values in omissions.values() for k in values}),
+               western_title=bool(mixer.graft))
     install_file(stamp,None,json.dumps(state).encode())
 
 

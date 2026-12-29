@@ -90,7 +90,9 @@ def main():
         if args.inspect:
             return
         for item in available:
-            if not item.missing:
+            # A complete set of resource archives is also useful without
+            # a second executable. It cannot be selected as a build.
+            if not item.missing or item.missing==["USRDIR/EBOOT.elf"]:
                 game_input.import_game(scan,item.files,ROOT/"original"/item.title)
             else:
                 art={name:source for name,source in item.files.items() if "/" not in name}

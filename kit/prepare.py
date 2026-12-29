@@ -31,8 +31,7 @@ def materialise(root, local, title=regions.US):
         if title!=regions.US and item.name in ("hk_name_call.py","hk_name_test.inc"):
             continue
         if layout.profile.get("eastern") and item.name in (
-                "practice.cmake","practice_items.cmake","voice_wait.cmake","voice_defer.cmake",
-                "water_ppu.cmake","hot_stage.cmake","hk_name.cmake","hk_blocks.cmake","gate_patch.cmake"):
+                "hk_name.cmake","hk_blocks.cmake","gate_patch.cmake"):
             continue
         data = layout.apply(item.name,item.read_bytes())
         if b"@@LOCAL(" in data:

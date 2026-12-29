@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Mix local regional title graphics, compatible object visuals and UI text independently on any of the four native players. Use complete secondary data sets without their executable.
+- Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local object identities and the correct result table size when importing translations.
+- Add Japanese and Asian practice controls, intro timing, audio waits and liquid job synchronization. Keep the original physics and each edition’s own save directory.
+
 - Choose regional artwork separately from in-game language. Setup and the Assets tab preview artwork from the supplied copy, with additional logo choices for the Asian release.
 - Use translations embedded in the installed game, including menus, descriptions and manual pages where available.
 - Add several editions by folder or ZIP. Setup distinguishes verified build inputs from supplemental artwork. The installed executable and save location stay fixed.

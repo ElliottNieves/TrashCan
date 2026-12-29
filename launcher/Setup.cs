@@ -260,7 +260,7 @@ internal sealed partial class Launcher {
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
             if(validated)Feedback(Experimental(preferredBuild)?
-                "Experimental build. Startup verified. Gameplay and audio need testing. Cheats are unavailable.":
+                "Preview build. Regional gameplay and audio still need testing.":
                 "Ready to build. The first build may take several minutes.");
         }
     }

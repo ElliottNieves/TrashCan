@@ -39,7 +39,11 @@ void start(const char*) {
     if (run && std::strcmp(run,"1")==0) {
         if (!std::getenv("TP_ZERO_LABELS")) tp_init_semaphores();
         if (std::getenv("TP_EDGE_TEST")) tp_enable_edge();
-        if (std::getenv("TP_INTERACTIVE") || (std::getenv("TP_GRID_BENCH") && std::getenv("TP_REPLAY_PAD"))) tp_input_start();
+        // A scripted startup test may use the live splash setting with
+        // a hidden window. Its focus-loss handler would erase libpad input.
+        const bool replay=std::getenv("TP_GRID_BENCH") && std::getenv("TP_REPLAY_PAD");
+        const bool scripted=std::getenv("PAD_SCRIPT") || std::getenv("PAD_FILE");
+        if (replay || (std::getenv("TP_INTERACTIVE") && !scripted)) tp_input_start();
         if (std::getenv("TP_FONT")) tp_font_start();
         ps3_sampler_start();
         if (std::getenv("TP_RESC_TEST")) tp_enable_resc_probe();
@@ -83,11 +87,3 @@ struct Setup {
     }
 } setup;
 }
-
-
-
-
-
-
-
-
