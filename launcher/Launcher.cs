@@ -343,6 +343,12 @@ internal sealed partial class Launcher {
         ShowEdition();
         Find<TextBlock>("launchText").Text="Play TrashCan";
         Toggle("assetsTab").IsChecked=true;
+        // The Japanese base already starts in Japanese. Exercise an actual
+        // change before checking persistence. Startup must leave no INI.
+        if(gameLanguage.SelectedIndex==2){
+            gameLanguage.SelectedIndex=0;
+            CheckSaved("switch from Japanese");
+        }
         gameLanguage.SelectedIndex=2;
         CheckSaved("language");
         var options=new ProcessStartInfo();
@@ -369,6 +375,16 @@ internal sealed partial class Launcher {
             preview("assets-"+SelectedEdition);
             var list=Find<UniformGrid>("editionList");
             if(list.Children.Count!=editions.Count(id=>installedEditions.Contains(id)))throw new Exception("Installed regions");
+            for(int lang=0;lang<languageCodes.Length;lang++){
+                if(!((ComboBoxItem)gameLanguage.Items[lang]).IsEnabled)continue;
+                gameLanguage.SelectedIndex=lang;
+                CheckSaved("language "+languageCodes[lang]);
+                ControlEnvironment(options);
+                if(options.EnvironmentVariables["PS3_LANG"]!=languageCodes[lang] ||
+                   options.EnvironmentVariables["TP_GAME_ASSETS"]!=installedEditions[i] ||
+                   options.EnvironmentVariables["TP_BUILD_EDITION"]!=buildEdition)
+                    throw new Exception("Incorrect regional launch settings");
+            }
             var reset=Find<Button>("resetSection");
             if(reset.TranslatePoint(new Point(0,reset.ActualHeight),w).Y>=Find<TextBlock>("menuNote").TranslatePoint(new Point(),w).Y)
                 throw new Exception("Regional reset overlaps menu shortcut");
