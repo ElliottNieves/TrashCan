@@ -13,7 +13,7 @@ typedef struct {
     char id[65];
     u8 *pixels;
     u8 *base;
-    u32 w,h,loaded,dumped,reported,seen;
+    u32 w,h,loaded,dumped,seen;
 } tp_art_item;
 static struct {
     int enabled;
@@ -222,6 +222,54 @@ static void tp_art_reduce(const tex_level_t *prev,u8 *dst,u32 w,u32 h) {
         dst+=4;
     }
 }
+/* Several 4096-square screens can arrive in the same list. A failed
+ * replacement would otherwise cache the low-res original for the scene.
+ * Keep 64 MiB in the normal ring for later draws. Use a temporary upload
+ * only on demand and release it at the list's existing completion fence. */
+static ID3D12Resource *tp_art_upload(const tex_level_t *levels,u32 count,u64 end) {
+    if(end<=UPLOAD_SIZE && (!tp_art.pack[0] || end+(64u<<20)<=UPLOAD_SIZE))
+        return create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count);
+    const u64 start=((u64)g.upload_used+511)&~511ull;
+    if(end<=start || end-start>UPLOAD_SIZE || g.n_retired_textures>=MAX_RETIRED_TEXTURES)
+        return NULL; /* retire_texture must never flush in the middle of a draw */
+    const u32 bytes=(u32)(end-start);
+    static u64 frame;
+    static u32 extra;
+    if(frame!=g_ld_frames){frame=g_ld_frames;extra=0;}
+    const u32 aligned=(bytes+65535u)&~65535u;
+    if(aligned>(128u<<20)-extra)return NULL;
+    D3D12_HEAP_PROPERTIES heap={0};
+    heap.Type=D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC desc={0};
+    desc.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+    desc.Width=aligned;
+    desc.Height=desc.DepthOrArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
+    desc.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource *stage=NULL;
+    if(FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev,&heap,D3D12_HEAP_FLAG_NONE,
+            &desc,D3D12_RESOURCE_STATE_GENERIC_READ,NULL,&IID_ID3D12Resource,(void**)&stage)))
+        return NULL;
+    D3D12_RANGE empty={0,0};
+    u8 *mapped=NULL;
+    if(FAILED(stage->lpVtbl->Map(stage,0,&empty,(void**)&mapped))){
+        stage->lpVtbl->Release(stage);
+        return NULL;
+    }
+    /* This synchronous renderer-thread helper records copies only. The
+     * relative mip offsets are unchanged because start is 512-aligned. */
+    ID3D12Resource *ring=g.upload;
+    u8 *base=g.upload_mapped;
+    const u32 used=g.upload_used;
+    g.upload=stage; g.upload_mapped=mapped; g.upload_used=0;
+    ID3D12Resource *result=create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count);
+    g.upload=ring; g.upload_mapped=base; g.upload_used=used;
+    stage->lpVtbl->Unmap(stage,0,NULL);
+    if(!result){stage->lpVtbl->Release(stage);return NULL;}
+    extra+=aligned;
+    retire_texture(stage);
+    if(tp_art.timing)fprintf(stderr,"[tp-art] temporary upload bytes=%u frame=%u\n",aligned,g_ld_frames);
+    return result;
+}
 static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t,u32 mips) {
     if (item->loaded==2) return NULL; /* negative cache for this run */
     LARGE_INTEGER start={0},header={0},input={0},prepared={0},done={0};
@@ -251,14 +299,6 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     u32 count;
     u64 end;
     const u32 bytes=tp_art_levels(levels,head.w,head.h,mips,scale,&count,&end);
-    /* Keep room for ordinary uploads still to come in this command list.
-     * Never flush in the middle of preparing a draw. */
-    if (end>UPLOAD_SIZE-(64u<<20)) {
-        if (file!=INVALID_HANDLE_VALUE) CloseHandle(file);
-        if (!item->reported++)
-            fprintf(stderr,"[tp-art] upload capacity, keeping original id=%s frame=%u\n",item->id,g_ld_frames);
-        return NULL;
-    }
     if (!data && item->base){
         if(count==1)data=item->base;
         else {
@@ -291,7 +331,7 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
         tp_art.cached+=bytes;
     }
     if(tp_art.timing)QueryPerformanceCounter(&prepared);
-    ID3D12Resource *tex=create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count);
+    ID3D12Resource *tex=tp_art_upload(levels,count,end);
     if (data!=item->pixels && data!=item->base) free(data);
     if(tp_art.timing){
         LARGE_INTEGER hz;QueryPerformanceCounter(&done);QueryPerformanceFrequency(&hz);
@@ -325,7 +365,6 @@ static ID3D12Resource *tp_art_caption(const rsx_dsp_texture *t,u32 remap,const u
     if(pitch<w*4 || pitch>16384 || texture_source_span(t)<pitch*(h-1)+w*4)return NULL;
     u64 bytes=(u64)w*h*16*4;
     u64 end=(((u64)g.upload_used+511)&~511ull)+(u64)((16*w+255)&~255u)*4*h;
-    if(end+(64u<<20)>UPLOAD_SIZE)return NULL;
     int white=0;
     u8 *mask=tp_display_mask(snapshot,w,h,pitch,&white);
     if(!mask)return NULL;
@@ -337,7 +376,7 @@ static ID3D12Resource *tp_art_caption(const rsx_dsp_texture *t,u32 remap,const u
         decode_texel(TEX_FMT_A8R8G8B8,guest,remap,dest+4*i);
     }
     tex_level_t level={4*w,4*h,dest,16*w,4*h};
-    ID3D12Resource *result=create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,&level,1);
+    ID3D12Resource *result=tp_art_upload(&level,1,end);
     static unsigned reports;
     if(result && reports++<6)fprintf(stderr,"[tp-caption] matched %ux%u -> %ux%u\n",w,h,w*4,h*4);
     free(mask);free(dest);

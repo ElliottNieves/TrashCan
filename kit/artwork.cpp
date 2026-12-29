@@ -191,9 +191,11 @@ static void buildUI(){
         require(h<=1024 || k==2,"Oversized staff roll");
         std::vector<Pixel> dst;
         if(!splash_fit::apply(id,src,k,dst)){
+            const char* layout=marks::calibrated(id,w,h);
+            if(layout)label=layout;
             dst=mode=="sharp"?sharpen(enlarge(src.pixels,w,h,k),w*k,h*k,k):
                               display_art::upscale(src.pixels,w,h,k,label);
-            marks::finish(id,label,dst,w,h,k);
+            if(layout)marks::finish(label,dst,w,h,k);
         }
         compressor.save(id,w*k,h*k,dst);
         if(++completed%25==0)std::cout<<"Preparing Enhanced UI  "<<completed<<" textures"<<std::endl;
@@ -216,7 +218,7 @@ int main(int argc,char **argv)try{
                         std::abs(h.dx)<=256 && std::abs(h.dy)<=256,"Edge adjustment out of range");
             }
         }
-        require(!marks::calibrated(std::string(64,'0'),"menu/SELECT_us",256,64),
+        require(!marks::calibrated(std::string(64,'0'),256,64),
                 "Unknown prompt accepted for typography");
         std::cout<<"PASS source-specific layout guards and edge correction bounds\n";
     }

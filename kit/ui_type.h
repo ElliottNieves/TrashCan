@@ -226,10 +226,18 @@ static void lettering(vector<Pixel>& out,int w,int h,const string& name,const Te
     }
 }
 
-// Some releases use the same filenames for different graphics. Bind
-// fitted layouts to a recognised texture upload and its exact dimensions.
-static bool calibrated(const string& id,const string& label,int w,int h){
+// Identical uploads can have different locale suffixes. Use one layout
+// regardless of which name was encountered first in the active archives.
+static const char* calibrated(const string& id,int w,int h){
     static constexpr struct {const char* label;const char* key;int w,h;} sheets[]={
+        {"hud/Stage1_start_us","5468396fd9532e51486653dd80ee71c352f3995edb99d281f50af035598e13b8",1024,128},
+        {"hud/Stage2_start_us","a6eb2bb945222adc5a40f187bf8ea9a2f80b21311f28d4b309e7f858580f9058",1024,128},
+        {"hud/Stage3_start_us","e08bd12f9da5e9d023b05872465ec44ec80a3c916ae8d87c89855387c97f9395",1024,128},
+        {"hud/Stage4_start_us","11e045e7d389e73be7c81ede2473c73b0a23298511e5273906a83827f5e7f93b",1024,128},
+        {"hud/Stage5_start_us","4be9285aea3d28d45b3c0679e83d409728cf82713eabd7440da9edc96ff7b92e",1024,128},
+        {"hud/Stage6_start_us","fd0eec2b8cf660c1de6cadef3ba80fafcc0c87824978141712a4d87fc3b3c360",1024,128},
+        {"hud/Boss_us","bca7b776e6dc0ba35406244fc510a7122cb7498ad218816209914b72ffcf2b75",256,64},
+        {"hud/Boss_info_us","d41ea49d9c57d4ae8cda48f6a4d2f3c40afce7baa0c3064347a766f46dae5ef1",256,256},
         {"title/PRESS_START_us","accf1a4d158993a13bf79e7bfa07812baec4ad335641cf4389c1f4ab9b39b5b1",1024,256},
         {"menu/BATU_BUTTON","65355344c3c1d7e4645aa77c5f811cf96c52669cf1955e619ba42b803f715ef8",64,64},
         {"menu/MARU_BUTTON","c9b6bad939ffabc0125bb98bc7b878f933254a7c5caeac194e2afed8e53a09b8",64,64},
@@ -250,12 +258,12 @@ static bool calibrated(const string& id,const string& label,int w,int h){
         {"menu/Returntomenu_us","85c1cd55352a2851201761a8c74450523a00f69683dfb3c34c4fa90d1ac07b69",512,64},
     };
     for(const auto& item:sheets)
-        if(label==item.label && id==item.key && w==item.w && h==item.h)return true;
-    return false;
+        if(id==item.key && w==item.w && h==item.h)return item.label;
+    return nullptr;
 }
 
-static void finish(const string& id,const string& l,vector<Pixel>&out,int w,int h,int k){
-    if(k!=4 || !calibrated(id,l,w,h))return;
+static void finish(const string& l,vector<Pixel>&out,int w,int h,int k){
+    if(k!=4)return;
     static Gdi startup;
     auto text=labels.find(l);
     if(text!=labels.end())lettering(out,w,h,l,text->second);
