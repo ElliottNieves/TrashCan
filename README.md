@@ -80,7 +80,8 @@ The decoder was checked against 5,013 calls from a local US game replay. The ove
 - Windows 10 22H2 or Windows 11 x64 with Windows PowerShell and .NET Framework 4.8.
 - An x64 CPU with SSSE3 and SSE4.1. The same player selects faster AVX2 and FMA paths on supported hardware.
 - A Direct3D 12 driver supporting feature level 11_0 or higher.
-- Allow 25 GB free during setup. Additional editions and languages can require more space. The win64 kit includes Python, LLVM-MinGW, CMake, Ninja, ps3recomp and the other portable dependencies. Setup verifies bundled archives against pinned SHA-256 digests before unpacking them.
+- We recommend 8 GB free on the installation drive for one edition, including room for temporary setup files. Additional editions and languages can require more space.
+- The win64 kit includes Python, LLVM-MinGW, CMake, Ninja, ps3recomp and the other portable dependencies. Setup verifies bundled archives against pinned SHA-256 digests before unpacking them.
 - No Visual Studio, Windows SDK, Git, separate runtime installer or internet connection is needed. Keep the kit’s `tools/` folder for repairs and upgrades.
 
 ## What runs on the PC
