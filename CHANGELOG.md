@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dry decomposition keeps decomposition balls from catching fire and cools burning balls when enabled. Persistent fire still works on the surrounding pile.
 - Rename the launcher to TrashCanLauncher.exe and the native game to TrashCan.exe.
 - Rename Break on landing to Weak objects and fix breakable items surviving soft landings. Update the descriptions for Unlimited drops and Dry decomposition.
 - Show base details after identifying game files and select a single regional variant automatically.
