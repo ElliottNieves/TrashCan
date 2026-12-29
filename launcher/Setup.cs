@@ -226,6 +226,7 @@ internal sealed partial class Launcher {
         Find<Button>("pickFile").Content=any?"Add files":"Choose files";
         Find<TextBlock>("sourcePath").Text=!any?"Drop folders, files or ZIPs here":sources.Length==1?sources[0]:sources.Length+" files or folders selected";
         Find<TextBlock>("sourcePath").ToolTip=any?string.Join("\n",sources.Take(10))+(sources.Length>10?"\n…":""):null;
+        Find<TextBlock>("baseNotice").Text="Choose your base edition";
         Find<ComboBox>("buildChoice").Items.Clear();
         candidates=new string[0];
         ShowElement("buildChoice",false);
@@ -244,8 +245,9 @@ internal sealed partial class Launcher {
         if(!File.Exists(path))return;
         PaintEdition(id,path);
         ShowElement("setupArt",false);
-        ShowElement("editionBadge",true);
-        Find<TextBlock>("region").Text=regions[Array.IndexOf(editions,id)]+"   /   "+id;
+        string region=regions[Array.IndexOf(editions,id)];
+        Find<TextBlock>("region").Text=region+"   /   "+id;
+        Find<TextBlock>("baseNotice").Text="Base game   ·   "+region;
     }
     void Feedback(string message,bool error=false){
         var text=Find<TextBlock>("buildStatus");
@@ -260,8 +262,7 @@ internal sealed partial class Launcher {
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
             if(validated)Feedback(Experimental(preferredBuild)?
-                "Preview edition. Other regions supply assets without an extra build.":
-                "One game will be built. Other regions supply assets and languages.");
+                "Preview edition. Ready to build.":"Ready to build from the selected edition.");
         }
     }
     void Busy(bool busy,bool inspect){
@@ -324,7 +325,7 @@ internal sealed partial class Launcher {
         }
     }
     void Notify(string line){
-        w.Dispatcher.BeginInvoke(new Action(()=>Step(line)));
+        w.Dispatcher.Invoke(new Action(()=>Step(line)));
     }
     async void BuildGame(){
         if(!settingUp || checking || !validated)return;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the selected base edition and rebuild warning before setup. List installed editions and mark the base on the Assets tab.
+- Render high-resolution launcher portraits locally from the supplied title scenes. Generate Enhanced UI textures offline and share the compressed cache across editions and languages.
 - Build one installed player from any supported retail edition. Add regional assets later without another executable or rebuild. The game rules, physics and saves stay with the base game.
 - Select compatible title graphics, scenery, object art and matching sounds independently of UI language. The launcher previews the supplied artwork, including the extra Asian logo choices.
 - Use translations for menus, descriptions and manual pages where available. Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local item identities and result table sizes.

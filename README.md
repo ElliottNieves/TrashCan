@@ -12,7 +12,7 @@ A Windows build kit for four regional PS3 releases, based on [ps3recomp](https:/
 
 1. Extract the complete **TrashCan-0.5.0-win64.zip** to a short, writable folder such as `C:\Games\TrashCan`. Keep your original game files in a separate folder. The unsigned **TrashCan.exe** launcher is in the win64 download. The GitHub source archive is for developers.
 2. Open **TrashCan.exe**. Drop your own legally obtained, decrypted game files onto the window. **Choose folder** and **Choose files** work too. If the executable or some data is elsewhere, use **Add folder** or **Add files**. **Clear selection** starts over without deleting anything. If several complete editions are available, choose one base game. Setup builds a single player and imports resources from the other editions.
-3. Click **Build**. The first build can take several minutes. Leave the window open while the launcher prepares the tools and compiles the game.
+3. Check the **Base game** notice before clicking **Build**. Changing the base later requires a local rebuild. Adding assets, sound and languages does not. The first build can take several minutes while the launcher prepares the tools, generates UI artwork and compiles the game.
 4. Settings appear and the button changes to **Play TrashCan**. Use **F1** for the in-game menu by default. Reopen **TrashCan.exe** to play again.
 
 ## Game files
@@ -47,7 +47,7 @@ This is the layout setup creates privately. You can supply a different arrangeme
 
 ## Regional assets and language
 
-The **Assets** tab shows the base game under **Built from**. The launcher always starts the same installed player. Changing either setting keeps the base game’s rules, item selection, physics and save folder. Settings save immediately and apply the next time you play.
+The **Assets** tab lists each installed edition once, including its title ID. **Built from** shows the base game. The launcher always starts the same installed player. Changing either setting keeps the base game’s rules, item selection, physics and save folder. Settings save immediately and apply the next time you play.
 
 - **Game assets** selects the preview, title graphics, compatible object visuals, scenery, ending artwork and matching sounds. US and European data share the same game archives. Asia includes Korean and Traditional Chinese logo choices with the matching icons.
 - **UI and text language** selects menu labels, HUD, item names, result text, mission text and manual pages from your copies. US or European data unlocks all 16 options. Japanese and Asian copies alone offer Japanese, English, Korean and Traditional Chinese. Some translations are partial, especially Korean and Traditional Chinese. The game can still show its own language picker, agreements, system dialogs and network text. The launcher and PC settings are in English.
@@ -58,6 +58,14 @@ To add another edition, use **Choose folder** or **Choose files** on the Assets 
 For example, build from Japan, add European data and select French text. Switching Game assets between Japan and Europe keeps the French text and Japanese game logic. The launcher prepares a private runtime copy as needed and reuses it on subsequent launches. You can change either setting without rebuilding.
 
 Setup reads the selected files and works from private copies. It can identify a PS3 package from its header. It cannot import encrypted packages, use RAP licences or run demos. No game, key, licence, generated game source, game executable or firmware is included. Game files and verification results stay on your PC.
+
+## Local artwork
+
+Setup renders the left panel from the supplied title meshes and textures. The high-resolution portrait is cached locally. A copy containing only icons and metadata falls back to its console icon.
+
+Setup also generates **Enhanced** UI locally from matching display textures, including splash screens, menus, labels, manuals and results. The generator uses the offline toolchain. It reconstructs contours from the original pixels, so its results can differ from hand-finished artwork. Original artwork remains selectable. No retail images or generated texture packs travel with the kit.
+
+The player shares identical textures among editions in the same kit folder. The first start with another language or asset set may take longer while the launcher prepares missing textures. The cache uses lossless compression. It grows with the number of different textures used.
 
 ## Audio
 
@@ -72,7 +80,7 @@ The decoder was checked against 5,013 calls from a local US game replay. The ove
 - Windows 10 22H2 or Windows 11 x64 with Windows PowerShell and .NET Framework 4.8.
 - An x64 CPU with SSSE3 and SSE4.1. The same player selects faster AVX2 and FMA paths on supported hardware.
 - A Direct3D 12 driver supporting feature level 11_0 or higher.
-- Allow 20 GB free during setup. The win64 kit includes Python, LLVM-MinGW, CMake, Ninja, ps3recomp and the other portable dependencies. Setup verifies bundled archives against pinned SHA-256 digests before unpacking them.
+- Allow 25 GB free during setup. Additional editions and languages can require more space. The win64 kit includes Python, LLVM-MinGW, CMake, Ninja, ps3recomp and the other portable dependencies. Setup verifies bundled archives against pinned SHA-256 digests before unpacking them.
 - No Visual Studio, Windows SDK, Git, separate runtime installer or internet connection is needed. Keep the kit’s `tools/` folder for repairs and upgrades.
 
 ## What runs on the PC
@@ -84,7 +92,7 @@ This is a preview. Older hardware, sustained frame pacing, audio and rendering p
 ## Updating and troubleshooting
 
 - Close the player and launcher. Back up `.local\<TITLE_ID>\run\gamedata\dev_hdd0\home` if present and `.local\launcher.ini`. Extract the new win64 kit into the same directory and reopen it. Upgrading to this release requires one local rebuild. The launcher detects your existing game folder. Click **Build** to replace the old player. The new build ignores old SDK files and downloaded Microsoft packages.
-- Run `TrashCan.exe --repair` to return to setup. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
+- Run `TrashCan.exe --repair` to return to setup. To replace the base, supply a complete copy of the new edition including its readable executable, select it and rebuild. The new base uses its own save folder. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
 - The setup log is `.local\setup.log`. Logs and build directories can contain private paths or translated instructions. **Do not post them in full.** Report your kit version, Windows build, CPU, GPU, driver, scene and a short redacted error description.
 
 ## Working on the project

@@ -63,10 +63,14 @@ if($Interactive -and $LiveEngine -and (Test-Path -LiteralPath "$PSScriptRoot/.lo
 }
 $env:TP_DISPLAY_TEXT=if($Enhanced){'1'}else{$null}
 if($Enhanced){
+    if(!$CheckLaunch){
+        & "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\artwork.py" $edition $art $env:PS3_LANG
+        if($LASTEXITCODE){throw 'Could not prepare Enhanced UI. Check free space or use Original artwork.'}
+    }
     $pack=Join-Path $PSScriptRoot '.local/ui-enhanced'
     if(!(Test-Path -LiteralPath "$pack/ready.tsv" -PathType Leaf) -or
         !(Get-ChildItem -LiteralPath $pack -File -Filter '*.tprgba' | Select-Object -First 1)){
-        throw 'The Enhanced UI pack is missing. Run probe/build_enhanced.ps1 to rebuild it.'
+        throw 'The Enhanced UI pack is missing. Run TrashCan.exe --repair to regenerate it.'
     }
     $env:TP_ART_PACK=$pack
 }elseif($HdArt){

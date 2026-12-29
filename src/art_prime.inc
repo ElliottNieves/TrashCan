@@ -51,16 +51,13 @@ static void tp_art_prime(void){
             HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
                                     FILE_FLAG_SEQUENTIAL_SCAN,NULL);
             if(file==INVALID_HANDLE_VALUE)continue;
-            DWORD got=0;
-            LARGE_INTEGER size;
+            DWORD stored=0;
             tp_art_header head;
-            if(ReadFile(file,&head,sizeof(head),&got,NULL) && got==sizeof(head) &&
-               !memcmp(head.magic,"TPRGBA1",8) && head.w && head.w<=4096 && head.h && head.h<=4096 &&
-               GetFileSizeEx(file,&size) && size.QuadPart==16+(u64)head.w*head.h*4){
+            if(tp_art_read_header(file,&head,&stored) && head.h<=4096){
                 const DWORD bytes=head.w*head.h*4;
                 if(used+bytes<=limit){
                     u8 *p=(u8*)malloc(bytes);
-                    if(p && ReadFile(file,p,bytes,&got,NULL) && got==bytes){
+                    if(p && tp_art_read_pixels(file,stored,p,bytes)){
                         memcpy(item->id,line,65);
                         item->base=p;
                         item->w=head.w;

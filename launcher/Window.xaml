@@ -151,6 +151,7 @@
     </Grid>
     <Rectangle Height="103" VerticalAlignment="Bottom"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#000D131E" Offset="0"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
     <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#000D131E" Offset=".83"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <Rectangle x:Name="portrait" RenderOptions.BitmapScalingMode="HighQuality"/>
     <StackPanel x:Name="editionBadge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,28" Orientation="Horizontal">
      <Image x:Name="gameLogo" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"/>
      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
@@ -206,12 +207,17 @@
      </UniformGrid>
      <Button x:Name="clearSelection" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
      <ComboBox x:Name="buildChoice" Height="38" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.Name="Edition to build"/>
-     <TextBlock Text="AUDIO" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
-     <TextBlock Text="Native ATRAC3 decoding is included. No PS3 firmware or emulator is required." Margin="0,6,0,4" TextWrapping="Wrap" Foreground="#AEC0D6" FontSize="14"/>
+     <Border Background="#241F19" BorderBrush="#684C26" BorderThickness="1" Padding="12,10" CornerRadius="7">
+      <StackPanel>
+       <TextBlock x:Name="baseNotice" Text="Choose your base edition" Foreground="#FFBC55" FontWeight="SemiBold" FontSize="15"/>
+       <TextBlock Text="The edition you build during setup becomes your base game. Changing it later requires a rebuild." Foreground="#F6E5CC" TextWrapping="Wrap" FontSize="14" Margin="0,3,0,0"/>
+       <TextBlock Text="You can add artwork, sounds and languages at any time." Foreground="#D2BFA1" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
+      </StackPanel>
+     </Border>
      <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,15,0,0">
       <StackPanel>
        <TextBlock Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold"/>
-       <TextBlock x:Name="toolInfo" Text="All build tools included. Setup works offline. Allow 20 GB free. Review THIRD_PARTY.md before continuing." Foreground="#A7BBD4" Margin="0,6,0,12" TextWrapping="Wrap" FontSize="13"/>
+       <TextBlock x:Name="toolInfo" Text="Offline build with native audio. No firmware or emulator needed. Allow 25 GB free. See THIRD_PARTY.md." Foreground="#A7BBD4" Margin="0,6,0,12" TextWrapping="Wrap" FontSize="13"/>
        <ProgressBar x:Name="buildProgress" Height="5" Foreground="#FFAD31" Background="#29394B" BorderThickness="0" Maximum="100"/>
        <TextBlock x:Name="buildStatus" Foreground="#C1D3E9" Text="Waiting for your game files." TextWrapping="Wrap" Margin="0,9,0,0" MaxHeight="74" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
@@ -312,7 +318,7 @@
      </Grid>
      <UniformGrid Columns="2" Margin="-4,0,-4,7">
       <RadioButton x:Name="uiOriginal" Content="Original" IsChecked="True" ToolTip="Use the original game textures."/>
-      <RadioButton x:Name="enhanced" Content="Enhanced" ToolTipService.ShowOnDisabled="True" ToolTip="Higher-resolution menus, text, results and splash screens. Preserves the original scanlines."/>
+      <RadioButton x:Name="enhanced" Content="Enhanced" ToolTipService.ShowOnDisabled="True" ToolTip="Higher-resolution menus, text, results and splash screens generated from your local files."/>
      </UniformGrid>
      <UniformGrid Columns="2">
       <CheckBox Margin="0,0,20,0" x:Name="fullscreen" IsChecked="True" Content="Fullscreen"/>
@@ -333,23 +339,26 @@
      </StackPanel>
      <StackPanel x:Name="assetsPane" Visibility="Collapsed" Background="Transparent">
       <TextBlock Text="Regional settings" FontSize="25" FontWeight="Bold"/>
-      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,4,0,20"/>
+      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,3,0,11"/>
       <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
       <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game assets"/>
       <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
       <TextBlock Style="{StaticResource caption}" Text="UI AND TEXT LANGUAGE"/>
       <ComboBox x:Name="gameLanguage" Height="40" MaxDropDownHeight="300" AutomationProperties.Name="UI and text language"/>
-      <TextBlock x:Name="languageInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,16"/>
-      <TextBlock Foreground="#B8CDDF" TextWrapping="Wrap" Margin="0,0,0,18" Text="Changes apply on the next launch. Your game rules and saves stay the same."/>
+      <TextBlock x:Name="languageInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,6"/>
+      <TextBlock Foreground="#B8CDDF" TextWrapping="Wrap" Margin="0,0,0,12" FontSize="13" Text="Applies next launch. Game rules and saves stay the same."/>
       <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,11,0,0">
        <StackPanel>
-        <TextBlock Style="{StaticResource caption}" Text="ADD EDITIONS"/>
+        <TextBlock Style="{StaticResource caption}" Text="INSTALLED EDITIONS"/>
+        <UniformGrid x:Name="editionList" Columns="2" Margin="0,0,0,6"/>
         <UniformGrid Columns="2">
          <Button x:Name="addEdition" Height="40" Margin="0,0,5,0" Foreground="#9CCFFF" Background="#192330" Content="Choose folder"/>
          <Button x:Name="addArchives" Height="40" Margin="5,0,0,0" Foreground="#9CCFFF" Background="#192330" Content="Choose files"/>
         </UniformGrid>
-        <Button x:Name="clearAdditions" HorizontalAlignment="Left" FontSize="13" Foreground="#94C9FF" Margin="-5,4,0,0" Content="Clear pending files" Visibility="Collapsed"/>
-        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here. No second executable is needed." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+        <DockPanel Margin="0,8,0,0">
+         <Button x:Name="clearAdditions" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="13" Foreground="#94C9FF" Padding="6,0" Content="Clear" ToolTip="Clear pending files" Visibility="Collapsed"/>
+        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here to add editions." TextWrapping="NoWrap" Foreground="#A7BBD4" FontSize="13" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
        </StackPanel>
       </Border>
      </StackPanel>

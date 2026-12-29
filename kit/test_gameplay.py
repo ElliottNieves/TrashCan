@@ -64,11 +64,17 @@ class GameplayBuild(unittest.TestCase):
                                               files=files,problem=lambda:"OK"))
             mock(build,"Collection").return_value.__enter__.return_value.scan.return_value=copies
             mock(build.toolchain,"sha",side_effect=lambda elf:regions.RELEASES[elf.parents[1].name]["elf"][1])
+            generate=mock(build.artwork,"interface")
             imported=mock(build.game_input,"import_game")
             tools=mock(build.toolchain,"prepare")
             lift=mock(build,"lift")
             link=mock(prepare,"build")
             build.main()
+            if "--edition" in args:
+                base=args[args.index("--edition")+1]
+                generate.assert_called_once_with(base,base,build.artwork.default_language(base))
+            else:
+                generate.assert_not_called()
             data={dst.name:files for (_,files,dst),kw in imported.call_args_list}
             self.assertEqual(set(data),set(regions.PROFILES))
             for files in data.values():

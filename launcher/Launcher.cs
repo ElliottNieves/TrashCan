@@ -169,7 +169,7 @@ internal sealed partial class Launcher {
         if(!launch.IsEnabled)return;
         if(Rate()<0){Toggle("displayTab").IsChecked=true;typedRate.Focus();typedRate.SelectAll();return;}
         launch.IsEnabled=false;
-        label.Text="Starting…";
+        label.Text=On("enhanced")?"Preparing artwork…":"Starting…";
         try{
             if(saveError!=null)SaveSettings();
             RefreshFromDisk();
@@ -310,6 +310,23 @@ internal sealed partial class Launcher {
             CheckSaved("section reset "+expected);
         };
         preview("preview");
+        SwitchPage(true);
+        Find<TextBlock>("launchText").Text="Build";
+        preview("initial-setup");
+        var baseChoice=Find<ComboBox>("buildChoice");
+        StyleChoice(baseChoice);
+        baseChoice.Items.Add("Base game   ·   "+regions[Array.IndexOf(editions,buildEdition)]+"   /   "+buildEdition);
+        baseChoice.SelectedIndex=0;
+        ShowElement("buildChoice",true);
+        PreviewEdition(buildEdition);
+        Feedback("Ready to build from the selected edition.");
+        preview("base-notice");
+        var notice=Find<TextBlock>("buildStatus");
+        if(notice.TranslatePoint(new Point(0,notice.ActualHeight),w).Y>=Find<Button>("play").TranslatePoint(new Point(),w).Y)
+            throw new Exception("Setup warning overlaps Build");
+        SwitchPage(false);
+        ShowEdition();
+        Find<TextBlock>("launchText").Text="Play TrashCan";
         Toggle("assetsTab").IsChecked=true;
         gameLanguage.SelectedIndex=2;
         CheckSaved("language");
@@ -335,6 +352,11 @@ internal sealed partial class Launcher {
             CheckSaved("language change");
             if(SelectedEdition!=installedEditions[i])throw new Exception("Language switched the artwork");
             preview("assets-"+SelectedEdition);
+            var list=Find<UniformGrid>("editionList");
+            if(list.Children.Count!=editions.Count(id=>installedEditions.Contains(id)))throw new Exception("Installed regions");
+            var reset=Find<Button>("resetSection");
+            if(reset.TranslatePoint(new Point(0,reset.ActualHeight),w).Y>=Find<TextBlock>("menuNote").TranslatePoint(new Point(),w).Y)
+                throw new Exception("Regional reset overlaps menu shortcut");
             gameLanguage.SelectedIndex=2;
         }
         if(installedEditions.Count>1){

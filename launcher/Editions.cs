@@ -66,9 +66,9 @@ internal sealed partial class Launcher {
         gameLanguage.SelectionChanged+=(s,e)=>{
             if(gameLanguage.SelectedIndex<0)return;
             Find<TextBlock>("languageInfo").Text=!WesternData?
-                "Add US or European data for more languages. Some text stays in the original language.":
+                "Add US or European data for more languages.":
                 SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
-                "Includes descriptions and manual pages. Some prompts keep their original text.":
+                "Some prompts keep their original text.":
                 "System prompts and agreements can follow the base edition.";
         };
         Find<Button>("addEdition").Click+=async (s,e)=>{
@@ -85,7 +85,7 @@ internal sealed partial class Launcher {
             pending=new string[0];
             ShowElement("clearAdditions",false);
             var text=Find<TextBlock>("editionStatus");
-            text.Text="Drop files, folders or ZIPs here. No second executable is needed.";
+            text.Text="Drop files, folders or ZIPs here to add editions.";
             text.ToolTip=null;
         };
         var pane=Find<StackPanel>("assetsPane");
@@ -126,6 +126,18 @@ internal sealed partial class Launcher {
                 gameAssets.Items.Add(code=="ko"?"Asia · Korean logo":"Asia · Traditional Chinese logo");
             }
         }
+        var list=Find<System.Windows.Controls.Primitives.UniformGrid>("editionList");
+        list.Children.Clear();
+        for(int i=0;i<editions.Length;i++){
+            string id=editions[i];
+            if(!installedEditions.Contains(id))continue;
+            bool data=Directory.Exists(At(@"original\"+id+@"\USRDIR\DATA_PACK"));
+            var row=new StackPanel{Margin=new Thickness(0,0,6,10)};
+            row.Children.Add(new TextBlock{Text=regions[i],FontSize=14,Foreground=Brushes.White});
+            row.Children.Add(new TextBlock{Text=id+(id==buildEdition?"   ·   Base":data?"":"   ·   Artwork only"),
+                FontSize=12,Foreground=new SolidColorBrush(Color.FromRgb(157,180,209))});
+            list.Children.Add(row);
+        }
         gameAssets.IsEnabled=installedEditions.Count>1;
         Find<TextBlock>("buildLabel").Text="Built from   ·   "+regions[Array.IndexOf(editions,buildEdition)]+"   /   "+buildEdition;
     }
@@ -137,9 +149,29 @@ internal sealed partial class Launcher {
         gameLanguage.SelectedIndex=language>=0 && ((ComboBoxItem)gameLanguage.Items[language]).IsEnabled?language:(buildEdition=="NPJA00042"?2:buildEdition=="NPEA00122"?1:0);
         ShowEdition();
     }
-    // Keep the centre of the retail icon intact. Extend its star field into
-    // the portrait panel with side strips that contain no lettering.
+    // A portrait is rendered locally from the edition's 3D meshes. The
+    // small console icon is only a fallback for metadata-only imports.
     void PaintEdition(string id,string path){
+        string title=id.Split('-')[0];
+        Find<TextBlock>("editionLabel").Text=regions[Array.IndexOf(editions,title)]+"   /   "+title;
+        var panel=Find<System.Windows.Shapes.Rectangle>("portrait");
+        panel.Fill=null;
+        Find<System.Windows.Shapes.Rectangle>("cover").Fill=null;
+        Find<System.Windows.Shapes.Rectangle>("hero").Fill=null;
+        var portraitPath=At(@".local\portraits\"+id+".png");
+        if(File.Exists(portraitPath)){
+            try{
+                var high=ReadPicture(File.OpenRead(portraitPath));
+                if(high.PixelWidth==1216 && high.PixelHeight==2000){
+                    panel.Fill=new ImageBrush(high){Stretch=Stretch.UniformToFill};
+                    ShowElement("editionBadge",false);
+                    return;
+                }
+            }catch(Exception ex){
+                if(!(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is FileFormatException))throw;
+            }
+        }
+        ShowElement("editionBadge",true);
         BitmapImage image;
         try{image=ReadPicture(File.OpenRead(path));}
         catch(Exception ex){
@@ -152,8 +184,6 @@ internal sealed partial class Launcher {
         var stars=new ImageBrush(image){Viewbox=new Rect(0.01,0,.26,1),Stretch=Stretch.UniformToFill};
         Find<System.Windows.Shapes.Rectangle>("hero").Fill=stars;
         Find<System.Windows.Shapes.Rectangle>("cover").Fill=new ImageBrush(image){Stretch=Stretch.UniformToFill};
-        string title=id.Split('-')[0];
-        Find<TextBlock>("editionLabel").Text=regions[Array.IndexOf(editions,title)]+"   /   "+title;
     }
     void ShowEdition(){
         if(gameAssets.SelectedIndex<0)return;
@@ -161,10 +191,10 @@ internal sealed partial class Launcher {
         PaintEdition(id,Artwork(id));
         Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another edition to unlock the artwork selector.":
             Experimental(buildEdition) && editions.Take(2).Contains(id) && !WesternData?
-            "Launcher artwork only. Add US or European data for the in-game title.":
+            "Add western data for the in-game title.":
             Directory.Exists(At(@"original\"+id.Split('-')[0]+@"\USRDIR\DATA_PACK"))?
             "Uses this edition’s title, compatible artwork and sounds.":
-            "Changes the preview and available title art. Add game data for other assets.";
+            "Preview only. Add packs for the full artwork.";
     }
     string[] pending=new string[0];
     async Task AddEditions(params string[] paths){
@@ -182,7 +212,7 @@ internal sealed partial class Launcher {
             pending=new string[0];
             var selected=Profile();
             RefreshFields(()=>{RefreshEditions();LoadEditions(selected);});
-            status.Text=gameAssets.IsEnabled?gameAssets.Items.Count+" asset options available. Choose one above to preview it.":
+            status.Text=gameAssets.IsEnabled?installedEditions.Count(x=>editions.Contains(x))+" editions available. Choose a look above.":
                 "This edition is already installed.";
         }catch(Exception ex){status.Text=ex.Message;status.ToolTip=ex.Message;}
         finally{ShowElement("clearAdditions",pending.Length!=0);checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;}

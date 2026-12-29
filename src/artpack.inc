@@ -1,7 +1,7 @@
 /* Renderer thread only. Optional local texture inventory and exact overrides.
  * TP_ART_DUMP and TP_ART_PACK are independent directory names. Supply a
  * subset of exported names in the pack. Restart to change the pack.
- * File = "TPRGBA1\0", LE32 width, LE32 height, tightly packed top-down
+ * File = TPRGBA1 (raw) or TPRGBA2 (zlib), LE32 width, LE32 height, top-down
  * straight RGBA8 in shader-visible component order. No colour conversion.
  * These files contain private game data and belong in an ignored folder. */
 #include <bcrypt.h>
@@ -24,8 +24,7 @@ static struct {
     tp_art_item item[TP_ART_RECORDS];
 } tp_art;
 
-typedef struct { char magic[8]; u32 w,h; } tp_art_header;
-_Static_assert(sizeof(tp_art_header)==16, "Expected Windows LE 16-byte header");
+#include "art_storage.h"
 
 static void tp_art_directory(wchar_t *out,const wchar_t *name,int create) {
     wchar_t path[MAX_PATH];
@@ -229,6 +228,7 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     if(tp_art.timing)QueryPerformanceCounter(&start);
     tp_art_header head={"TPRGBA1",item->w,item->h};
     HANDLE file=INVALID_HANDLE_VALUE;
+    DWORD stored=0;
     u8 *data=item->pixels;
     if (!data && !item->base) {
         wchar_t path[MAX_PATH];
@@ -240,12 +240,8 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
                 fprintf(stderr,"[tp-art] unreadable id=%s err=%lu\n",item->id,GetLastError());
             return NULL;
         }
-        DWORD n=0;
-        LARGE_INTEGER size;
-        if (!ReadFile(file,&head,sizeof(head),&n,NULL) || n!=sizeof(head) ||
-            memcmp(head.magic,"TPRGBA1",8) || head.w>4096 ||
-            (head.h>4096 && !(head.w==1024 && head.h==8192 && t->width==512 && t->height==4096)) ||
-            !GetFileSizeEx(file,&size) || size.QuadPart!=16+(u64)head.w*head.h*4) goto invalid;
+        if(!tp_art_read_header(file,&head,&stored) ||
+           (head.h>4096 && !(t->width==512 && t->height==4096)))goto invalid;
     }
     if(tp_art.timing)QueryPerformanceCounter(&header);
     const u32 scale=head.w/t->width;
@@ -272,9 +268,9 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
         }
     }
     if (!data) {
-        DWORD n=0,base=head.w*head.h*4;
+        DWORD base=head.w*head.h*4;
         data=(u8*)malloc(bytes);
-        if (!data || !ReadFile(file,data,base,&n,NULL) || n!=base) {
+        if (!data || !tp_art_read_pixels(file,stored,data,base)) {
             free(data);
             goto invalid;
         }

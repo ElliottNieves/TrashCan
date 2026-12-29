@@ -1,6 +1,7 @@
 """Compile from verified local inputs. Run with the kit's own Python."""
 from pathlib import Path
 import argparse
+import artwork
 from discovery import Collection
 import regions
 import json
@@ -80,6 +81,9 @@ def main():
             checked=[item for item in checked if item.title==args.edition]
             if not checked:
                 raise ValueError("The selected build edition is incomplete. Check the setup log.")
+        if args.preview or not args.inspect:
+            for item in available:
+                artwork.preview(scan,item)
         if args.preview and available:
             previews=checked or available[:1]
             for item in previews:
@@ -114,6 +118,7 @@ def main():
     if toolchain.sha(elf_path)!=regions.RELEASES[primary]["elf"][1]:
         raise ValueError("Executable changed during setup.")
     toolchain.prepare()
+    artwork.interface(primary,primary,artwork.default_language(primary))
     lift(elf_path,local,primary)
     from prepare import build
     build(ROOT,local,elf_path,JOBS,run,primary)
