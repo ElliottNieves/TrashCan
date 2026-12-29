@@ -15,6 +15,39 @@ for title in (EU,JP,ASIA):
     path = ROOT/"regions"/(title+".json")
     PROFILES[title] = json.loads(path.read_text())
 
+# Local render-target offsets on the western build. Japan and Asia allocate
+# this exact set of RSX surfaces 32 MiB earlier. The three CPU-visible fluid
+# fields use a different allocation. Only translate renderer comparisons,
+# never addresses in the game, shader hashes, texture IDs or job descriptors.
+_VIDEO_TARGETS = frozenset((
+    0x06839000, 0x06a59000, 0x06c79000, 0x06f19000,  # scene and copies
+    0x07139000, 0x071b9000, 0x07239000, 0x072b9000,  # focus
+    0x07339000, 0x07439000, 0x07839000, 0x07b39000,  # shadow depth and moments
+    0x07e39000, 0x08019000, 0x081f9000, 0x083d9000,  # liquid pairs
+    0x085b9000, 0x08799000, 0x08979000, 0x08b59000,
+    0x08d39000, 0x08f59000, 0x08f99000, 0x08fa9000,  # depth and small targets
+))
+_FLUID_FIELDS = (0x02608400, 0x02688400, 0x02708400)
+_RENDER_ADDRESS = re.compile(rb"\b0x([0-9a-fA-F]{8})(?=[uU]?\b)")
+
+
+def _eastern_surfaces(name,raw):
+    if not (name.startswith(("pose_", "hk_flicker_", "hk_drops", "water_", "overlay_"))
+            or name in ("artpack.inc","aspect.inc","fluid.cmake","fluid.inc","hk_shadows.h",
+                        "liquid_lines.inc","oil_surface_draw.inc","packed_depth.inc","pass_trace.inc",
+                        "resolution.cmake","scene_msaa.cmake","scene_msaa.inc","smooth_focus.inc",
+                        "unused_srv.h")):
+        return raw
+    def offset(match):
+        address=int(match[1],16)
+        if address in _VIDEO_TARGETS:
+            return b"0x%08x" % (address-0x02000000)
+        if address in _FLUID_FIELDS:
+            return b"0x%08x" % (address-0xc00)
+        return match[0]
+    return _RENDER_ADDRESS.sub(offset,raw)
+
+
 class Layout:
     """Resolve local templates before matching them to the local translation."""
     def __init__(self,title):
@@ -41,6 +74,7 @@ class Layout:
             return raw
         p=self.profile
         if self.eastern:
+            raw=_eastern_surfaces(name,raw)
             if name=="jobs.json":
                 return json.dumps(self.jobs,indent=2).encode()
             if name in ("fast.cmake","havok_cache.inc"):

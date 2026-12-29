@@ -264,7 +264,10 @@ template<bool draw> static void glyph(C* c) {
 }
 static void fixed(C*c){c->gpr[3]=0;} // Single system library, 72 dpi, no renderer allocation.
 }
+#include "local_text.h"
 void tp_font_start(){
+    ps3_hle_register_ctx(0xcc1633cc,"l10n_get_converter",tp_text::converter);
+    ps3_hle_register_ctx(0xa298cad2,"l10n_convert_str",tp_text::convert);
     using namespace tp_font;
 #define FONT(id,name,fn) ps3_hle_register_ctx(id,"cellFont" #name, +[](C *c) { \
     static std::atomic<unsigned> n{0}; \

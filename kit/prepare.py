@@ -44,14 +44,18 @@ def materialise(root, local, title=regions.US):
             path.write_bytes(data)
 
 
-def build(root,local,elf,jobs,run,title=regions.US):
+def build(root,local,elf,jobs,run,title=regions.US,alternate=False):
     print("Matching local code and preparing physics workers",flush=True)
     materialise(root,local,title)
     output = root/"build-probe"
     output.mkdir(exist_ok=True)
+    # Use the same compiler work tree, but never relink over the installed
+    # player when preparing another edition. Keep the linked players small.
+    target = ("players/"+title+"/" if alternate else "")+"TrashCanPlayer.exe"
     stamp = output/"configured.sha256"
     key = hashlib.sha256(str(root).encode()+(root/".tools/ready").read_bytes())
     key.update(title.encode())
+    key.update(target.encode())
     for folder in ("kit","src"):
         for item in sorted((root/folder).rglob("*")):
             if item.is_file() and "__pycache__" not in item.parts:
@@ -59,7 +63,7 @@ def build(root,local,elf,jobs,run,title=regions.US):
                 key.update(hashlib.sha256(item.read_bytes()).digest())
     if stamp.is_file() and stamp.read_text()==key.hexdigest() and (output/"build.ninja").exists() and (output/"tp_atrac_ppu.cpp").is_file():
         print("Checking the existing build",flush=True)
-        run("cmake","--build","build-probe","--target","TrashCanPlayer.exe","-j",jobs)
+        run("cmake","--build","build-probe","--target",target,"-j",jobs)
         return
     inputs=subprocess.check_output([sys.executable,"probe/prepare_jobs.py",str(elf),str(local/"jobs")],text=True).splitlines()
     if len(inputs)!=25:
@@ -78,10 +82,14 @@ def build(root,local,elf,jobs,run,title=regions.US):
     if regions.PROFILES[title].get("eastern"):
         args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=OFF"])
     args.append("-DTP_DIRECT_NAME="+("ON" if title==regions.US else "OFF"))
+    if alternate:
+        args.append("-DTP_PLAYER_DIR="+(output/target).parent.as_posix())
+    # A failed reconfiguration must never identify itself as the last build.
+    stamp.unlink(missing_ok=True)
     run(*args)
     print("Compiling the Windows player. This can take several minutes.",flush=True)
-    run("cmake","--build","build-probe","--target","TrashCanPlayer.exe","-j",jobs)
-    if not (root/"build-probe/TrashCanPlayer.exe").is_file():
+    run("cmake","--build","build-probe","--target",target,"-j",jobs)
+    if not (output/target).is_file():
         raise RuntimeError("Player executable missing")
     stamp.write_text(key.hexdigest())
     print("Build complete",flush=True)

@@ -9,6 +9,7 @@ parser.add_argument("root", type=Path, help="generated_spu source directory")
 parser.add_argument("out", nargs="?", type=Path, help="defaults to tp_grid beside generated_spu")
 parser.add_argument("--water-only", action="store_true", help="emit only the water/oil job into an explicit output directory")
 parser.add_argument("--sse", action="store_true", help="use SSE4.1 in grid and serial jobs")
+parser.add_argument("--track-only",action="store_true",help="track private workspace writes with original arithmetic")
 options = parser.parse_args()
 if options.water_only and options.out is None:
     parser.error("--water-only requires a separate output directory")
@@ -286,6 +287,18 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
     folder=re.search(r"register_img\(0x"+fp+r"ULL, (spu_[0-9a-f]+)_spu_func",images)[1]
     job_addr=addr
     source=(root/folder/"spu_recomp.c").read_text()
+    if options.track_only:
+        # The eastern jobs have different code and data. Do not use the
+        # western loop transforms, SIMD math, water or serial replacements.
+        if addr not in allowed:
+            continue
+        header='#include "spu_helpers.h"'
+        if source.count(header)!=1 or "tp_" in source:
+            raise ValueError("Check private grid includes for "+folder)
+        tracked=track_grid(source.replace(header,header+'\n#include "grid_math.h"'),folder)
+        emit(folder,tracked)
+        seen.add(addr)
+        continue
     if water:
         if water_seen or folder!=water_codegen.IMAGE:
             raise ValueError("Review the US water/oil registration")
@@ -321,7 +334,7 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
     if 'tp_begin_rz();' not in code:
         continue
     emit(folder,code)
-if not water_seen:
+if not options.track_only and not water_seen:
     raise ValueError("US water/oil job missing from the manifest")
 if not options.water_only and allowed!=seen:
     raise ValueError("Grid binary list and US job manifest disagree")

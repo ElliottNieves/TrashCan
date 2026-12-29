@@ -45,13 +45,14 @@ This is the layout setup creates privately. You can supply a different arrangeme
 - A file can fill two slots only when the expected size and digest are identical. A matching filename alone is insufficient. Modified versions, demos, unreadable data and incomplete editions cannot build a player. The setup log lists missing or unrecognised files under their expected names.
 - Use a folder with the game data. Entire drives, very large collections, links inside folders and unsafe paths inside archives are excluded. Importing compressed archives or split files can require extra temporary disk space.
 
-## Assets and language
+## Gameplay, assets and language
 
 Use **Assets → Choose folder** or **Choose files** after installation, or drop files on that tab. The selectors save immediately and apply in game on the next launch. To change the installed player, choose **Assets → Open setup**, select the edition and click **Build**. Closing setup before you build keeps the installed player.
 
+- **Gameplay** selects the native player, game logic, audio and save folder for a complete edition. A new choice shows **Build and play** the first time. The launcher builds it offline and reuses it on later launches with this kit version. Artwork-only imports cannot supply gameplay. Item order can vary between runs of the same edition.
 - **Game assets** changes the launcher preview and title treatment. With complete game data it also selects compatible regional object graphics, scenery and ending artwork. The USA and Europe share game archives. Asia includes separate Korean and Traditional Chinese title options when you supply the matching icons.
 - **UI and text language** selects the menu labels, HUD, item names, result text, mission text and manual pages that your copies contain. A US or European data set unlocks all 16 options on any player. A standalone Japanese or Asian installation offers Japanese, English, Korean and Traditional Chinese. Coverage varies, especially for Korean and Traditional Chinese. Some prompts have no translated version. The game can still show its own initial language picker, agreement, system dialogs and network text. The launcher and PC settings are in English.
-- **Installed game** identifies the executable you built. Changing the artwork or language preserves that edition’s saves, collision data, scripts and simulation. Resetting Assets restores its default selections.
+- **Default player** identifies the executable you built. Resetting Assets selects the installed player and its defaults. Changing artwork or language alone preserves the selected player, save folder and simulation.
 
 For example, you can build the Japanese player, add European game files, select Japan under Game assets and choose French for the UI. Switch the artwork to Europe to change the title and object graphics while keeping those French labels.
 

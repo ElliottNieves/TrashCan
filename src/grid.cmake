@@ -8,7 +8,12 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         set(grid_codegen_options --sse)
     endif()
 endif()
-if(TP_GRID_SIMD AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+if(TP_EASTERN_RELEASE)
+    # Keep the translated instructions. Only optimize the scratch reset
+    # after an audited private dispatch. Unknown jobs still reset all LS.
+    list(APPEND grid_codegen_options --track-only)
+endif()
+if((TP_GRID_SIMD OR TP_EASTERN_RELEASE) AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(grid_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_spu")
     set(script "${CMAKE_CURRENT_LIST_DIR}/grid_codegen.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/worker_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/hk_vertex_head.py" "${CMAKE_CURRENT_LIST_DIR}/worker_8558.py" "${CMAKE_CURRENT_LIST_DIR}/worker_6a8c.py" "${CMAKE_CURRENT_LIST_DIR}/worker_396c.py" "${CMAKE_CURRENT_LIST_DIR}/water_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/grid_interior.py")

@@ -13,7 +13,45 @@ internal sealed partial class Launcher {
     static readonly string[] regions={"USA","Europe / Australia","Japan","Asia"};
     static readonly string[] languageCodes={"en","en-gb","ja","fr","de","it","es","nl","pt","ko","zh-t","ru","fi","sv","da","no"};
     static readonly string[] languageNames={"English (US)","English (UK)","Japanese","French","German","Italian","Spanish","Dutch","Portuguese","Korean (partial)","Chinese (Traditional, partial)","Russian","Finnish","Swedish","Danish","Norwegian"};
-    ComboBox gameAssets,gameLanguage;
+    ComboBox gameplay,gameAssets,gameLanguage;
+    readonly List<string> players=new List<string>();
+    string SelectedGameplay {get{return gameplay.SelectedIndex<0?buildEdition:players[gameplay.SelectedIndex];}}
+    bool HasPlayer(string id){
+        if(id==buildEdition)return true;
+        string dir=At(@"build-probe\players\"+id);
+        string marker=Path.Combine(dir,"ready.txt");
+        return File.Exists(marker) && File.ReadAllText(marker).Trim()==id+" "+Revision &&
+            new[]{"TrashCanPlayer.exe","libdeflate.dll","SDL3.dll"}.All(f=>File.Exists(Path.Combine(dir,f)));
+    }
+    void ShowGameplay(){
+        if(gameplay.SelectedIndex<0)return;
+        bool cached=HasPlayer(SelectedGameplay);
+        Find<TextBlock>("gameplayInfo").Text=players.Count==1?
+            "Add a complete edition with its own executable to enable switching.":
+            cached?"Uses this region’s rules, audio and saves.":
+            "Builds once from your local files. Each region has separate saves.";
+        if(Find<Button>("play").IsEnabled)Find<TextBlock>("launchText").Text=cached?"Play TrashCan":"Build and play";
+        ShowEdition();
+    }
+    async Task PrepareGameplay(){
+        string id=SelectedGameplay;
+        if(HasPlayer(id))return;
+        var label=Find<TextBlock>("launchText");
+        checking=true;
+        var panel=(FrameworkElement)w.Content;
+        panel.IsEnabled=false;
+        try{
+            label.Text="Preparing player…";
+            Action<string> report=line=>{
+                if(line.StartsWith("Compiling ") && line.Contains("/"))
+                    w.Dispatcher.BeginInvoke(new Action(()=>{if(checking)label.Text=line;}));
+            };
+            await Task.Run(()=>Install(At(@"original\"+id),report,false,id,false,null,true));
+            if(!HasPlayer(id))throw new IOException("The regional player is incomplete. Check the setup log.");
+            if(SelectedGameplay!=id)throw new IOException("Gameplay changed during the build. Launch again with your current settings.");
+            label.Text="Starting…";
+        }finally{panel.IsEnabled=true;checking=false;}
+    }
     readonly List<string> installedEditions=new List<string>();
     string buildEdition;
     static bool Experimental(string id){return id=="NPJA00042" || id=="NPHA80058";}
@@ -57,11 +95,14 @@ internal sealed partial class Launcher {
         return editions.Contains(id) && HasEdition(id)?id:null;
     }
     void InitEditions(){
+        gameplay=Find<ComboBox>("gameplay");
+        StyleChoice(gameplay);
         gameAssets=Find<ComboBox>("gameAssets");
         gameLanguage=Find<ComboBox>("gameLanguage");
         StyleChoice(gameAssets);StyleChoice(gameLanguage);
         buildEdition=BuildEdition();
         RefreshEditions();
+        gameplay.SelectionChanged+=(s,e)=>ShowGameplay();
         gameAssets.SelectionChanged+=(s,e)=>ShowEdition();
         gameLanguage.SelectionChanged+=(s,e)=>{
             if(gameLanguage.SelectedIndex<0)return;
@@ -69,7 +110,7 @@ internal sealed partial class Launcher {
                 "Add US or European data for more languages. Some text stays in the original language.":
                 SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
                 "Includes descriptions and manual pages. Some prompts keep their original text.":
-                "Applies at launch. System prompts and agreements can use the installed edition’s language.";
+                "System prompts and agreements may follow the gameplay region.";
         };
         Find<Button>("openSetup").Click+=delegate{
             if(checking || !Find<Button>("play").IsEnabled)return;
@@ -123,6 +164,14 @@ internal sealed partial class Launcher {
             gameLanguage.Items.Add(new ComboBoxItem{Content=languageNames[i],IsEnabled=supported,
                 Visibility=supported?Visibility.Visible:Visibility.Collapsed});
         }
+        gameplay.Items.Clear();
+        players.Clear();
+        for(int i=0;i<editions.Length;i++){
+            if(!HasEdition(editions[i]))continue;
+            players.Add(editions[i]);
+            gameplay.Items.Add(regions[i]+(Experimental(editions[i])?" · Experimental":""));
+        }
+        gameplay.IsEnabled=players.Count>1;
         gameAssets.Items.Clear();
         installedEditions.Clear();
         for(int i=0;i<editions.Length;i++){
@@ -140,9 +189,11 @@ internal sealed partial class Launcher {
             }
         }
         gameAssets.IsEnabled=installedEditions.Count>1;
-        Find<TextBlock>("buildLabel").Text="Installed game   ·   "+regions[Array.IndexOf(editions,buildEdition)]+"   /   "+buildEdition;
+        Find<TextBlock>("buildLabel").Text="Default player   ·   "+regions[Array.IndexOf(editions,buildEdition)]+"   /   "+buildEdition;
     }
     void LoadEditions(string[] profile){
+        int player=players.IndexOf(Setting(profile,"gameplay"));
+        gameplay.SelectedIndex=player<0?players.IndexOf(buildEdition):player;
         int index=installedEditions.IndexOf(Setting(profile,"assets"));
         gameAssets.SelectedIndex=index<0?installedEditions.IndexOf(buildEdition):index;
         string saved=Setting(profile,"language");
@@ -173,10 +224,10 @@ internal sealed partial class Launcher {
         var id=SelectedEdition;
         PaintEdition(id,Artwork(id));
         Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another edition to unlock the artwork selector.":
-            Experimental(buildEdition) && editions.Take(2).Contains(id) && !WesternData?
+            Experimental(SelectedGameplay) && editions.Take(2).Contains(id) && !WesternData?
             "Launcher artwork only. Add US or European data for the in-game title.":
             Directory.Exists(At(@"original\"+id.Split('-')[0]+@"\USRDIR\DATA_PACK"))?
-            "Changes title and object artwork. Your build, language and saves stay the same.":
+            "Changes the title and compatible object artwork.":
             "Changes the preview and available title art. Add game data for object artwork.";
     }
     string[] pending=new string[0];
@@ -198,6 +249,6 @@ internal sealed partial class Launcher {
             status.Text=gameAssets.IsEnabled?gameAssets.Items.Count+" artwork options available. Choose one above to preview it.":
                 "This edition is already installed.";
         }catch(Exception ex){status.Text=ex.Message;status.ToolTip=ex.Message;}
-        finally{ShowElement("clearAdditions",pending.Length!=0);checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;}
+        finally{ShowElement("clearAdditions",pending.Length!=0);checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;ShowGameplay();}
     }
 }

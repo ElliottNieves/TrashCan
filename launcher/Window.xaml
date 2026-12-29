@@ -334,16 +334,19 @@
      <StackPanel x:Name="assetsPane" Visibility="Collapsed" Background="Transparent">
       <DockPanel>
        <Button x:Name="openSetup" DockPanel.Dock="Right" Foreground="#9CCFFF" Padding="8,4" Content="Open setup" ToolTip="Add game files or select a different edition to build."/>
-       <TextBlock Text="Game assets" FontSize="26" FontWeight="Bold"/>
+       <TextBlock Text="Regional settings" FontSize="25" FontWeight="Bold"/>
       </DockPanel>
-      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,6,0,24"/>
+      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,3,0,13"/>
+      <TextBlock Style="{StaticResource caption}" Text="GAMEPLAY"/>
+      <ComboBox x:Name="gameplay" Height="38" AutomationProperties.Name="Gameplay region"/>
+      <TextBlock x:Name="gameplayInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
       <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
       <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game assets"/>
-      <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20" MinHeight="38"/>
+      <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
       <TextBlock Style="{StaticResource caption}" Text="UI AND TEXT LANGUAGE"/>
       <ComboBox x:Name="gameLanguage" Height="40" MaxDropDownHeight="300" AutomationProperties.Name="UI and text language"/>
-      <TextBlock x:Name="languageInfo" MinHeight="38" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20"/>
-      <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,18,0,0">
+      <TextBlock x:Name="languageInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
+      <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,11,0,0">
        <StackPanel>
         <TextBlock Style="{StaticResource caption}" Text="ADD EDITIONS"/>
         <UniformGrid Columns="2">

@@ -12,7 +12,21 @@ if(($HdArt -and $LineArt) -or ($Enhanced -and ($HdArt -or $LineArt))){throw 'Cho
 $env:TP_WORK_DIR=$null
 if($RecordWork -and !($Pose60 -and $LiveEngine -and $Interactive)){throw 'Use play.ps1 -Pose60 -RecordWork'}
 $installed = "$PSScriptRoot\.local\build-edition.txt"
-$edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}elseif(Test-Path -LiteralPath $installed){(Get-Content -Raw -LiteralPath $installed).Trim()}else{'NPUA80247'}
+$primary=if(Test-Path -LiteralPath $installed){(Get-Content -Raw -LiteralPath $installed).Trim()}else{'NPUA80247'}
+$edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}else{$primary}
+if($edition -cnotin @('NPUA80247','NPEA00122','NPJA00042','NPHA80058')){throw 'Unknown gameplay edition.'}
+$playerRoot=Join-Path $PSScriptRoot 'build-probe'
+if($edition -cne $primary){
+    $playerRoot=Join-Path $playerRoot "players\$edition"
+    $stamp=Join-Path $playerRoot 'ready.txt'
+    $revision=(Get-Content -Raw -LiteralPath "$PSScriptRoot\revision.txt").Trim()
+    if(!(Test-Path -LiteralPath $stamp -PathType Leaf) -or
+       (Get-Content -Raw -LiteralPath $stamp).Trim() -cne "$edition $revision" -or
+       !(Test-Path -LiteralPath "$playerRoot\libdeflate.dll" -PathType Leaf) -or
+       !(Test-Path -LiteralPath "$playerRoot\SDL3.dll" -PathType Leaf)){
+        throw 'Open the launcher and build the selected gameplay edition first.'
+    }
+}
 $art=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{$edition}
 if(!$env:PS3_LANG){$env:PS3_LANG='en'}
 if(Get-Process -Name TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
@@ -82,7 +96,6 @@ if($Practice -and !($Interactive -and $LiveEngine)){throw 'Practice requires int
 $env:TP_PLAY_PRACTICE=if($Practice){'1'}else{$null}
 # Normal play, practice controls and CPU dispatch share the same player.
 $program='TrashCanPlayer.exe'
-$playerRoot=Join-Path $PSScriptRoot 'build-probe'
 if(!(Test-Path -LiteralPath "$playerRoot\$program" -PathType Leaf)){
     throw "Missing game program $playerRoot\$program"
 }

@@ -39,7 +39,7 @@ internal sealed partial class Launcher {
         }
         return true;
     }
-    static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null) {
+    static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null, bool gameplayOnly=false) {
         if(!Directory.Exists(path) && !File.Exists(path))throw new IOException("Choose your game folder or ZIP.");
         if(!Environment.Is64BitOperatingSystem)throw new PlatformNotSupportedException("Windows x64 is required.");
         if(home.Length>90 || home.IndexOf(';')!=-1)
@@ -82,6 +82,7 @@ internal sealed partial class Launcher {
                 }
                 if(inspect)args+=" --inspect --preview";
                 if(assetsOnly)args+=" --add-assets";
+                if(gameplayOnly)args+=" --gameplay";
                 if(preferred!=null && editions.Contains(preferred))args+=" --edition "+preferred;
                 var proc=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),args){
                     WorkingDirectory=home, CreateNoWindow=true,UseShellExecute=false,
@@ -112,7 +113,7 @@ internal sealed partial class Launcher {
                     if(p.ExitCode!=0)throw new IOException(reason??"Setup could not finish. Open the local setup log for details.");
                 }
             }finally{if(list!=null)File.Delete(list);}
-            if(inspect || assetsOnly)return;
+            if(inspect || assetsOnly || gameplayOnly)return;
             if(!File.Exists(At(@"build-probe\TrashCanPlayer.exe")))throw new IOException("Build output is missing.");
             InstallScripts();
             File.WriteAllText(Installed,Revision);

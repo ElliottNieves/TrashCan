@@ -111,7 +111,7 @@ internal sealed partial class Launcher {
         CancelListen();section=page;
         for(int i=0;i<panes.Length;i++)Find<StackPanel>(panes[i]).Visibility=
             i==Math.Min(page,Pad)?Visibility.Visible:Visibility.Collapsed;
-        var name=new[]{"display","controls","cheats","assets","controller buttons","keyboard bindings"}[page];
+        var name=new[]{"display","controls","cheats","regional settings","controller buttons","keyboard bindings"}[page];
         Find<Button>("resetSection").Content="Reset "+name+" to defaults";
         if(page>=Pad)BuildBindings();
         if(page==Controls)ScanPads();
@@ -268,6 +268,7 @@ internal sealed partial class Launcher {
         var extra=new[]{"size="+OutputSize,"fps="+lastValidRate,"counter="+counter.SelectedIndex,"menuKey="+hotkey,"focus="+(focusMode.SelectedIndex==1?2:0),
             "zone="+(int)zone.Value,"strength="+(int)strength.Value,
             "keyboard="+string.Concat(keys.Select(i=>i.ToString("X2")))}.ToList();
+        extra.Add("gameplay="+SelectedGameplay);
         extra.Add("assets="+SelectedEdition);
         extra.Add("language="+SelectedLanguage);
         for(int j=0;j<2;j++){
@@ -280,7 +281,7 @@ internal sealed partial class Launcher {
     }
     void ControlEnvironment(ProcessStartInfo info){
         var ini=Profile(true);
-        info.EnvironmentVariables["TP_BUILD_EDITION"]=buildEdition;
+        info.EnvironmentVariables["TP_BUILD_EDITION"]=SelectedGameplay;
         info.EnvironmentVariables["TP_GAME_ASSETS"]=SelectedEdition;
         info.EnvironmentVariables["PS3_LANG"]=SelectedLanguage;
         info.EnvironmentVariables["TP_SWAP_FACES"]=swaps[0]?"1":"0";
