@@ -332,20 +332,15 @@
      </DockPanel>
      </StackPanel>
      <StackPanel x:Name="assetsPane" Visibility="Collapsed" Background="Transparent">
-      <DockPanel>
-       <Button x:Name="openSetup" DockPanel.Dock="Right" Foreground="#9CCFFF" Padding="8,4" Content="Open setup" ToolTip="Add game files or select a different edition to build."/>
-       <TextBlock Text="Regional settings" FontSize="25" FontWeight="Bold"/>
-      </DockPanel>
-      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,3,0,13"/>
-      <TextBlock Style="{StaticResource caption}" Text="GAMEPLAY"/>
-      <ComboBox x:Name="gameplay" Height="38" AutomationProperties.Name="Gameplay region"/>
-      <TextBlock x:Name="gameplayInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
+      <TextBlock Text="Regional settings" FontSize="25" FontWeight="Bold"/>
+      <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,4,0,20"/>
       <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
       <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game assets"/>
       <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
       <TextBlock Style="{StaticResource caption}" Text="UI AND TEXT LANGUAGE"/>
       <ComboBox x:Name="gameLanguage" Height="40" MaxDropDownHeight="300" AutomationProperties.Name="UI and text language"/>
-      <TextBlock x:Name="languageInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,12"/>
+      <TextBlock x:Name="languageInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,5,0,16"/>
+      <TextBlock Foreground="#B8CDDF" TextWrapping="Wrap" Margin="0,0,0,18" Text="Changes apply on the next launch. Your game rules and saves stay the same."/>
       <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,11,0,0">
        <StackPanel>
         <TextBlock Style="{StaticResource caption}" Text="ADD EDITIONS"/>
@@ -354,7 +349,7 @@
          <Button x:Name="addArchives" Height="40" Margin="5,0,0,0" Foreground="#9CCFFF" Background="#192330" Content="Choose files"/>
         </UniformGrid>
         <Button x:Name="clearAdditions" HorizontalAlignment="Left" FontSize="13" Foreground="#94C9FF" Margin="-5,4,0,0" Content="Clear pending files" Visibility="Collapsed"/>
-        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here. You can add more in stages." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here. No second executable is needed." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </Border>
      </StackPanel>

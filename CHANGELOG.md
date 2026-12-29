@@ -2,14 +2,10 @@
 
 ## Unreleased
 
-- Mix local regional title graphics, compatible object visuals and UI text independently on any of the four native players. Use complete secondary data sets without their executable.
-- Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local object identities and the correct result table size when importing translations.
-- Add Japanese and Asian practice controls, intro timing, audio waits and liquid job synchronization. Keep the original physics and each edition’s own save directory.
-
-- Choose regional artwork separately from in-game language. Setup and the Assets tab preview artwork from the supplied copy, with additional logo choices for the Asian release.
-- Use translations embedded in the installed game, including menus, descriptions and manual pages where available.
-- Add several editions by folder or ZIP. Setup distinguishes verified build inputs from supplemental artwork. The installed executable and save location stay fixed.
-- Build locally from US or European 01.00 files. Add experimental Japanese and Asian profiles with native audio integration, separate worker manifests and edition-specific saves. Regional checks cover startup only.
+- Build one installed player from any supported retail edition. Add regional assets later without another executable or rebuild. The game rules, physics and saves stay with the base game.
+- Select compatible title graphics, scenery, object art and matching sounds independently of UI language. The launcher previews the supplied artwork, including the extra Asian logo choices.
+- Use translations for menus, descriptions and manual pages where available. Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local item identities and result table sizes.
+- Support European builds and experimental Japanese and Asian profiles. Add regional rendering and liquid job fixes, practice controls, intro timing and audio wait handling.
 - Combine folders, loose files, ZIPs and TAR archives in any order. Handle renamed and extensionless packs, numbered byte splits, multi-edition previews, selection reset and missing-file reports.
 
 ## 0.5.0

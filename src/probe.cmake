@@ -1,8 +1,5 @@
 # Loaded via the upstream PORT_EXTENSIONS hook. No ps3recomp files are edited.
 set_target_properties(${PORT_TARGET} PROPERTIES OUTPUT_NAME TrashCanPlayer)
-if(TP_PLAYER_DIR)
-    set_target_properties(${PORT_TARGET} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${TP_PLAYER_DIR}")
-endif()
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/coverage.cpp")
 target_link_libraries(${PORT_TARGET} PRIVATE gdiplus d3d12 dxgi dxguid)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")

@@ -79,7 +79,7 @@ internal sealed partial class Launcher {
             toggle.Checked+=(s,e)=>SaveSettings();
             if(toggle is CheckBox)toggle.Unchecked+=(s,e)=>SaveSettings();
         }
-        foreach(var box in new[]{focusMode,counter,padStyle,rates,device,gameplay,gameAssets,gameLanguage})
+        foreach(var box in new[]{focusMode,counter,padStyle,rates,device,gameAssets,gameLanguage})
             box.SelectionChanged+=(s,e)=>SaveSettings();
         typedRate.TextChanged+=(s,e)=>SaveSettings();
         strength.ValueChanged+=(s,e)=>SaveSettings();

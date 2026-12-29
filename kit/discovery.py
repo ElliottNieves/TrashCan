@@ -42,7 +42,7 @@ class Edition:
 
     @property
     def ready(self):
-        return not self.missing and self.title in regions.PROFILES
+        return not self.missing and "USRDIR/EBOOT.elf" in self.files and self.title in regions.PROFILES
 
     def problem(self):
         if self.missing:
@@ -51,6 +51,8 @@ class Edition:
             if packs:
                 main.append(packs[0] if len(packs)==1 else str(len(packs))+" readable data files including "+packs[0])
             return self.title+" needs "+", ".join(main)+"."
+        if "USRDIR/EBOOT.elf" not in self.files:
+            return self.title+" regional assets verified."
         if not self.ready:
             return self.title+" files verified. Native build support is still in development."
         return self.title+" ready to build."
@@ -65,9 +67,13 @@ def legitimate_file(name):
     return not name.lower().endswith((".rif",".rap",".pup",".pkg",".key",".pem",".pfx",".pfd",".log"))
 
 class Collection(ExitStack):
-    def __init__(self):
+    def __init__(self,*,assets_only=False):
         super().__init__()
+        self.assets_only=assets_only
         self.wanted={t:expected(t) for t in gi.REGIONS}
+        if assets_only:
+            for files in self.wanted.values():
+                del files["USRDIR/EBOOT.elf"]
         self.sizes=defaultdict(set)
         self.titles=defaultdict(set)
         for title,files in self.wanted.items():
@@ -340,7 +346,7 @@ class Collection(ExitStack):
                     (path/"PARAM.SFO").is_file() or (path/"USRDIR").is_dir()):
                 self.folder(path)
         self.join_parts()
-        if elf:
+        if elf and not self.assets_only:
             elf=elf.resolve()
             matches={info["elf"][1] for info in regions.RELEASES.values()
                      if elf.is_file() and legitimate_file(elf.name) and info["elf"][0]==elf.stat().st_size}
@@ -370,6 +376,8 @@ class Collection(ExitStack):
             item=Edition(t,files,missing)
             out.append(item)
         if not out:
+            if self.assets_only and (self.found or not self.notes):
+                raise ValueError("Add the matching PARAM.SFO, ICON0.PNG and readable DATA_PACK for this edition.")
             if self.found:
                 raise ValueError("Recognised shared game data. Add the matching PARAM.SFO and readable EBOOT.elf to identify the edition.")
             if self.notes:

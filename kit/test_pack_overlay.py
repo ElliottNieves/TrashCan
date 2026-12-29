@@ -37,6 +37,25 @@ class PackOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             o.western_table("title_state_model.dat",table(),table())
 
+    def test_sound_requires_compatible_local_slot(self):
+        def clip(payload,version=b"1"):
+            return o.encode(struct.pack("<64s64sIII4x",b"group",b"clip.msf",0,0,0),
+                            b"MSFC"+version+bytes(59)+payload)
+        key=("group","clip.msf")
+        base=clip(b"old!")
+        replacement=clip(b"new!")
+        for bank in ({},{key:base},{("different",key[1]):replacement},
+                     {key:clip(b"new!",b"2")},{key:clip(b"too long")},{key:b"bad"}):
+            self.assertEqual(o.sound_edits({key:base},bank),{})
+        self.assertEqual(o.sound_edits({key:base},{key:replacement}),{key:replacement})
+        mixer=p.Mixer(Path("."),regions.US,regions.JP,"en",[regions.US,regions.JP])
+        mixer.donor=lambda title,name: {key:replacement} if name=="__Comp__/Stage5_Snd.sdat" else {}
+        prefix=struct.pack("<I12x",2)+record(b"untouched",0)
+        self.assertEqual(mixer.apply("__Comp__/Stage5_Ref_Snd.sdat",prefix+base),(prefix+replacement,1))
+        self.assertEqual(o.sibling("__Comp__/Stage6_Ref_Snd.sdat",regions.JP),
+                         "__Comp__/Stage6_eco_Snd.sdat")
+        self.assertEqual(p.Mixer(Path("."),regions.US,regions.JP,"en",[regions.US]).sound_source,regions.US)
+
     def test_local_item_identity(self):
         def row(k,label):
             return struct.pack("64s128s",k,label)

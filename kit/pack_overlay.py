@@ -256,7 +256,7 @@ def sibling(key,donor):
     # The western Ref packs centralize shared objects. Eastern stages
     # repeat those slots in the normal, training and hard layouts.
     name=Path(key).stem
-    if not re.fullmatch(r"Stage[1-6](?:_\w+)?_(Tex|Geom|Mat|Res)",name):
+    if not re.fullmatch(r"Stage[1-6](?:_\w+)?_(Tex|Geom|Mat|Res|Snd)",name):
         return None
     stage,kind=name.split("_")[0],name.split("_")[-1]
     variant="_Ref" if donor in WESTERN else "_eco" if stage=="Stage6" else ""
@@ -264,6 +264,23 @@ def sibling(key,donor):
     if result!=key:
         return result
     return None
+
+
+def sound_edits(slots,donor):
+    """Keep each native slot, its order, timing and MSF stream description."""
+    changes={}
+    for key,record in slots.items():
+        source=donor.get(key)
+        # These retail sound archives contain uncompressed MSF records.
+        # Require the same size, encoding and complete 64-byte MSF header.
+        # Missing cues (e.g. a title prop) must retain their original clip.
+        if (source is None or len(record)!=len(source) or len(record)<208
+                or not key[1].endswith(".msf") or record[128:132]!=bytes(4)
+                or record[144:148]!=b"MSFC" or record[128:208]!=source[128:208]):
+            continue
+        if record!=source and memoryview(record)[208:]!=memoryview(source)[208:]:
+            changes[key]=record[:208]+source[208:]
+    return changes
 
 
 def art_compatible(name,a,b):

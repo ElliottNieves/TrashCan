@@ -44,14 +44,12 @@ def materialise(root, local, title=regions.US):
             path.write_bytes(data)
 
 
-def build(root,local,elf,jobs,run,title=regions.US,alternate=False):
+def build(root,local,elf,jobs,run,title=regions.US):
     print("Matching local code and preparing physics workers",flush=True)
     materialise(root,local,title)
     output = root/"build-probe"
     output.mkdir(exist_ok=True)
-    # Use the same compiler work tree, but never relink over the installed
-    # player when preparing another edition. Keep the linked players small.
-    target = ("players/"+title+"/" if alternate else "")+"TrashCanPlayer.exe"
+    target = "TrashCanPlayer.exe"
     stamp = output/"configured.sha256"
     key = hashlib.sha256(str(root).encode()+(root/".tools/ready").read_bytes())
     key.update(title.encode())
@@ -82,8 +80,6 @@ def build(root,local,elf,jobs,run,title=regions.US,alternate=False):
     if regions.PROFILES[title].get("eastern"):
         args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=OFF"])
     args.append("-DTP_DIRECT_NAME="+("ON" if title==regions.US else "OFF"))
-    if alternate:
-        args.append("-DTP_PLAYER_DIR="+(output/target).parent.as_posix())
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)
     run(*args)

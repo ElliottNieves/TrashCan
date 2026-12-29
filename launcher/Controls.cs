@@ -268,7 +268,6 @@ internal sealed partial class Launcher {
         var extra=new[]{"size="+OutputSize,"fps="+lastValidRate,"counter="+counter.SelectedIndex,"menuKey="+hotkey,"focus="+(focusMode.SelectedIndex==1?2:0),
             "zone="+(int)zone.Value,"strength="+(int)strength.Value,
             "keyboard="+string.Concat(keys.Select(i=>i.ToString("X2")))}.ToList();
-        extra.Add("gameplay="+SelectedGameplay);
         extra.Add("assets="+SelectedEdition);
         extra.Add("language="+SelectedLanguage);
         for(int j=0;j<2;j++){
@@ -281,7 +280,7 @@ internal sealed partial class Launcher {
     }
     void ControlEnvironment(ProcessStartInfo info){
         var ini=Profile(true);
-        info.EnvironmentVariables["TP_BUILD_EDITION"]=SelectedGameplay;
+        info.EnvironmentVariables["TP_BUILD_EDITION"]=buildEdition;
         info.EnvironmentVariables["TP_GAME_ASSETS"]=SelectedEdition;
         info.EnvironmentVariables["PS3_LANG"]=SelectedLanguage;
         info.EnvironmentVariables["TP_SWAP_FACES"]=swaps[0]?"1":"0";

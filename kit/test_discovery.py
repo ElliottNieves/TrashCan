@@ -63,6 +63,25 @@ class DiscoveryTests(unittest.TestCase):
                     self.assertTrue(item.ready)
                     self.assertEqual(item.title,t)
 
+    def test_asset_scan_of_complete_copy_excludes_code(self):
+        path=self.folder()
+        with Collection(assets_only=True) as scan:
+            item,=scan.scan([path])
+            self.assertFalse(item.ready)
+            self.assertTrue(item.art)
+            self.assertEqual(item.missing,[])
+            self.assertNotIn(BOOT,item.files)
+            self.assertNotIn(r.RELEASES[A]["elf"][1],scan.found)
+            self.assertIn("assets verified",item.problem())
+        (path/BOOT).unlink()
+        with Collection(assets_only=True) as scan:
+            resources,=scan.scan([path])
+            self.assertEqual(item.files,resources.files)
+        with Collection() as scan:
+            setup,=scan.scan([path])
+            self.assertEqual(setup.missing,[BOOT])
+            self.assertFalse(setup.ready)
+
     def test_split_renamed_duplicates_and_canonical_copy(self):
         loose=self.file("split/名前.elf.bin",b"elf"+A.encode())
         self.file("misc/data/first.sdat",b"x"*13)

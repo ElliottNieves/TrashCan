@@ -3,7 +3,6 @@ from pathlib import Path
 import argparse
 from discovery import Collection
 import regions
-import shutil
 import json
 import game_input
 import os
@@ -49,11 +48,9 @@ def main():
     modes.add_argument("--inspect",action="store_true")
     modes.add_argument("--compare",action="store_true")
     modes.add_argument("--add-assets",action="store_true")
-    modes.add_argument("--gameplay",action="store_true")
     args=parser.parse_args()
-    if args.gameplay and (not args.edition or args.elf or args.file_list or args.preview or
-            len(args.paths)!=1 or args.paths[0].resolve()!=(ROOT/"original"/args.edition).resolve()):
-        parser.error("Gameplay requires one installed edition.")
+    if args.add_assets and (args.edition or args.elf):
+        parser.error("Asset imports do not take a build edition or executable.")
     elf=args.elf.resolve() if args.elf else None
     paths=[p.resolve() for p in args.paths]
     if args.file_list:
@@ -61,13 +58,15 @@ def main():
     os.chdir(ROOT)
     print("Checking game files",flush=True)
     if args.add_assets and not (EXE.is_file() and (ROOT/".local/installed.txt").is_file()):
-        raise ValueError("Build the game before adding artwork separately.")
-    with Collection() as scan:
+        raise ValueError("Build the game before adding regional data.")
+    with Collection(assets_only=args.add_assets) as scan:
         editions=scan.scan(paths,elf)
         for item in editions:
             print("Detected "+game_input.region(item.title)+"  /  "+item.title+"  /  v01.00",flush=True)
-            print("Verified "+str(len(item.files))+" files. "+item.problem(),flush=True)
-            if item.missing:
+            supplemental=item.missing==["USRDIR/EBOOT.elf"] and any(other.ready for other in editions)
+            status="Regional assets verified." if supplemental else item.problem()
+            print("Verified "+str(len(item.files))+" files. "+status,flush=True)
+            if item.missing and not supplemental:
                 print("Missing or unrecognised files for "+item.title+"\n"+"\n".join(item.missing),flush=True)
             if args.compare:
                 print(json.dumps(dict(title=item.title,matched=len(item.files),missing=item.missing,
@@ -94,17 +93,21 @@ def main():
             raise ValueError(best.problem()+hint)
         if args.inspect:
             return
-        for item in ([] if args.gameplay else available):
+        primary=None if args.add_assets else checked[0].title
+        for item in available:
             # A complete set of resource archives is also useful without
             # a second executable. It cannot be selected as a build.
             if not item.missing or item.missing==["USRDIR/EBOOT.elf"]:
-                game_input.import_game(scan,item.files,ROOT/"original"/item.title)
+                # Only the selected base supplies code. Even a complete extra
+                # copy contributes data only. Leave existing originals alone.
+                files={name:source for name,source in item.files.items()
+                       if item.title==primary or name!="USRDIR/EBOOT.elf"}
+                game_input.import_game(scan,files,ROOT/"original"/item.title)
             else:
                 art={name:source for name,source in item.files.items() if "/" not in name}
                 game_input.import_game(scan,art,ROOT/".local/editions"/item.title)
         if args.add_assets:
             return
-    primary=checked[0].title
     local=ROOT/".local"/primary
     local.mkdir(exist_ok=True,parents=True)
     elf_path=ROOT/"original"/primary/"USRDIR/EBOOT.elf"
@@ -113,20 +116,6 @@ def main():
     toolchain.prepare()
     lift(elf_path,local,primary)
     from prepare import build
-    if args.gameplay:
-        folder=EXE.parent/"players"/primary
-        folder.mkdir(parents=True,exist_ok=True)
-        stamp=folder/"ready.txt"
-        stamp.unlink(missing_ok=True)
-        build(ROOT,local,elf_path,JOBS,run,primary,alternate=True)
-        shutil.copy2(EXE.parent/"libdeflate.dll",folder/"libdeflate.dll")
-        if not all((folder/name).is_file() for name in ("TrashCanPlayer.exe","SDL3.dll","libdeflate.dll")):
-            raise ValueError("Incomplete regional player. Build this edition again.")
-        revision=(ROOT/"revision.txt").read_text(encoding="ascii").strip()
-        tmp=stamp.with_suffix(".tmp")
-        tmp.write_text(primary+" "+revision,encoding="ascii")
-        tmp.replace(stamp)
-        return
     build(ROOT,local,elf_path,JOBS,run,primary)
     version=ROOT/".local/build-edition.txt"
     tmp=version.with_suffix(".tmp")

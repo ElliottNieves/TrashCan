@@ -39,7 +39,7 @@ internal sealed partial class Launcher {
         }
         return true;
     }
-    static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null, bool gameplayOnly=false) {
+    static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null) {
         if(!Directory.Exists(path) && !File.Exists(path))throw new IOException("Choose your game folder or ZIP.");
         if(!Environment.Is64BitOperatingSystem)throw new PlatformNotSupportedException("Windows x64 is required.");
         if(home.Length>90 || home.IndexOf(';')!=-1)
@@ -82,7 +82,6 @@ internal sealed partial class Launcher {
                 }
                 if(inspect)args+=" --inspect --preview";
                 if(assetsOnly)args+=" --add-assets";
-                if(gameplayOnly)args+=" --gameplay";
                 if(preferred!=null && editions.Contains(preferred))args+=" --edition "+preferred;
                 var proc=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),args){
                     WorkingDirectory=home, CreateNoWindow=true,UseShellExecute=false,
@@ -113,7 +112,7 @@ internal sealed partial class Launcher {
                     if(p.ExitCode!=0)throw new IOException(reason??"Setup could not finish. Open the local setup log for details.");
                 }
             }finally{if(list!=null)File.Delete(list);}
-            if(inspect || assetsOnly || gameplayOnly)return;
+            if(inspect || assetsOnly)return;
             if(!File.Exists(At(@"build-probe\TrashCanPlayer.exe")))throw new IOException("Build output is missing.");
             InstallScripts();
             File.WriteAllText(Installed,Revision);
@@ -210,10 +209,10 @@ internal sealed partial class Launcher {
             w.Loaded+=delegate{SelectGame(previous);};
         }
     }
-    string[] PickGameFiles(){
+    string[] PickGameFiles(bool assetsOnly=false){
         var picker=new Microsoft.Win32.OpenFileDialog{
-            Title="Add game files, a separate executable or ZIP archives",
-            Filter="All files (including files without extensions)|*.*|ZIP archives|*.zip|Game executables|*.elf;*.bin",
+            Title=assetsOnly?"Add regional artwork, text and sound files":"Add game files, a separate executable or ZIP archives",
+            Filter="All files (including files without extensions)|*.*|ZIP archives|*.zip"+(assetsOnly?"":"|Game executables|*.elf;*.bin"),
             CheckFileExists=true,Multiselect=true};
         return picker.ShowDialog(w)==true?picker.FileNames:new string[0];
     }
@@ -261,8 +260,8 @@ internal sealed partial class Launcher {
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
             if(validated)Feedback(Experimental(preferredBuild)?
-                "Preview build. Regional gameplay and audio still need testing.":
-                "Ready to build. The first build may take several minutes.");
+                "Preview edition. Other regions supply assets without an extra build.":
+                "One game will be built. Other regions supply assets and languages.");
         }
     }
     void Busy(bool busy,bool inspect){
@@ -282,7 +281,7 @@ internal sealed partial class Launcher {
         if(message.StartsWith("Buildable ")){
             var choice=Find<ComboBox>("buildChoice");
             candidates=message.Substring(10).Split(' ').Where(editions.Contains).Distinct().ToArray();
-            foreach(var id in candidates)choice.Items.Add("Build   ·   "+regions[Array.IndexOf(editions,id)]+"   /   "+id+(Experimental(id)?"   ·   Preview":""));
+            foreach(var id in candidates)choice.Items.Add("Base game   ·   "+regions[Array.IndexOf(editions,id)]+"   /   "+id+(Experimental(id)?"   ·   Preview":""));
             ShowElement("buildChoice",candidates.Length>1);
             if(candidates.Length>0)choice.SelectedIndex=Math.Max(0,Array.IndexOf(candidates,preferredBuild));
             return;

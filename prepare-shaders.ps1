@@ -1,6 +1,7 @@
 # Preserve generated sources separately from compiled blobs. New play sessions
 # contribute on the next launch. Never import anything from benchmark scratch.
-$edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}else{'NPUA80247'}
+$marker=Join-Path $PSScriptRoot '.local\build-edition.txt'
+$edition=if(Test-Path -LiteralPath $marker){(Get-Content -Raw -LiteralPath $marker).Trim()}else{'NPUA80247'}
 if($edition -notin @('NPUA80247','NPEA00122','NPJA00042','NPHA80058')){throw 'Unknown build edition'}
 $root = "$PSScriptRoot\.local\$edition"
 $bank = "$root\shader-bank-v2"

@@ -1,4 +1,4 @@
-"""Ensure alternate players cannot overwrite the installed player or its marker."""
+"""Every installation has one code source and one player, even with four sets of assets."""
 import contextlib
 import io
 from pathlib import Path
@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from types import SimpleNamespace
+import build
 import prepare
 import regions
 
@@ -23,7 +25,7 @@ class GameplayBuild(unittest.TestCase):
         (self.output/"tp_atrac_ppu.cpp").touch()
         self.calls=[]
 
-    def run_build(self,title,alternate=False,fail=False):
+    def run_build(self,title,fail=False):
         def run(*args):
             self.calls.append(args)
             if "--fresh" in args and fail:
@@ -35,27 +37,72 @@ class GameplayBuild(unittest.TestCase):
                 destination.write_text(title)
         with patch.object(prepare,"materialise"), patch.object(prepare.subprocess,"check_output",
                 return_value="job\n"*25), contextlib.redirect_stdout(io.StringIO()):
-            prepare.build(self.root,self.root/".local"/title,self.root/"test.elf","1",run,title,alternate)
+            prepare.build(self.root,self.root/".local"/title,self.root/"test.elf","1",run,title)
 
-    def test_separate_link_and_cache(self):
-        self.run_build(regions.US)
-        for title in (regions.JP,regions.EU,regions.ASIA):
-            self.run_build(title,True)
-            folder=self.output/"players"/title
-            self.assertIn("-DTP_PLAYER_DIR="+folder.as_posix(),self.calls[-2])
-            self.assertEqual((folder/"TrashCanPlayer.exe").read_text(),title)
-            self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),regions.US)
+    def test_one_target_and_cache(self):
+        for title in regions.PROFILES:
+            self.run_build(title)
+            self.assertIn("--fresh",self.calls[-2])
+            self.assertEqual(list(self.output.rglob("*.exe")),[self.output/"TrashCanPlayer.exe"])
+            self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),title)
             before=len(self.calls)
-            self.run_build(title,True)
+            self.run_build(title)
             self.assertEqual(len(self.calls),before+1)
-        self.run_build(regions.ASIA)
-        self.assertIn("--fresh",self.calls[-2])
-        self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),regions.ASIA)
+
+    def setup_game(self,*args):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            mock=lambda *a,**kw: stack.enter_context(patch.object(*a,**kw))
+            mock(build,"ROOT",self.root)
+            mock(build,"EXE",self.output/"TrashCanPlayer.exe")
+            mock(build.sys,"argv",["build.py",str(self.root),*args])
+            mock(build.os,"chdir")
+            copies=[]
+            for title in regions.PROFILES:
+                files=dict.fromkeys(("USRDIR/EBOOT.elf","PARAM.SFO","ICON0.PNG","USRDIR/DATA_PACK/pack"))
+                copies.append(SimpleNamespace(title=title,ready=True,art=True,missing=[],
+                                              files=files,problem=lambda:"OK"))
+            mock(build,"Collection").return_value.__enter__.return_value.scan.return_value=copies
+            mock(build.toolchain,"sha",side_effect=lambda elf:regions.RELEASES[elf.parents[1].name]["elf"][1])
+            imported=mock(build.game_input,"import_game")
+            tools=mock(build.toolchain,"prepare")
+            lift=mock(build,"lift")
+            link=mock(prepare,"build")
+            build.main()
+            data={dst.name:files for (_,files,dst),kw in imported.call_args_list}
+            self.assertEqual(set(data),set(regions.PROFILES))
+            for files in data.values():
+                self.assertIn("USRDIR/DATA_PACK/pack",files)
+            code=[title for title,files in data.items() if "USRDIR/EBOOT.elf" in files]
+            return code,tools,lift,link
+
+    def test_multiple_complete_copies(self):
+        for title in regions.PROFILES:
+            code,tools,lift,link=self.setup_game("--edition",title)
+            self.assertEqual(code,[title])
+            for step in (tools,lift,link):
+                step.assert_called_once()
+            self.assertEqual(lift.call_args.args[-1],title)
+            self.assertEqual(link.call_args.args[-1],title)
+            self.assertEqual((self.root/".local/build-edition.txt").read_text(),title)
+
+    def test_add_assets_never_builds_or_imports_code(self):
+        (self.output/"TrashCanPlayer.exe").write_bytes(b"installed")
+        (self.root/".local").mkdir()
+        (self.root/".local/installed.txt").touch()
+        marker=self.root/".local/build-edition.txt"
+        marker.write_text(regions.JP)
+        code,tools,lift,link=self.setup_game("--add-assets")
+        self.assertEqual(code,[])
+        for step in (tools,lift,link):
+            step.assert_not_called()
+        self.assertEqual(marker.read_text(),regions.JP)
+        self.assertEqual((self.output/"TrashCanPlayer.exe").read_bytes(),b"installed")
 
     def test_failed_switch_invalidates_configuration(self):
         self.run_build(regions.EU)
         with self.assertRaisesRegex(RuntimeError,"interrupted"):
-            self.run_build(regions.JP,True,True)
+            self.run_build(regions.JP,fail=True)
         self.assertFalse((self.output/"configured.sha256").exists())
         self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),regions.EU)
         self.run_build(regions.EU)

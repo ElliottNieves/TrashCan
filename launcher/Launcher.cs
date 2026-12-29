@@ -173,7 +173,6 @@ internal sealed partial class Launcher {
         try{
             if(saveError!=null)SaveSettings();
             RefreshFromDisk();
-            await PrepareGameplay();
             await RunGameScript(false);
             w.Close();
         }catch(Exception ex){
@@ -184,7 +183,7 @@ internal sealed partial class Launcher {
                     +"\n\nDetails in .local\\launcher-error.log";
             }catch(IOException){}catch(UnauthorizedAccessException){}
             MessageBox.Show(w,diagnostic,"Could not start TrashCan",MessageBoxButton.OK,MessageBoxImage.Warning);
-            launch.IsEnabled=true;ShowGameplay();
+            label.Text="Play TrashCan";launch.IsEnabled=true;
         }
     }
     Launcher(string settingsPath,bool setup=false){
@@ -318,17 +317,13 @@ internal sealed partial class Launcher {
         ControlEnvironment(options);
         if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=SelectedEdition)
             throw new Exception("Edition or language selection");
-        string artwork=SelectedEdition;
-        for(int pi=0;pi<players.Count;pi++){
-            gameplay.SelectedIndex=pi;
-            CheckSaved("gameplay");
-            ControlEnvironment(options);
-            if(options.EnvironmentVariables["TP_BUILD_EDITION"]!=players[pi] ||
-               SelectedEdition!=artwork || SelectedLanguage!="ja")throw new Exception("Gameplay changed the presentation");
-            RefreshFields(()=>LoadEditions(File.ReadAllLines(settings)));
-            if(SelectedGameplay!=players[pi])throw new Exception("Gameplay did not persist");
-        }
-        gameplay.SelectedIndex=players.IndexOf(buildEdition);
+        // Legacy profiles can name a cached executable. Nothing in an
+        // imported profile is allowed to change the installed player.
+        var legacy=Profile().Concat(new[]{"gameplay="+editions.First(id=>id!=buildEdition)}).ToArray();
+        RefreshFields(()=>LoadEditions(legacy));
+        ControlEnvironment(options);
+        if(options.EnvironmentVariables["TP_BUILD_EDITION"]!=buildEdition ||
+           Profile().Any(x=>x.StartsWith("gameplay=")))throw new Exception("Legacy region overrode the installation");
         preview("assets");
         for(int i=0;i<gameAssets.Items.Count;i++){
             gameAssets.SelectedIndex=i;
@@ -350,9 +345,8 @@ internal sealed partial class Launcher {
             RefreshFields(()=>LoadEditions(File.ReadAllLines(settings)));
             if(SelectedEdition!=choice || SelectedLanguage!=(WesternData?"fr":"ko"))throw new Exception("Regional settings on reopen");
         }
-        if(players.Count>1)gameplay.SelectedIndex=players.FindIndex(id=>id!=buildEdition);
         resetPage(Assets);
-        if(SelectedEdition!=buildEdition || SelectedGameplay!=buildEdition)throw new Exception("Regional reset missed a selector");
+        if(SelectedEdition!=buildEdition)throw new Exception("Regional reset missed a selector");
         Toggle("displayTab").IsChecked=true;
         if((string)rates.Items[rates.Items.Count-1]!="Unlimited")throw new Exception("Rate order");
         var initial=OutputSize;

@@ -1,4 +1,4 @@
-"""Resolve regional artwork and UI language from verified local retail data.
+"""Resolve regional artwork, sound and UI language from verified local retail data.
 
 The originals are never patched. Work on private VFS files, using only records
 already in the installed game. Keep the code, game ID and saves on the build
@@ -183,6 +183,7 @@ class Mixer:
         self.lang=lang
         self.eastern=base in overlay.EASTERN
         selected=art.split("-",1)[0]
+        self.sound_source=selected if selected in available else base
         self.texture_source=selected if selected!=base and selected in available and (
             self.eastern or selected in overlay.EASTERN) else None
         self.west=next((t for t in (selected,base,*overlay.WESTERN)
@@ -300,7 +301,17 @@ class Mixer:
         visuals=self.texture_source and key.endswith(("_Tex.sdat","_Geom.sdat","_Mat.sdat"))
         donor=self.donor(self.texture_source,key) if visuals and (
             key.endswith("_Tex.sdat") or any(overlay.art_slot(*k) for k in entries)) else {}
-        edits=self.text(key,entries,donor)
+        if key.endswith("_Snd.sdat"):
+            # A stage can be a single pack in one region and two in another.
+            # Resolve the local clips by scene and name. Never replace the
+            # whole bank or redirect game events, voices or timing tables.
+            sounds=self.donor(self.sound_source,key) if self.sound_source!=self.base else {}
+            sibling=overlay.sibling(key,self.sound_source)
+            if sibling and self.sound_source!=self.base and not entries.keys()<=sounds.keys():
+                sounds={**self.donor(self.sound_source,sibling),**sounds}
+            edits=overlay.sound_edits(entries,sounds)
+        else:
+            edits=self.text(key,entries,donor)
         if visuals:
             sibling=overlay.sibling(key,self.texture_source)
             for k,r in entries.items():
@@ -411,11 +422,16 @@ def prepare(root, base, art, lang):
         title=key==TITLE or key in overlay.GROUPS
         ui=key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX
         visuals=key.endswith(("_Tex.sdat","_Geom.sdat","_Mat.sdat"))
-        affected=title or key in prior or (ui and not mixer.native) or (visuals and mixer.texture_source)
+        sound=key.endswith("_Snd.sdat")
+        # Identical banks need no extra I/O. A language-only change never
+        # touches a sound bank, even if other artwork is installed.
+        swap_sound=sound and regions.PACKS[mixer.sound_source].get(key)!=manifest[key]
+        affected=title or swap_sound or key in prior or (ui and not mixer.native) or (visuals and mixer.texture_source)
         if last and dst.is_file():
             if not affected and key not in prior:
                 continue
-            if (previous[2]==lang and not title and
+            if (sound and last.get("audio")==mixer.sound_source) or (
+                    not sound and previous[2]==lang and not title and
                     not (visuals and previous[1].split("-",1)[0]!=art.split("-",1)[0] and
                          (mixer.texture_source or previous[1].split("-",1)[0] in available and previous[1]!=base)) and
                     not (lang in ("fr","es") and key=="__Comp__/Menu_Tex.sdat")):
@@ -446,7 +462,7 @@ def prepare(root, base, art, lang):
         if not (game/key).resolve().is_relative_to(runtime):
             raise ValueError("Invalid game destination.")
         install_file(game/key,original/key)
-    state=dict(choice=choice,changed=changed,records=sum(changed.values()),
+    state=dict(choice=choice,changed=changed,records=sum(changed.values()),audio=mixer.sound_source,
                visuals=visuals_changed,omissions=omissions,
                fallbacks=sorted({tuple(k) for values in omissions.values() for k in values}),
                western_title=bool(mixer.graft))
