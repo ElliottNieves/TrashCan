@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using UniformGrid=System.Windows.Controls.Primitives.UniformGrid;
 using System.Windows.Media;
 using Forms=System.Windows.Forms;
@@ -144,11 +145,65 @@ internal sealed partial class Launcher {
     void SwitchPage(bool setup){
         foreach(string k in new[]{"settingsBody","tabs","menuNote","reset","playGlyph"})ShowElement(k,!setup);
         ShowElement("editionBadge",!setup);
-        foreach(string k in new[]{"setupArt","setupPane","setupTab","buildLog"})ShowElement(k,setup);
+        foreach(string k in new[]{"setupArt","setupPane","setupTitle","buildLog"})ShowElement(k,setup);
+    }
+    Window NoticeWindow(){
+        var panel=(FrameworkElement)((DataTemplate)w.FindResource("noticePanel")).LoadContent();
+        var dialog=new Window{
+            Owner=w,Title="Third-party notices",ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            Width=Math.Min(w.Width-32,700),Height=Math.Min(w.Height-32,660),
+            ResizeMode=ResizeMode.NoResize,WindowStyle=WindowStyle.None,FontFamily=w.FontFamily,
+            Background=w.Background,Foreground=w.Foreground,Content=panel
+        };
+        dialog.Resources[typeof(Button)]=w.FindResource(typeof(Button));
+        var viewer=(FlowDocumentScrollViewer)panel.FindName("noticeText");
+        var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=14,TextAlignment=TextAlignment.Left,Foreground=Brushes.LightSteelBlue,
+            PagePadding=new Thickness(0,0,14,0),LineHeight=21};
+        // Read the same notices shipped in the ZIP. Only the headings, lists,
+        // inline paths and links used by the bundled document need formatting.
+        using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("THIRD_PARTY.md"))){
+            string line;
+            while((line=reader.ReadLine())!=null){
+                if(string.IsNullOrWhiteSpace(line))continue;
+                bool heading=line.StartsWith("#"),bullet=line.StartsWith("- ");
+                var p=new Paragraph{Margin=new Thickness(bullet?14:0,0,0,12)};
+                if(heading){
+                    p.FontSize=17;p.Foreground=Brushes.White;p.FontWeight=FontWeights.SemiBold;
+                    line=line.TrimStart('#',' ');
+                }else if(bullet){
+                    p.TextIndent=-14;
+                    line="•  "+line.Substring(2);
+                }
+                int start=0;
+                foreach(Match m in Regex.Matches(line,@"\x60([^\x60]+)\x60|\[([^\]]+)\]\(([^)]+)\)")){
+                    p.Inlines.Add(line.Substring(start,m.Index-start));
+                    if(m.Groups[1].Success)p.Inlines.Add(new Run(m.Groups[1].Value){Foreground=Brushes.WhiteSmoke});
+                    else{
+                        string target=m.Groups[3].Value;
+                        var link=new Hyperlink(new Run(m.Groups[2].Value)){Foreground=Brushes.LightSkyBlue,ToolTip=target};
+                        link.Click+=delegate{
+                            try{
+                                if(target.StartsWith("https://",StringComparison.Ordinal))Process.Start(target);
+                                else if(target=="kit/portable.json" || target=="kit/dependencies.json" || target=="src/third_party/smaa/LICENSE.txt")
+                                    Process.Start(new ProcessStartInfo("notepad.exe","\""+At(target)+"\""){UseShellExecute=false});
+                            }catch(System.ComponentModel.Win32Exception ex){MessageBox.Show(dialog,ex.Message,dialog.Title);}
+                        };
+                        p.Inlines.Add(link);
+                    }
+                    start=m.Index+m.Length;
+                }
+                p.Inlines.Add(line.Substring(start));
+                doc.Blocks.Add(p);
+            }
+        }
+        viewer.Document=doc;
+        dialog.Loaded+=delegate{viewer.Focus();};
+        return dialog;
     }
     void BeginSetup(){
         settingUp=true;
         SwitchPage(true);
+        Find<Button>("notices").Click+=delegate{NoticeWindow().ShowDialog();};
         var log=Find<Button>("buildLog");
         log.IsEnabled=File.Exists(At(@".local\setup.log"));
         log.Click+=delegate{
@@ -218,11 +273,10 @@ internal sealed partial class Launcher {
         Find<Button>("pickFile").Content=any?"Add files":"Choose files";
         Find<TextBlock>("sourcePath").Text=!any?"Drop folders, files or ZIPs here":sources.Length==1?sources[0]:sources.Length+" files or folders selected";
         Find<TextBlock>("sourcePath").ToolTip=any?string.Join("\n",sources.Take(10))+(sources.Length>10?"\n…":""):null;
-        Find<TextBlock>("baseNotice").Text="Choose your base edition";
+        Find<TextBlock>("baseNotice").Text="Choose your base regional variant";
         Find<UniformGrid>("buildChoice").Children.Clear();
         candidates=new string[0];
         ShowElement("buildChoice",false);
-        ShowElement("localBuildLabel",true);
     }
     void SelectGame(params string[] selected){
         if(checking || !settingUp)return;
@@ -236,7 +290,7 @@ internal sealed partial class Launcher {
         preferredBuild=id;
         string region=regions[Array.IndexOf(editions,id)];
         Find<TextBlock>("region").Text=region+"   /   "+id;
-        Find<TextBlock>("baseNotice").Text="Base game   ·   "+region;
+        Find<TextBlock>("baseNotice").Text="Base regional variant   ·   "+region;
         var path=At(@".local\preview\"+id+@"\ICON0.PNG");
         if(File.Exists(path)){
             PaintEdition(id,path);
@@ -252,11 +306,10 @@ internal sealed partial class Launcher {
         var grid=Find<UniformGrid>("buildChoice");
         grid.Children.Clear();
         ShowElement("buildChoice",found.Length>1);
-        ShowElement("localBuildLabel",found.Length<=1);
         Find<TextBlock>("region").Text=found.Length==1?
             regions[Array.IndexOf(editions,found[0])]+"   /   "+found[0]:
-            found.Length+" editions found   ·   "+candidates.Length+" ready to build";
-        Find<TextBlock>("baseNotice").Text=candidates.Length==0?"Base game files needed":"Choose your base edition";
+            found.Length+" regional variants found   ·   "+candidates.Length+" ready to build";
+        Find<TextBlock>("baseNotice").Text=candidates.Length==0?"Base game files needed":"Choose your base regional variant";
         foreach(var id in found){
             string label=regions[Array.IndexOf(editions,id)];
             bool ready=candidates.Contains(id);
@@ -287,9 +340,9 @@ internal sealed partial class Launcher {
         Find<Button>("clearSelection").IsEnabled=sources.Length!=0 && !checking;
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
-            if(validated && !CanBuild)Feedback("Choose a base edition above to enable Build.");
+            if(validated && !CanBuild)Feedback("Choose a base regional variant to enable Build.");
             else if(CanBuild)Feedback(Experimental(preferredBuild)?
-                "Preview edition. Ready to build.":"Ready to build from the selected edition.");
+                "Preview regional variant. Ready to build.":"Ready to build from the selected regional variant.");
         }
     }
     void Busy(bool busy,bool inspect){
@@ -333,7 +386,7 @@ internal sealed partial class Launcher {
         try{
             await Task.Run(()=>Install(sources[0],Notify,true,null,false,sources.Skip(1).ToArray()));
             validated=candidates.Length>0;
-            if(!validated)Feedback("No base edition is ready. Check the setup log.",true);
+            if(!validated)Feedback("No regional variant is ready to build. Check the setup log.",true);
         }catch(Exception ex){
             if(Find<TextBlock>("region").Text=="Checking release…")Find<TextBlock>("region").Text="No supported game detected";
             Feedback(ex.Message.StartsWith("Setup failed. ")?ex.Message.Substring("Setup failed. ".Length):ex.Message,true);

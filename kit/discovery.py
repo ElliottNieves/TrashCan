@@ -377,10 +377,10 @@ class Collection(ExitStack):
             out.append(item)
         if not out:
             if self.assets_only and (self.found or not self.notes):
-                raise ValueError("Add the matching PARAM.SFO, ICON0.PNG and readable DATA_PACK for this edition.")
+                raise ValueError("Add the matching PARAM.SFO, ICON0.PNG and readable DATA_PACK for this regional variant.")
             if self.found:
-                raise ValueError("Recognised shared game data. Add the matching PARAM.SFO and readable EBOOT.elf to identify the edition.")
+                raise ValueError("Recognised shared game data. Add the matching PARAM.SFO and readable EBOOT.elf to identify the regional variant.")
             if self.notes:
                 raise ValueError(min(self.notes))
-            raise ValueError("No recognised retail edition. Include PARAM.SFO, ICON0.PNG, a readable EBOOT.elf and the data packs.")
+            raise ValueError("No recognised regional variant. Include PARAM.SFO, ICON0.PNG, a readable EBOOT.elf and the data packs.")
         return out

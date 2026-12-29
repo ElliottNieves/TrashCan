@@ -16,6 +16,7 @@ $refs=@('WPF\PresentationCore','WPF\PresentationFramework','WPF\WindowsBase','Sy
 $code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions')|ForEach-Object{"launcher\$_.cs"}
 $scripts=@('play.ps1','smoke.ps1','av-options.ps1','prepare-shaders.ps1')|ForEach-Object{"/resource:$_,$_"}
 $scripts+='/resource:launcher\pso_history.py,pso_history.py'
+$scripts+='/resource:THIRD_PARTY.md,THIRD_PARTY.md'
 $icon=Join-Path $PSScriptRoot '.cache/trashcan.ico'
 & .\src\app_icon.ps1 .\src\trashcan.png $icon
 & "$fx\csc.exe" "/win32icon:$icon" /resource:src\trashcan.png,trashcan.png /nologo /t:winexe /platform:x64 /optimize+ /codepage:65001 /out:TrashCan.exe @refs @code @scripts "/resource:$python,python.zip" /resource:launcher\Window.xaml,Window.xaml /resource:src\display_rates.inc,display_rates.inc /resource:src\control_layout.inc,control_layout.inc

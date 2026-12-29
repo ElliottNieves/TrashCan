@@ -59,7 +59,7 @@ def main():
     modes.add_argument("--add-assets",action="store_true")
     args=parser.parse_args()
     if args.add_assets and (args.edition or args.elf):
-        parser.error("Asset imports do not take a build edition or executable.")
+        parser.error("Asset imports do not take a base regional variant or executable.")
     elf=args.elf.resolve() if args.elf else None
     paths=[p.resolve() for p in args.paths]
     if args.file_list:
@@ -87,19 +87,19 @@ def main():
         if args.edition:
             checked=[item for item in checked if item.title==args.edition]
             if not checked:
-                raise ValueError("The selected build edition is incomplete. Check the setup log.")
+                raise ValueError("The selected regional variant is incomplete. Check the setup log.")
         if (not args.add_assets and not checked) or not available:
             if args.preview:
                 print(base_options(editions),flush=True)
             if len(editions)>1 and not args.add_assets:
                 if all(item.missing==["USRDIR/EBOOT.elf"] for item in editions):
-                    raise ValueError("Add a readable EBOOT.elf for the edition you want to build. The other editions can supply assets.")
-                raise ValueError("No complete base edition. Add the missing files for one edition. See the setup log for details.")
+                    raise ValueError("Add a readable EBOOT.elf for the regional variant you want to build. Other regional variants can supply assets.")
+                raise ValueError("No regional variant is complete. Check the setup log and add the missing files for one regional variant.")
             best=min(editions,key=lambda item:len(item.missing))
             hint=" Add another folder or check the setup log." if best.missing else ""
             raise ValueError(best.problem()+hint)
         if not args.inspect and not args.add_assets and len(checked)>1:
-            raise ValueError("Choose a base edition before building. Use --edition followed by its title ID.")
+            raise ValueError("Choose a base regional variant before building. Use --edition followed by its title ID.")
         if args.preview or not args.inspect:
             for item in available:
                 artwork.preview(scan,item)

@@ -6,12 +6,12 @@ A Windows build kit for four regional PS3 releases, based on [ps3recomp](https:/
 
 **The complete Windows kit works offline, including the first build.** It contains the development tools. Bring your own decrypted game files.
 
-> The linked 0.5.0 download supports the US edition. Support for all four base editions, regional assets and the file picker described below is in the development version.
+> The linked 0.5.0 download supports the US regional variant. Support for all four regional variants, regional assets and the file picker described below is in the development version.
 
 ## First launch
 
 1. Extract the complete **TrashCan-0.5.0-win64.zip** to a short, writable folder such as `C:\Games\TrashCan`. Keep your original game files in a separate folder. The unsigned **TrashCan.exe** launcher is in the win64 download. The GitHub source archive is for developers.
-2. Open **TrashCan.exe**. Drop your own legally obtained, decrypted game files onto the window. **Choose folder** and **Choose files** work too. If the executable or some data is elsewhere, use **Add folder** or **Add files**. **Clear selection** starts over without deleting anything. When setup finds multiple editions, choose one under **Choose your base edition** to enable **Build**. An edition marked **Needs EBOOT.elf** can still supply assets. Add its matching readable executable to use it as the base. Setup builds a single player and imports resources from the other editions.
+2. Open **TrashCan.exe**. Drop your own legally obtained, decrypted game files onto the window. **Choose folder** and **Choose files** work too. If the executable or some data is elsewhere, use **Add folder** or **Add files**. **Clear selection** starts over without deleting anything. When setup finds multiple regional variants, choose one under **Choose your base regional variant** to enable **Build**. A regional variant marked **Needs EBOOT.elf** can still supply assets. Add its matching readable executable to use it as the base. Setup builds a single player and imports resources from the other regional variants. Select **Third-party notices** under **Local build** to read the bundled notices.
 3. Check the **Base game** notice before clicking **Build**. Changing the base later requires a local rebuild. Adding assets, sound and languages does not. The first build can take several minutes while the launcher prepares the tools, generates UI artwork and compiles the game.
 4. Settings appear and the button changes to **Play TrashCan**. Use **F1** for the in-game menu by default. Reopen **TrashCan.exe** to play again.
 
@@ -30,30 +30,30 @@ NPUA80247/
 
 This is the layout setup creates privately. You can supply a different arrangement.
 
-| Edition | Title ID | Development status for retail 01.00 |
+| Regional variant | Title ID | Development status for retail 01.00 |
 | --- | --- | --- |
 | North America | NPUA80247 | Main development build |
 | Europe and Australia | NPEA00122 | Native build reached the European language menu |
 | Japan | NPJA00042 | Native preview displayed Japanese text and French controls |
 | Asia | NPHA80058 | Native preview displayed English text and German controls |
 
-**Any one of the four editions can be your base game.** You only need the executable from that copy. Setup uses its program and physics workers for the whole installation. The seven practice options, audio wait handling, and water and oil synchronization are available with every base. Japan and Asia remain experimental. Some western CPU optimizations are disabled for these releases. Short Stage 5 checks on one PC do not establish full gameplay, audio or performance parity.
+**Any one of the four regional variants can be your base game.** You only need the executable from that copy. Setup uses its program and physics workers for the whole installation. The seven practice options, audio wait handling, and water and oil synchronization are available with every base. Japan and Asia remain experimental. Some western CPU optimizations are disabled for these releases. Short Stage 5 checks on one PC do not establish full gameplay, audio or performance parity.
 
-- You can choose a parent with multiple editions, a title folder, USRDIR, DATA_PACK or individual files. Setup checks contents by size and SHA-256. It recognises readable EBOOT.elf or EBOOT.BIN, renamed files, extensionless packs and copies with extra suffixes. There is no need to rename or overwrite the original SDATs.
+- You can choose a parent with multiple regional variants, a title folder, USRDIR, DATA_PACK or individual files. Setup checks contents by size and SHA-256. It recognises readable EBOOT.elf or EBOOT.BIN, renamed files, extensionless packs and copies with extra suffixes. There is no need to rename or overwrite the original SDATs.
 - Combine folders, loose files and archives. Standard unencrypted ZIPs support Store, Deflate, BZIP2 and LZMA. ZIPs can contain multiple games or two further levels of ZIPs. TAR, TAR.GZ, TAR.BZ2 and TAR.XZ also work. Extract 7z, RAR and disc images first.
 - Keep simple byte splits together in the same folder. Setup recognises .66600, .001 and .part1 numbering and raw byte-split ZIPs. Multi-volume archives with their own per-volume headers need to be extracted first.
-- A file can fill two slots only when the expected size and digest are identical. A matching filename alone is insufficient. Modified versions, demos, unreadable data and incomplete editions cannot build a player. The setup log lists missing or unrecognised files under their expected names.
+- A file can fill two slots only when the expected size and digest are identical. A matching filename alone is insufficient. Modified versions, demos, unreadable data and incomplete regional variants cannot build a player. The setup log lists missing or unrecognised files under their expected names.
 - Use a folder with the game data. Entire drives, very large collections, links inside folders and unsafe paths inside archives are excluded. Importing compressed archives or split files can require extra temporary disk space.
 
 ## Regional assets and language
 
-The **Assets** tab lists each installed edition once, including its title ID. **Built from** shows the base game. The launcher always starts the same installed player. Changing either setting keeps the base game’s rules, item selection, physics and save folder. Settings save immediately and apply the next time you play.
+The **Assets** tab lists each installed regional variant once, including its title ID. **Built from** shows the base game. The launcher always starts the same installed player. Changing either setting keeps the base game’s rules, item selection, physics and save folder. Settings save immediately and apply the next time you play.
 
 - **Game assets** selects the preview, title graphics, compatible object visuals, scenery, ending artwork and matching sounds. US and European data share the same game archives. Asia includes Korean and Traditional Chinese logo choices with the matching icons.
 - **UI and text language** selects menu labels, HUD, item names, result text, mission text and manual pages from your copies. US or European data unlocks all 16 options. Japanese and Asian copies alone offer Japanese, English, Korean and Traditional Chinese. Some translations are partial, especially Korean and Traditional Chinese. The game can still show its own language picker, agreements, system dialogs and network text. The launcher and PC settings are in English.
-- **Reset to defaults** restores the base edition’s artwork and default language.
+- **Reset to defaults** restores the base regional variant’s artwork and default language.
 
-To add another edition, use **Choose folder** or **Choose files** on the Assets tab, or drop files there. Supply its **PARAM.SFO**, **ICON0.PNG** and readable **DATA_PACK** files. The launcher ignores extra executables during this step. Metadata and icons alone can provide a preview and select an existing title model. A western title on a Japanese or Asian base needs western game data.
+To add another regional variant, use **Choose folder** or **Choose files** on the Assets tab, or drop files there. Supply its **PARAM.SFO**, **ICON0.PNG** and readable **DATA_PACK** files. The launcher ignores extra executables during this step. Metadata and icons alone can provide a preview and select an existing title model. A western title on a Japanese or Asian base needs western game data.
 
 For example, build from Japan, add European data and select French text. Switching Game assets between Japan and Europe keeps the French text and Japanese game logic. The launcher prepares a private runtime copy as needed and reuses it on subsequent launches. You can change either setting without rebuilding.
 
@@ -67,7 +67,7 @@ Setup also generates **Enhanced** UI from your own splash screens, menus, labels
 
 The kit includes processing instructions and no retail images or generated texture packs. You can switch back to **Original** artwork at any time.
 
-The player shares identical textures among editions in the same kit folder. The first start with another language or asset set may take longer while the launcher prepares missing textures. The cache uses lossless compression. It grows with the number of different textures used.
+The player shares identical textures among regional variants in the same kit folder. The first start with another language or asset set may take longer while the launcher prepares missing textures. The cache uses lossless compression. It grows with the number of different textures used.
 
 ## Audio
 
@@ -82,7 +82,7 @@ The decoder was checked against 5,013 calls from a local US game replay. The ove
 - Windows 10 22H2 or Windows 11 x64 with Windows PowerShell and .NET Framework 4.8.
 - An x64 CPU with SSSE3 and SSE4.1. The same player selects faster AVX2 and FMA paths on supported hardware.
 - A Direct3D 12 driver supporting feature level 11_0 or higher.
-- We recommend 8 GB free on the installation drive for one edition, including room for temporary setup files. Additional editions and languages can require more space.
+- We recommend 8 GB free on the installation drive for one regional variant, including room for temporary setup files. Additional regional variants and languages can require more space.
 - The win64 kit includes Python, LLVM-MinGW, CMake, Ninja, ps3recomp and the other portable dependencies. Setup verifies bundled archives against pinned SHA-256 digests before unpacking them.
 - No Visual Studio, Windows SDK, Git, separate runtime installer or internet connection is needed. Keep the kit’s `tools/` folder for repairs and upgrades.
 
@@ -95,7 +95,7 @@ This is a preview. Older hardware, sustained frame pacing, audio and rendering p
 ## Updating and troubleshooting
 
 - Close the player and launcher. Back up `.local\<TITLE_ID>\run\gamedata\dev_hdd0\home` if present and `.local\launcher.ini`. Extract the new win64 kit into the same directory and reopen it. Upgrading to this release requires one local rebuild. The launcher detects your existing game folder. Click **Build** to replace the old player. The new build ignores old SDK files and downloaded Microsoft packages.
-- Run `TrashCan.exe --repair` to return to setup. To replace the base, supply a complete copy of the new edition including its readable executable, select it and rebuild. The new base uses its own save folder. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
+- Run `TrashCan.exe --repair` to return to setup. To replace the base, supply a complete copy of the new regional variant including its readable executable, select it and rebuild. The new base uses its own save folder. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
 - The setup log is `.local\setup.log`. Logs and build directories can contain private paths or translated instructions. **Do not post them in full.** Report your kit version, Windows build, CPU, GPU, driver, scene and a short redacted error description.
 
 ## Working on the project

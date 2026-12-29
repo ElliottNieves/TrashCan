@@ -127,6 +127,19 @@
    <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Bold"/>
    <Setter Property="Foreground" Value="#94A8C0"/><Setter Property="Margin" Value="0,0,0,8"/>
   </Style>
+  <DataTemplate x:Key="noticePanel">
+   <Border Background="#0D131E" BorderBrush="#425770" BorderThickness="1" Padding="26,20">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Top" FontSize="24" FontWeight="Bold" Margin="0,0,0,16" Text="Third-party notices"/>
+     <Button x:Name="closeNotices" DockPanel.Dock="Bottom" IsCancel="True" HorizontalAlignment="Right"
+             Width="96" Height="35" Margin="0,16,0,0" Foreground="#F3F8FF" Background="#233955" Content="Close"/>
+     <Border BorderThickness="0,1" BorderBrush="#314056" Padding="0,12">
+      <FlowDocumentScrollViewer x:Name="noticeText" VerticalScrollBarVisibility="Auto" IsToolBarVisible="False"
+                                IsSelectionEnabled="True" AutomationProperties.Name="Component licences and terms"/>
+     </Border>
+    </DockPanel>
+   </Border>
+  </DataTemplate>
  </Window.Resources>
  <Border BorderBrush="#314056" BorderThickness="1" Background="#0D131E">
   <Viewbox Stretch="Uniform"><Grid Width="964" Height="799">
@@ -183,7 +196,7 @@
      <Path Width="9" Height="9" Stroke="#C8D4E3" StrokeThickness="1" Data="M0,4.5 H9"/>
     </Button>
     <Border DockPanel.Dock="Right" Width="1" Background="#314056" Height="24" Margin="10,0,12,0"/>
-    <TextBlock x:Name="setupTab" DockPanel.Dock="Left" Margin="16,0,0,0" Text="Game setup" Visibility="Collapsed" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#FFBC55"/>
+    <TextBlock x:Name="setupTitle" DockPanel.Dock="Left" Margin="16,0,0,0" Text="Setup" Visibility="Collapsed" FontSize="29" FontWeight="Bold" VerticalAlignment="Center"/>
     <UniformGrid x:Name="tabs" Columns="4" VerticalAlignment="Center">
      <RadioButton x:Name="displayTab" Style="{StaticResource settingsTab}" Content="Display" IsChecked="True"/>
      <RadioButton x:Name="assetsTab" Style="{StaticResource settingsTab}" Content="Assets"/>
@@ -192,9 +205,8 @@
     </UniformGrid>
    </DockPanel>
    <Grid Grid.Column="1" Margin="32,90,42,25">
-    <StackPanel x:Name="setupPane" Visibility="Collapsed">
-     <TextBlock x:Name="setupTitle" Text="Set up TrashCan" FontWeight="Bold" FontSize="29"/>
-     <TextBlock Text="Choose your own legally obtained, decrypted copy. The game is built on this PC and your files stay here." TextWrapping="Wrap" Margin="0,7,0,14" Foreground="#AEC0D6"/>
+    <StackPanel x:Name="setupPane" Visibility="Collapsed" Margin="0,-20,0,0">
+     <TextBlock Text="Choose your decrypted copy of the game. Select any folder or set of files and this launcher will work out what you have provided and tell you if there is an issue." TextWrapping="Wrap" Margin="0,0,0,14" Foreground="#AEC0D6"/>
      <TextBlock Text="GAME FILES" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
      <Border Background="#142132" CornerRadius="7" Margin="0,8,0,8" Padding="13,12" BorderBrush="#334D68" BorderThickness="1">
       <StackPanel>
@@ -209,16 +221,21 @@
      <Button x:Name="clearSelection" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
      <Border Background="#241F19" BorderBrush="#684C26" BorderThickness="1" Padding="12,10" CornerRadius="7">
       <StackPanel>
-       <TextBlock x:Name="baseNotice" Text="Choose your base edition" Foreground="#FFBC55" FontWeight="SemiBold" FontSize="15"/>
-       <UniformGrid x:Name="buildChoice" Columns="2" Margin="-4,2,-4,3" Visibility="Collapsed" AutomationProperties.Name="Base edition"/>
-       <TextBlock Text="Changing your base edition later requires a rebuild." Foreground="#F6E5CC" TextWrapping="Wrap" FontSize="14" Margin="0,3,0,0"/>
-       <TextBlock Text="Other editions can supply artwork, sounds and languages." Foreground="#D2BFA1" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
+       <TextBlock x:Name="baseNotice" Text="Choose your base regional variant" Foreground="#FFBC55" FontWeight="SemiBold" FontSize="15"/>
+       <UniformGrid x:Name="buildChoice" Columns="2" Margin="-4,2,-4,3" Visibility="Collapsed" AutomationProperties.Name="Base regional variant"/>
+       <TextBlock Text="Changing your base regional variant requires a rebuild." Foreground="#F6E5CC" TextWrapping="Wrap" FontSize="14" Margin="0,3,0,0"/>
+       <TextBlock Text="Providing additional regional variants allows more language and asset options." Foreground="#D2BFA1" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
       </StackPanel>
      </Border>
      <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
       <StackPanel>
-       <TextBlock x:Name="localBuildLabel" Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold"/>
-       <TextBlock x:Name="toolInfo" Text="8 GB free recommended for one edition. Offline build with native audio. No firmware or emulator needed. See THIRD_PARTY.md." Foreground="#A7BBD4" Margin="0,6,0,12" TextWrapping="Wrap" FontSize="13"/>
+       <Grid>
+        <TextBlock Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button x:Name="notices" HorizontalAlignment="Right" Padding="4,3,0,3" FontSize="13" Foreground="#94C9FF" AutomationProperties.Name="Third-party notices">
+         <TextBlock Text="Third-party notices" TextDecorations="Underline"/>
+        </Button>
+       </Grid>
+       <TextBlock x:Name="toolInfo" Text="8 GB free recommended for one regional variant." Foreground="#A7BBD4" Margin="0,4,0,12" TextWrapping="Wrap" FontSize="13"/>
        <ProgressBar x:Name="buildProgress" Height="5" Foreground="#FFAD31" Background="#29394B" BorderThickness="0" Maximum="100"/>
        <TextBlock x:Name="buildStatus" Foreground="#C1D3E9" Text="Waiting for your game files." TextWrapping="Wrap" Margin="0,9,0,0" MaxHeight="42" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
@@ -350,7 +367,7 @@
       <TextBlock Foreground="#B8CDDF" TextWrapping="Wrap" Margin="0,0,0,12" FontSize="13" Text="Applies next launch. Game rules and saves stay the same."/>
       <Border BorderBrush="#263449" BorderThickness="0,1,0,0" Padding="0,11,0,0">
        <StackPanel>
-        <TextBlock Style="{StaticResource caption}" Text="INSTALLED EDITIONS"/>
+        <TextBlock Style="{StaticResource caption}" Text="INSTALLED REGIONAL VARIANTS"/>
         <UniformGrid x:Name="editionList" Columns="2" Margin="0,0,0,6"/>
         <UniformGrid Columns="2">
          <Button x:Name="addEdition" Height="40" Margin="0,0,5,0" Foreground="#9CCFFF" Background="#192330" Content="Choose folder"/>
@@ -358,7 +375,7 @@
         </UniformGrid>
         <DockPanel Margin="0,8,0,0">
          <Button x:Name="clearAdditions" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="13" Foreground="#94C9FF" Padding="6,0" Content="Clear" ToolTip="Clear pending files" Visibility="Collapsed"/>
-        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here to add editions." TextWrapping="NoWrap" Foreground="#A7BBD4" FontSize="13" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here to add regional variants." TextWrapping="NoWrap" Foreground="#A7BBD4" FontSize="13" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
        </StackPanel>
       </Border>

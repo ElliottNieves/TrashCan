@@ -83,7 +83,7 @@ class GameplayBuild(unittest.TestCase):
             return code,tools,lift,link
 
     def test_multiple_copies_need_an_explicit_choice(self):
-        with self.assertRaisesRegex(ValueError,"Choose a base edition"):
+        with self.assertRaisesRegex(ValueError,"Choose a base regional variant"):
             self.setup_game()
         self.assertFalse((self.root/".local/build-edition.txt").exists())
 

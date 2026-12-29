@@ -363,4 +363,4 @@ if __name__=="__main__":
     elif len(sys.argv)==4:
         interface(*sys.argv[1:])
     else:
-        sys.exit("Expected --portraits or base edition, game assets and language.")
+        sys.exit("Expected --portraits or base regional variant, game assets and language.")

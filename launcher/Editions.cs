@@ -69,11 +69,11 @@ internal sealed partial class Launcher {
                 "Add US or European data for more languages.":
                 SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
                 "Some prompts keep their original text.":
-                "System prompts and agreements can follow the base edition.";
+                "Prompts and terms may follow the base regional variant.";
         };
         Find<Button>("addEdition").Click+=async (s,e)=>{
             using(var picker=new System.Windows.Forms.FolderBrowserDialog{
-                Description="Select an edition or a folder containing several editions",ShowNewFolderButton=false}){
+                Description="Choose a folder containing one or more regional variants",ShowNewFolderButton=false}){
                 if(picker.ShowDialog()==System.Windows.Forms.DialogResult.OK)await AddEditions(picker.SelectedPath);
             }
         };
@@ -85,7 +85,7 @@ internal sealed partial class Launcher {
             pending=new string[0];
             ShowElement("clearAdditions",false);
             var text=Find<TextBlock>("editionStatus");
-            text.Text="Drop files, folders or ZIPs here to add editions.";
+            text.Text="Drop files, folders or ZIPs here to add regional variants.";
             text.ToolTip=null;
         };
         var pane=Find<StackPanel>("assetsPane");
@@ -178,7 +178,7 @@ internal sealed partial class Launcher {
             if(!(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is FileFormatException))throw;
             Find<System.Windows.Shapes.Rectangle>("cover").Fill=null;
             Find<System.Windows.Shapes.Rectangle>("hero").Fill=null;
-            Find<TextBlock>("editionLabel").Text="Artwork unavailable · Add the edition again";
+            Find<TextBlock>("editionLabel").Text="Artwork unavailable · Add the regional variant again";
             return;
         }
         var stars=new ImageBrush(image){Viewbox=new Rect(0.01,0,.26,1),Stretch=Stretch.UniformToFill};
@@ -189,11 +189,11 @@ internal sealed partial class Launcher {
         if(gameAssets.SelectedIndex<0)return;
         var id=SelectedEdition;
         PaintEdition(id,Artwork(id));
-        Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another edition to unlock the artwork selector.":
+        Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another regional variant to choose different artwork.":
             Experimental(buildEdition) && editions.Take(2).Contains(id) && !WesternData?
             "Add western data for the in-game title.":
             Directory.Exists(At(@"original\"+id.Split('-')[0]+@"\USRDIR\DATA_PACK"))?
-            "Uses this edition’s title, compatible artwork and sounds.":
+            "Uses this regional variant’s title, artwork and sounds.":
             "Preview only. Add packs for the full artwork.";
     }
     string[] pending=new string[0];
@@ -212,8 +212,9 @@ internal sealed partial class Launcher {
             pending=new string[0];
             var selected=Profile();
             RefreshFields(()=>{RefreshEditions();LoadEditions(selected);});
-            status.Text=gameAssets.IsEnabled?installedEditions.Count(x=>editions.Contains(x))+" editions available. Choose a look above.":
-                "This edition is already installed.";
+            int count=installedEditions.Count(x=>editions.Contains(x));
+            status.Text=count>1?count+" regional variants available. Choose a look above.":
+                "This regional variant is already installed.";
         }catch(Exception ex){status.Text=ex.Message;status.ToolTip=ex.Message;}
         finally{ShowElement("clearAdditions",pending.Length!=0);checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;}
     }

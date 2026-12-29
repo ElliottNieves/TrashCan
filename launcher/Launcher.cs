@@ -311,14 +311,15 @@ internal sealed partial class Launcher {
         w.ShowActivated=false;w.ShowInTaskbar=false;w.Opacity=0;
         w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-16000;w.Top=-16000;
         w.Show();w.UpdateLayout();
-        Action<string> preview=name=>{
-            w.UpdateLayout();
-            var panel=(FrameworkElement)w.Content;
-            var bmp=new RenderTargetBitmap(966,801,96,96,PixelFormats.Pbgra32);
+        Action<Window,string> render=(window,name)=>{
+            window.UpdateLayout();
+            var panel=(FrameworkElement)window.Content;
+            var bmp=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
             bmp.Render(panel);
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
             using(var file=File.Create(Here(@".local\launcher-"+name+".png")))png.Save(file);
         };
+        Action<string> preview=name=>render(w,name);
         Action<int> resetPage=expected=>{
             var button=Find<Button>("resetSection");
             w.UpdateLayout();
@@ -332,10 +333,23 @@ internal sealed partial class Launcher {
         SwitchPage(true);
         Find<TextBlock>("launchText").Text="Build";
         preview("initial-setup");
+        var notices=NoticeWindow();
+        notices.WindowStartupLocation=WindowStartupLocation.Manual;
+        notices.Left=-16000;notices.Top=-16000;notices.ShowActivated=false;notices.Opacity=0;
+        try{
+            notices.Show();
+            render(notices,"notices");
+            var body=(FrameworkElement)notices.Content;
+            var viewer=(FlowDocumentScrollViewer)body.FindName("noticeText");
+            if(viewer.Document.Blocks.Count<3 || !((Button)body.FindName("closeNotices")).IsCancel)
+                throw new Exception("Third-party notices are incomplete");
+        }finally{notices.Close();}
         ShowBases(string.Join(" ",editions.Select(id=>id+"=ready")));
         ((RadioButton)Find<UniformGrid>("buildChoice").Children[Array.IndexOf(editions,buildEdition)]).IsChecked=true;
-        Feedback("Ready to build from the selected edition.");
+        Feedback("Ready to build from the selected regional variant.");
         preview("base-notice");
+        Feedback("Add a readable EBOOT.elf for the regional variant you want to build. Other regional variants can supply assets.",true);
+        w.UpdateLayout();
         var notice=Find<TextBlock>("buildStatus");
         if(notice.TranslatePoint(new Point(0,notice.ActualHeight),w).Y>=Find<Button>("play").TranslatePoint(new Point(),w).Y)
             throw new Exception("Setup warning overlaps Build");

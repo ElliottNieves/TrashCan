@@ -78,7 +78,7 @@ def set_title(blob, pos, end, model):
     original = zlib.decompress(blob[start:start+length], -15)
     lines = original.split(b"\r\n")
     if len(original) != size or lines.count(WEST) != 1 or lines.count(model) != 1:
-        raise ValueError("Selected title model is missing from this edition.")
+        raise ValueError("Selected title model is missing from this regional variant.")
     a,b = lines.index(WEST),lines.index(model)
     lines[a],lines[b] = lines[b],lines[a]
     updated = b"\r\n".join(lines)
@@ -377,9 +377,9 @@ def pair(g,n):
 
 def prepare(root, base, art, lang):
     if base not in regions.PROFILES or art not in game_input.EDITION_INFO or lang not in LANGUAGES:
-        raise ValueError("Unknown game edition or UI language.")
+        raise ValueError("Unknown regional variant or UI language.")
     if art!=base and not game_input.has_art(root,art):
-        raise ValueError("Add the selected game edition in Assets first.")
+        raise ValueError("Add the selected regional variant in Assets first.")
     original=root/"original"/base
     if not (original/"USRDIR/EBOOT.elf").is_file():
         raise ValueError("Missing the verified game files. Run setup again.")
