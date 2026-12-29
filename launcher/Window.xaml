@@ -1,0 +1,409 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="TrashCan" Width="966" Height="801" WindowStartupLocation="CenterScreen" WindowStyle="None"
+    ResizeMode="NoResize" Background="#0D131E" Foreground="#F4F6FA" FontFamily="Segoe UI" FontSize="14"
+    UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#B6C4D6"/>
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="6,4"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="bg" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.8"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.6"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bg" Property="Opacity" Value="0.44"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#A9B9CE"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="bg" Background="#192330" BorderBrush="#324055" BorderThickness="1" Margin="4,0" CornerRadius="6" Height="40">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="#293E54"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="bg" Property="Background" Value="#123459"/>
+       <Setter TargetName="bg" Property="BorderBrush" Value="#55ADFF"/><Setter Property="Foreground" Value="#A9DCFF"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bg" Property="Opacity" Value=".60"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="settingsTab" TargetType="RadioButton">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="#B1C1D4"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <!-- Keep the whole column clickable. Only the label gets a highlight. -->
+    <Grid Background="Transparent" Height="40">
+     <Grid HorizontalAlignment="Center">
+      <Border x:Name="highlight" CornerRadius="7"/>
+      <ContentPresenter Margin="7,0,7,2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+      <Border x:Name="indicator" Height="3" CornerRadius="1.5" Margin="10,0"
+              VerticalAlignment="Bottom" Background="#FFB338" Visibility="Hidden"/>
+     </Grid>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="highlight" Property="Background" Value="#192330"/>
+      <Setter Property="Foreground" Value="#F4F6FA"/>
+     </Trigger>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="highlight" Property="Background" Value="#302A23"/>
+      <Setter TargetName="indicator" Property="Visibility" Value="Visible"/>
+      <Setter Property="Foreground" Value="#FFF2D9"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="picker" TargetType="Border">
+   <Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="6"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#55ADFF"/>
+   <Setter Property="Background" Value="#123459"/>
+   <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
+   <Style.Triggers>
+    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#B3DEFF"/></Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="step" TargetType="Button">
+   <Setter Property="Width" Value="36"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="area" Background="Transparent" CornerRadius="5">
+     <Path x:Name="arrow" Stroke="#A9DCFF" StrokeThickness="1.6" StrokeLineJoin="Round"
+           HorizontalAlignment="Center" VerticalAlignment="Center" Width="7" Height="12" Data="M6,1 L1,6 6,11"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Tag" Value="next"><Setter TargetName="arrow" Property="Data" Value="M1,1 L6,6 1,11"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="area" Property="Background" Value="#234C71"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="area" Property="Background" Value="#34648E"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="pickerValue" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#C0E3FF"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#EFF4FA"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <DockPanel x:Name="line" Background="Transparent" Height="35">
+     <Border x:Name="track" DockPanel.Dock="Right" Width="37" Height="21" CornerRadius="11" Background="#3C4A60" Padding="3">
+      <Ellipse x:Name="knob" Fill="#CFD8E4" Width="15" HorizontalAlignment="Left"/>
+     </Border>
+     <ContentPresenter VerticalAlignment="Center"/>
+    </DockPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#80C8FF"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="#2385E5"/>
+      <Setter TargetName="knob" Property="Fill" Value="White"/><Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="line" Property="Opacity" Value=".44"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="rail" TargetType="RepeatButton">
+   <Setter Property="Focusable" Value="False"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+    <Grid Background="Transparent"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Slider">
+   <Setter Property="Height" Value="28"/>
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+    <Track x:Name="PART_Track" VerticalAlignment="Center" Height="24">
+     <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource rail}" Background="#4EA9F7" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+     <Track.Thumb><Thumb Width="16" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb">
+      <Ellipse Width="15" Height="15" Fill="#E5F4FF" Stroke="#87C7FC"/>
+     </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+     <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource rail}" Background="#36485E" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+    </Track>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="caption" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Bold"/>
+   <Setter Property="Foreground" Value="#94A8C0"/><Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
+ </Window.Resources>
+ <Border BorderBrush="#314056" BorderThickness="1" Background="#0D131E">
+  <Viewbox Stretch="Uniform"><Grid Width="964" Height="799">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="486"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Grid x:Name="art" Background="Black" ClipToBounds="True">
+    <Rectangle x:Name="hero" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Rectangle Height="103" VerticalAlignment="Bottom"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#000D131E" Offset="0"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#000D131E" Offset=".83"/><GradientStop Color="#0D131E" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <StackPanel x:Name="editionBadge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,28" Orientation="Horizontal">
+     <Image x:Name="gameLogo" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+      <TextBlock Text="TrashCan" FontSize="22" FontWeight="Bold"/>
+      <TextBlock x:Name="editionLabel" Foreground="#B6D9FC" FontSize="13"/>
+     </StackPanel>
+    </StackPanel>
+    <Grid x:Name="setupArt" Visibility="Collapsed">
+     <Grid.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint=".68,1">
+       <GradientStop Color="#223B58" Offset="0"/><GradientStop Color="#132337" Offset=".65"/><GradientStop Color="#101A29" Offset="1"/>
+      </LinearGradientBrush>
+     </Grid.Background>
+     <Ellipse Width="368" Height="368" Stroke="#233F5A" StrokeThickness="1" Margin="0,-105,0,0"/>
+     <Ellipse Width="315" Height="315" Stroke="#28455F" StrokeThickness="1" StrokeDashArray="3,6" Margin="0,-105,0,0"/>
+     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,32,0,0">
+      <Image x:Name="setupLogo" Width="245" Height="245" Margin="0,0,0,70" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock Text="TRASHCAN" HorizontalAlignment="Center" FontSize="45" FontFamily="Segoe UI Black" Foreground="#F7F9FD"/>
+      <TextBlock Text="NATIVE PLAYER    /    WINDOWS" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="13" Foreground="#9DBAD1" Margin="0,4,0,0"/>
+     </StackPanel>
+    </Grid>
+   </Grid>
+   <DockPanel x:Name="bar" Grid.Column="1" Height="75" Margin="16,0,10,0" VerticalAlignment="Top" Background="Transparent">
+    <Button DockPanel.Dock="Right" x:Name="exit" Width="36" Height="39" VerticalAlignment="Center" IsCancel="True" ToolTip="Close" AutomationProperties.Name="Close">
+     <Path Width="9" Height="9" Stroke="#C8D4E3" StrokeThickness="1.2" Data="M1,1 L8,8 M8,1 L1,8"/>
+    </Button>
+    <Button DockPanel.Dock="Right" x:Name="min" Width="36" Height="39" VerticalAlignment="Center" ToolTip="Minimize" AutomationProperties.Name="Minimize">
+     <Path Width="9" Height="9" Stroke="#C8D4E3" StrokeThickness="1" Data="M0,4.5 H9"/>
+    </Button>
+    <Border DockPanel.Dock="Right" Width="1" Background="#314056" Height="24" Margin="10,0,12,0"/>
+    <TextBlock x:Name="setupTab" DockPanel.Dock="Left" Margin="16,0,0,0" Text="Game setup" Visibility="Collapsed" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#FFBC55"/>
+    <UniformGrid x:Name="tabs" Columns="4" VerticalAlignment="Center">
+     <RadioButton x:Name="displayTab" Style="{StaticResource settingsTab}" Content="Display" IsChecked="True"/>
+     <RadioButton x:Name="assetsTab" Style="{StaticResource settingsTab}" Content="Assets"/>
+     <RadioButton x:Name="controlsTab" Style="{StaticResource settingsTab}" Content="Controls"/>
+     <RadioButton x:Name="cheatsTab" Style="{StaticResource settingsTab}" Content="Cheats"/>
+    </UniformGrid>
+   </DockPanel>
+   <Grid Grid.Column="1" Margin="32,90,42,25">
+    <StackPanel x:Name="setupPane" Visibility="Collapsed">
+     <TextBlock x:Name="setupTitle" Text="Set up TrashCan" FontWeight="Bold" FontSize="29"/>
+     <TextBlock Text="Choose your own legally obtained, decrypted copy. The game is built on this PC and your files stay here." TextWrapping="Wrap" Margin="0,7,0,20" Foreground="#AEC0D6"/>
+     <TextBlock Text="GAME FILES" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
+     <Border Background="#142132" CornerRadius="7" Margin="0,8,0,8" Padding="13,12" BorderBrush="#334D68" BorderThickness="1">
+      <StackPanel>
+       <TextBlock x:Name="sourcePath" FontWeight="SemiBold" FontSize="15" Text="Drop game folders or ZIPs here" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="region" FontSize="13" Foreground="#A7BBD4" Text="Choose one edition or a folder containing several editions" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+     </Border>
+     <UniformGrid Columns="2" Margin="-4,0,-4,3">
+      <Button x:Name="pickFolder" Height="38" Content="Choose folder" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
+      <Button x:Name="pickFile" Content="Choose file" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
+     </UniformGrid>
+     <Button x:Name="pickElf" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Use a separate EBOOT.elf"/>
+     <TextBlock Text="AUDIO" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
+     <TextBlock Text="Native ATRAC3 decoding is included. No PS3 firmware or emulator is required." Margin="0,6,0,4" TextWrapping="Wrap" Foreground="#AEC0D6" FontSize="14"/>
+     <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,15,0,0">
+      <StackPanel>
+       <TextBlock Text="LOCAL BUILD" Foreground="#89BDEA" FontSize="12" FontWeight="SemiBold"/>
+       <TextBlock x:Name="toolInfo" Text="All build tools included. Setup works offline. Allow 20 GB free. Review THIRD_PARTY.md before continuing." Foreground="#A7BBD4" Margin="0,6,0,12" TextWrapping="Wrap" FontSize="13"/>
+       <ProgressBar x:Name="buildProgress" Height="5" Foreground="#FFAD31" Background="#29394B" BorderThickness="0" Maximum="100"/>
+       <TextBlock x:Name="buildStatus" Foreground="#C1D3E9" Text="Waiting for your game files." TextWrapping="Wrap" Margin="0,9,0,0" MaxHeight="74" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+    <StackPanel x:Name="settingsBody">
+     <StackPanel x:Name="displayPane">
+     <Grid Margin="0,0,0,6">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel>
+       <TextBlock Style="{StaticResource caption}" Text="ASPECT RATIO"/>
+       <Border x:Name="aspectPicker" Style="{StaticResource picker}" ToolTip="Select the display shape. The game keeps its original 16:9 framing.">
+        <DockPanel>
+         <Button x:Name="aspectPrev" Style="{StaticResource step}" DockPanel.Dock="Left" AutomationProperties.Name="Previous aspect ratio"/>
+         <Button x:Name="aspectNext" Style="{StaticResource step}" DockPanel.Dock="Right" Tag="next" AutomationProperties.Name="Next aspect ratio"/>
+         <TextBlock x:Name="aspectValue" Style="{StaticResource pickerValue}"/>
+        </DockPanel>
+       </Border>
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+       <TextBlock Style="{StaticResource caption}" Text="RESOLUTION"/>
+       <Border x:Name="resolutionPicker" Style="{StaticResource picker}" ToolTip="Output size. Use ← and → to cycle. The original PS3 scene renders at 960 × 540.">
+        <DockPanel>
+         <Button x:Name="resolutionPrev" Style="{StaticResource step}" DockPanel.Dock="Left" AutomationProperties.Name="Previous resolution"/>
+         <Button x:Name="resolutionNext" Style="{StaticResource step}" DockPanel.Dock="Right" Tag="next" AutomationProperties.Name="Next resolution"/>
+         <TextBlock x:Name="resolutionValue" Style="{StaticResource pickerValue}"/>
+        </DockPanel>
+       </Border>
+      </StackPanel>
+     </Grid>
+     <TextBlock x:Name="frameHint" Foreground="#9DB0C8" FontSize="12" Margin="0,0,0,10"
+                ToolTip="Fullscreen fits the original scene and HUD once to your monitor. Windowed mode fits the selected resolution."/>
+     <TextBlock Style="{StaticResource caption}" Text="FRAME RATE"/>
+     <Grid Height="40" Margin="0,0,0,6">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+      <ComboBox x:Name="rates" Foreground="#A9DCFF" FontWeight="SemiBold" Cursor="Hand" Margin="0,0,8,0"
+                MaxDropDownHeight="320" ToolTip="Choose a frame rate or type a custom target. Unlimited allows tearing.">
+       <ComboBox.Template>
+        <ControlTemplate TargetType="ComboBox">
+         <Grid>
+          <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+           <ToggleButton.Template>
+            <ControlTemplate TargetType="ToggleButton">
+             <Border x:Name="face" CornerRadius="6" Background="#123459" BorderBrush="#55ADFF" BorderThickness="1">
+              <Path Data="M0,0 L5,5 L10,0" Stroke="#A9DCFF" StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
+             </Border>
+             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Background" Value="#204873"/></Trigger>
+             </ControlTemplate.Triggers>
+            </ControlTemplate>
+           </ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" VerticalAlignment="Center" Margin="16,0,30,0"/>
+          <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+           <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}" CornerRadius="6"
+                   Background="#192330" BorderBrush="#324055" BorderThickness="1" Padding="4">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+             <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+            </ScrollViewer>
+           </Border>
+          </Popup>
+         </Grid>
+        </ControlTemplate>
+       </ComboBox.Template>
+       <ComboBox.ItemContainerStyle>
+        <Style TargetType="ComboBoxItem">
+         <Setter Property="Foreground" Value="#EFF4FA"/><Setter Property="Cursor" Value="Hand"/>
+         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+          <Border x:Name="item" Background="Transparent" Padding="12,6" CornerRadius="4"><ContentPresenter/></Border>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#123459"/></Trigger>
+           <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="#30547A"/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate></Setter.Value></Setter>
+        </Style>
+       </ComboBox.ItemContainerStyle>
+      </ComboBox>
+      <Border Grid.Column="1" Background="#192330" BorderBrush="#324055" BorderThickness="1" CornerRadius="6">
+       <DockPanel Margin="12,0">
+        <TextBlock DockPanel.Dock="Right" Text="FPS" Foreground="#9DB0C8" VerticalAlignment="Center"/>
+        <TextBox x:Name="typedRate" Background="Transparent" Foreground="#EFF4FA" CaretBrush="White" BorderThickness="0"
+                 VerticalContentAlignment="Center" FontWeight="SemiBold" ToolTip="Type a whole number from 30 to 1000" AutomationProperties.Name="Custom frame rate"/>
+       </DockPanel>
+      </Border>
+     </Grid>
+     <TextBlock x:Name="rateHint" Foreground="#9DB0C8" FontSize="12" Text="Object physics run at original PS3 30Hz" Margin="0,0,0,10"/>
+     <TextBlock Style="{StaticResource caption}" Text="ANTI-ALIASING"/>
+     <UniformGrid Columns="5" Margin="-4,0,-4,12">
+      <RadioButton x:Name="aaOff" Content="Off" IsChecked="True"/>
+      <RadioButton x:Name="fxaa" Content="FXAA" ToolTip="Filters the final image, including text and effects."/>
+      <RadioButton x:Name="smaa" Content="SMAA" ToolTip="SMAA 1× smooths edges in the final image without extra scene samples. Includes the HUD."/>
+      <RadioButton x:Name="msaa2" Content="MSAA 2×" ToolTip="Experimental multisampling for the main 3D scene. Uses more GPU memory."/>
+      <RadioButton x:Name="msaa4" Content="MSAA 4×" ToolTip="Experimental multisampling for the main 3D scene. Highest GPU and memory cost."/>
+     </UniformGrid>
+     <Grid Margin="0,0,0,6">
+      <TextBlock Style="{StaticResource caption}" Text="UI ARTWORK" Margin="0" VerticalAlignment="Center"/>
+      <Button x:Name="compare" Foreground="#83C7FF" HorizontalAlignment="Right" Padding="6,1,0,1" FontSize="12" Content="Compare screens ↗"/>
+     </Grid>
+     <UniformGrid Columns="2" Margin="-4,0,-4,7">
+      <RadioButton x:Name="uiOriginal" Content="Original" IsChecked="True" ToolTip="Use the original game textures."/>
+      <RadioButton x:Name="enhanced" Content="Enhanced" ToolTipService.ShowOnDisabled="True" ToolTip="Higher-resolution menus, text, results and splash screens. Preserves the original scanlines."/>
+     </UniformGrid>
+     <UniformGrid Columns="2">
+      <CheckBox Margin="0,0,20,0" x:Name="fullscreen" IsChecked="True" Content="Fullscreen"/>
+      <CheckBox Margin="20,0,0,0" x:Name="shadows" Content="Soft shadows" ToolTip="Smooths shadow edges above the native resolution. Uses additional GPU resources."/>
+     </UniformGrid>
+     <UniformGrid Columns="2">
+      <CheckBox Margin="0,0,20,0" x:Name="vrr" Content="Variable refresh" ToolTip="Enable VRR in Windows and the driver first. Unlimited bypasses the sync wait."/>
+      <CheckBox Margin="20,0,0,0" x:Name="skipIntro" Content="Skip intro" ToolTip="Skip splash screens and go straight to the start screen. Required prompts still appear."/>
+     </UniformGrid>
+     <DockPanel Margin="0,6,0,0">
+      <ComboBox x:Name="focusMode" DockPanel.Dock="Right" Width="170" Height="35" ToolTip="Original uses the game’s depth of field. No Blur keeps the entire scene in focus."/>
+      <TextBlock VerticalAlignment="Center" Text="Depth of field"/>
+     </DockPanel>
+     <DockPanel Margin="0,6,0,0">
+      <ComboBox x:Name="counter" DockPanel.Dock="Right" Width="170" Height="35" ToolTip="Show presentation rate and optional frame timing"/>
+      <TextBlock VerticalAlignment="Center" Text="FPS counter"/>
+     </DockPanel>
+     </StackPanel>
+     <StackPanel x:Name="assetsPane" Visibility="Collapsed">
+      <TextBlock Text="Game assets" FontSize="26" FontWeight="Bold"/>
+      <TextBlock Text="Choose the edition for the title screen and game artwork." TextWrapping="Wrap" Margin="0,6,0,22" Foreground="#A7BBD4"/>
+      <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
+      <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game Assets"/>
+      <TextBlock x:Name="assetInfo" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,22"/>
+      <TextBlock Style="{StaticResource caption}" Text="UI / TEXT LANGUAGE"/>
+      <ComboBox x:Name="gameLanguage" Height="40" AutomationProperties.Name="UI and text language"/>
+      <TextBlock Text="The game uses this language when available. Text printed on artwork follows the selected edition." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,8,0,20"/>
+      <Button x:Name="addEdition" Height="40" Foreground="#9CCFFF" Background="#192330" Content="Add game editions"/>
+      <TextBlock x:Name="editionStatus" TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="92" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
+     <StackPanel x:Name="controlsPane" Visibility="Collapsed">
+      <DockPanel Margin="0,0,0,4">
+       <Button DockPanel.Dock="Right" x:Name="menuKey" Background="#1B324B" Foreground="#A9DCFF" Height="36" Width="145" FontWeight="SemiBold"/>
+       <TextBlock Text="Settings hotkey" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock x:Name="keyHint" Height="25" Foreground="#9DB0C8" FontSize="12" TextWrapping="Wrap"/>
+      <UniformGrid Columns="2" Margin="-4,0,-4,10">
+       <RadioButton x:Name="player1" Content="Player 1" IsChecked="True"/>
+       <RadioButton x:Name="player2" Content="Player 2"/>
+      </UniformGrid>
+      <DockPanel Margin="0,0,0,6">
+       <Button DockPanel.Dock="Right" x:Name="refreshPads" Foreground="#9CCFFF" FontSize="12" Content="Refresh" Padding="8,0,0,0"/>
+       <TextBlock Style="{StaticResource caption}" Text="CONTROLLER" Margin="0"/>
+      </DockPanel>
+      <ComboBox x:Name="device" Height="37" Margin="0,0,0,8" AutomationProperties.Name="Controller" ToolTip="Choosing an occupied slot swaps the two controllers."/>
+      <DockPanel Margin="0,1,0,4">
+       <ComboBox DockPanel.Dock="Right" x:Name="padStyle" Width="194" Height="37" ToolTip="Changes the displayed icons only. Also available in the in-game Settings menu."/>
+       <TextBlock Text="Button icons" VerticalAlignment="Center"/>
+      </DockPanel>
+      <CheckBox x:Name="swapFaces" Content="Swap face buttons" ToolTip="Swap bottom with right and left with top for this player."/>
+      <TextBlock x:Name="faceHint" Foreground="#9DB0C8" FontSize="12" Margin="0,0,0,5"/>
+      <Button x:Name="buttonEdit" Content="Controller buttons    ›" Background="#192330" Foreground="#EFF4FA" Height="39" Margin="0,4,0,12"/>
+      <TextBlock Style="{StaticResource caption}" Text="SHARED SETTINGS" Margin="0,0,0,4"/>
+      <UniformGrid Columns="2">
+       <CheckBox Margin="0,0,20,0" x:Name="xbox" Content="XInput only" ToolTip="Leave off for automatic Xbox, PlayStation and SDL3 support. Switching input drivers requires restarting the game."/>
+       <CheckBox Margin="20,0,0,0" x:Name="rumble" Content="Vibration"/>
+      </UniformGrid>
+      <Grid Margin="0,1,0,7">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition/><ColumnDefinition Width="50"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/></Grid.RowDefinitions>
+       <TextBlock Text="Vibration strength" VerticalAlignment="Center"/>
+       <Slider Grid.Column="1" x:Name="strength" Minimum="10" Maximum="100" TickFrequency="10" SmallChange="10" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
+       <TextBlock Grid.Column="2" x:Name="powerLabel" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#A9DCFF"/>
+       <TextBlock Grid.Row="1" Text="Stick dead zone" VerticalAlignment="Center"/>
+       <Slider Grid.Row="1" Grid.Column="1" x:Name="zone" Minimum="0" Maximum="50" TickFrequency="2" SmallChange="2" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
+       <TextBlock Grid.Row="1" Grid.Column="2" x:Name="zoneLabel" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#A9DCFF"/>
+      </Grid>
+      <Button x:Name="keyboardEdit" Content="Player 1 keyboard bindings    ›" Background="#192330" Foreground="#EFF4FA" Height="42"/>
+     </StackPanel>
+     <StackPanel x:Name="bindingPane" Visibility="Collapsed">
+      <DockPanel Margin="0,0,0,13">
+       <Button x:Name="backControls" Content="‹  Controls" Foreground="#A9DCFF" Padding="0,5,12,5"/>
+       <TextBlock x:Name="bindTitle" VerticalAlignment="Center" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+      </DockPanel>
+      <UniformGrid x:Name="bindingRows" Columns="2" Rows="8" Margin="-6,0,-6,10"/>
+      <TextBlock x:Name="bindHint" FontSize="13" Foreground="#A9B9CE" TextWrapping="Wrap"/>
+     </StackPanel>
+     <StackPanel x:Name="cheatsPane" Visibility="Collapsed">
+      <TextBlock Style="{StaticResource caption}" Text="CHEATS"/>
+      <CheckBox x:Name="drops" Content="Unlimited drops"/>
+      <TextBlock Text="Keep playing after the third drop. The counter stops at two." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="boss" Content="Boss assist"/>
+      <TextBlock Text="Break bosses in one hit. If a boss falls out of reach, it breaks just before time runs out." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="smash" Content="Break on landing"/>
+      <TextBlock Text="Breakable objects shatter on the first impact." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="burn" Content="Persistent fire"/>
+      <TextBlock Text="Objects that catch fire keep burning until they explode." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="rot" Content="Dry decomposition"/>
+      <TextBlock Text="Decomposition balls work as if they were underwater." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="protect" Content="Invincible Mottainai"/>
+      <TextBlock Text="Protect Mottainai items from destruction." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="reach" Content="Unlimited Mottainai reach"/>
+      <TextBlock Text="Helpers can grab Mottainai at any height in the bin." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,0"/>
+     </StackPanel>
+     <Border BorderThickness="0,1,0,0" BorderBrush="#2B384B" Margin="0,18,0,0" Padding="0,6,0,0">
+      <Button x:Name="resetSection" HorizontalAlignment="Right" Foreground="#9CCFFF" Padding="6,6,0,6"
+              FontSize="13" ToolTip="Restore only this section to its defaults"/>
+     </Border>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Bottom">
+     <TextBlock x:Name="menuNote" FontSize="13" Foreground="#BDCEE3" HorizontalAlignment="Center" Margin="0,0,0,9"/>
+     <Button x:Name="play" Height="56" Background="#FFAD31" Foreground="#171003" FontWeight="Bold" FontSize="19" IsDefault="True">
+      <StackPanel Orientation="Horizontal"><Path x:Name="playGlyph" Fill="#171003" Data="M0,0 L14,9 0,18 Z" VerticalAlignment="Center" Margin="0,1,12,0"/><TextBlock x:Name="launchText" Text="Play TrashCan"/></StackPanel>
+     </Button>
+     <Button x:Name="reset" HorizontalAlignment="Center" Margin="0,9,0,0" FontSize="12" Content="Reset all settings"/>
+     <Button x:Name="buildLog" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,9,0,0" FontSize="12" Content="Open setup log"/>
+    </StackPanel>
+   </Grid>
+  </Grid></Viewbox>
+ </Border>
+</Window>

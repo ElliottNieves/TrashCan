@@ -1,0 +1,514 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Markup;
+using System.Diagnostics;
+using System.Reflection;
+using System.Linq;
+using System.Threading.Tasks;
+using Path=System.IO.Path;
+
+internal sealed partial class Launcher {
+    readonly string root = AppDomain.CurrentDomain.BaseDirectory;
+    readonly Window w;
+    readonly string settings;
+    readonly string[] flags={"fxaa","smaa","msaa2","msaa4","vrr","fullscreen","enhanced","shadows","xbox","rumble","skipIntro","drops","boss","smash","burn","rot","protect","reach"};
+    T Find<T>(string name) where T:class {return (T)w.FindName(name);}
+    ToggleButton Toggle(string key){return Find<ToggleButton>(key);}
+    bool On(string key){return Toggle(key).IsChecked==true;}
+    string Here(string relative){return Path.Combine(root,relative);}
+    void CheckPack(){
+        string path=Here(@".local\ui-enhanced");
+        var option=Toggle("enhanced");
+        option.IsEnabled=File.Exists(Path.Combine(path,"ready.tsv")) &&
+                         Directory.EnumerateFiles(path,"*.tprgba").Any();
+        if(!option.IsEnabled)option.ToolTip="This artwork pack is unavailable. Restart the launcher after it has been prepared.";
+    }
+    ComboBox rates;
+    TextBox typedRate;
+    bool updatingRate;
+    int lastValidRate=60;
+    static int NumericRate(string value){
+        int n;
+        return int.TryParse(value,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out n)
+            && n>=30 && n<=1000?n:-1;
+    }
+    int Rate(){
+        return (string)rates.SelectedItem=="Unlimited"?0:NumericRate(typedRate.Text);
+    }
+    void RateHint(){
+        var hint=Find<TextBlock>("rateHint");
+        int n=Rate();
+        Toggle("vrr").IsEnabled=n!=0;
+        // Incomplete custom FPS input must not prevent other controls saving.
+        if(n>=0)lastValidRate=n;
+        UpdateMenuNote();
+        hint.Text=n<0?"Enter a whole number from 30 to 1000 FPS.":"Object physics run at original PS3 30Hz";
+        hint.Foreground=new SolidColorBrush(n<0?Color.FromRgb(255,185,78):Color.FromRgb(157,176,200));
+    }
+    void SetRate(int n){
+        updatingRate=true;
+        typedRate.Text=n==0?"":n.ToString();
+        rates.SelectedItem=n==0?"Unlimited":rates.Items.Contains(n+" FPS")?n+" FPS":"Custom";
+        updatingRate=false;
+        RateHint();
+    }
+    void SetupRates(){
+        rates=Find<ComboBox>("rates");
+        typedRate=Find<TextBox>("typedRate");
+        rates.Items.Add("Custom");
+        using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("display_rates.inc"))){
+            foreach(var n in reader.ReadToEnd().Split(','))rates.Items.Add(n.Trim()+" FPS");
+        }
+        rates.Items.Add("Unlimited");
+        rates.SelectionChanged+=(sender,e)=>{
+            string item=(string)rates.SelectedItem;
+            if(updatingRate || item==null)return;
+            if(item=="Custom"){
+                typedRate.Focus();typedRate.SelectAll();RateHint();
+            }else SetRate(item=="Unlimited"?0:NumericRate(item.Split(' ')[0]));
+        };
+        typedRate.GotKeyboardFocus+=(sender,e)=>typedRate.SelectAll();
+        typedRate.PreviewMouseLeftButtonDown+=(sender,e)=>{
+            if(!typedRate.IsKeyboardFocusWithin){typedRate.Focus();e.Handled=true;}
+        };
+        typedRate.TextChanged+=(sender,e)=>{
+            if(updatingRate)return;
+            updatingRate=true;
+            string label=typedRate.Text+" FPS";
+            rates.SelectedItem=rates.Items.Contains(label)?label:"Custom";
+            updatingRate=false;
+            RateHint();
+        };
+    }
+    void Apply(string[] selected){
+        ResetSettings(()=>LoadProfile(selected));
+    }
+    void LoadProfile(string[] selected){
+        foreach(var k in flags)Toggle(k).IsChecked=selected.Contains(k) && Toggle(k).IsEnabled;
+        LoadDisplay(selected);
+        LoadEditions(selected);
+        var saved=selected.FirstOrDefault(k=>k.StartsWith("fps=",StringComparison.Ordinal));
+        int rate=saved==null?selected.Contains("original")?30:selected.Contains("fast")?120:60:
+            saved=="fps=0"?0:NumericRate(saved.Substring(4));
+        SetRate(rate<0?60:rate);
+        if(!On("fxaa")&&!On("smaa")&&!On("msaa2")&&!On("msaa4"))Toggle("aaOff").IsChecked=true;
+        // Preserve both legacy preferences until the next settings edit.
+        if(Toggle("enhanced").IsEnabled && (selected.Contains("hd")||selected.Contains("line")))
+            Toggle("enhanced").IsChecked=true;
+        if(!On("enhanced"))Toggle("uiOriginal").IsChecked=true;
+        LoadControls(selected);
+    }
+    string Command(){
+        string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \""+Here("play.ps1")+"\" -Width "+Ratio.Width(modeIndex)+" -Height "+Ratio.Height(modeIndex);
+        int rate=Rate();
+        if(rate==0)args+=" -UnlimitedFPS";
+        else if(rate==120)args+=" -Pose120";
+        else if(rate==60)args+=" -Pose60";
+        else if(rate>30)args+=" -FrameRate "+rate;
+        if(On("vrr"))args+=" -VRR";
+        if(On("fxaa"))args+=" -AntiAliasing FXAA";
+        if(On("smaa"))args+=" -AntiAliasing SMAA";
+        if(On("msaa2"))args+=" -AntiAliasing MSAA2x";
+        if(On("msaa4"))args+=" -AntiAliasing MSAA4x";
+        if(On("fullscreen"))args+=" -Fullscreen";
+        if(On("enhanced"))args+=" -Enhanced";
+        if(focusMode.SelectedIndex==1)args+=" -NoBlur";
+        if(On("shadows"))args+=" -HighShadows";
+        if(On("skipIntro"))args+=" -SkipIntro";
+        if(On("drops"))args+=" -UnlimitedDrops";
+        if(On("boss"))args+=" -BossAssist";
+        if(On("smash"))args+=" -BreakOnLanding";
+        if(On("burn"))args+=" -PersistentFire";
+        if(On("rot"))args+=" -DryDecomposition";
+        if(On("protect"))args+=" -InvincibleMottainai";
+        if(On("reach"))args+=" -UnlimitedMottainaiReach";
+        if(On("xbox"))args+=" -XInputOnly";
+        if(On("rumble"))args+=" -Rumble";
+        return args;
+    }
+    async Task<string> RunGameScript(bool check){
+        string shell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+        if(!File.Exists(shell))
+            shell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"PowerShell\7\pwsh.exe");
+        if(!File.Exists(shell))throw new FileNotFoundException("Windows PowerShell and PowerShell 7 could not be found.");
+        foreach(string f in new[]{"play.ps1","smoke.ps1","av-options.ps1","prepare-shaders.ps1"})
+            if(!File.Exists(Here(f)))throw new FileNotFoundException("Missing startup script "+Here(f));
+        var info=new ProcessStartInfo(shell,Command()+(check?" -CheckLaunch":"")){
+            UseShellExecute=false,WorkingDirectory=root,CreateNoWindow=true,
+            RedirectStandardError=true,RedirectStandardOutput=true
+        };
+        // A launcher opened by PowerShell 7 can inherit that edition's module
+        // search order. Windows PowerShell needs its own built-in Utility module.
+        // Let the child shell initialize the default path for its own edition.
+        info.EnvironmentVariables.Remove("PSModulePath");
+        ControlEnvironment(info);
+        using(var p=Process.Start(info)){
+            var log=p.StandardOutput.ReadToEndAsync();
+            var err=p.StandardError.ReadToEndAsync();
+            await Task.Run((Action)p.WaitForExit).ConfigureAwait(false);
+            string msg=await err.ConfigureAwait(false);
+            string output=await log.ConfigureAwait(false);
+            if(p.ExitCode!=0 || !output.Contains(check?"Ready ":"Running the offline game")){
+                string detail=(msg+"\n"+output).Trim();
+                if(detail.Length==0)detail="The game script exited without confirming startup.";
+                throw new IOException(detail);
+            }
+            return output;
+        }
+    }
+    async void Launch(){
+        var launch=Find<Button>("play");
+        var label=Find<TextBlock>("launchText");
+        if(!launch.IsEnabled)return;
+        if(Rate()<0){Toggle("displayTab").IsChecked=true;typedRate.Focus();typedRate.SelectAll();return;}
+        launch.IsEnabled=false;
+        label.Text="Starting…";
+        try{
+            if(saveError!=null)SaveSettings();
+            RefreshFromDisk();
+            await RunGameScript(false);
+            w.Close();
+        }catch(Exception ex){
+            string diagnostic=ex.Message;
+            try{
+                File.WriteAllText(Here(@".local\launcher-error.log"),Command()+"\r\n"+ex);
+                diagnostic=diagnostic.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
+                    +"\n\nDetails in .local\\launcher-error.log";
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            MessageBox.Show(w,diagnostic,"Could not start TrashCan",MessageBoxButton.OK,MessageBoxImage.Warning);
+            label.Text="Play TrashCan";launch.IsEnabled=true;
+        }
+    }
+    Launcher(string settingsPath,bool setup=false){
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml"))
+            w=(Window)XamlReader.Load(stream);
+        var logo=ReadPicture(Assembly.GetExecutingAssembly().GetManifestResourceStream("trashcan.png"));
+        w.Icon=logo;
+        Find<Image>("setupLogo").Source=Find<Image>("gameLogo").Source=logo;
+        settings=settingsPath;
+        Find<Button>("play").Click+=(s,e)=>{if(settingUp)BuildGame();else Launch();};
+        Find<Button>("exit").Click+=(s,e)=>w.Close();
+        Find<Button>("min").Click+=(s,e)=>w.WindowState=WindowState.Minimized;
+        foreach(var k in new[]{"bar","art"})Find<FrameworkElement>(k).MouseLeftButtonDown+=(s,e)=>{
+            if(e.ButtonState==MouseButtonState.Pressed)w.DragMove();
+        };
+        w.KeyDown+=(s,e)=>{if(e.Key==Key.Escape)w.Close();};
+        var area=SystemParameters.WorkArea;
+        var scale=Math.Min(1,Math.Min((area.Width-12)/w.Width,(area.Height-12)/w.Height));
+        w.Width*=scale;w.Height*=scale;
+        if(setup)BeginSetup();else ShowGame();
+    }
+    void ShowGame(){
+        settingUp=false;
+        w.AllowDrop=false;
+        SwitchPage(false);
+        Find<Button>("play").IsEnabled=true;
+        Find<TextBlock>("launchText").Text="Play TrashCan";
+        CheckPack();
+        SetupRates();
+        InitEditions();
+        InitDisplay();
+        InitControls();
+        var defaults=new[]{"size="+DefaultSize,"smooth","fullscreen","shadows","enhanced"};
+        diskProfile=ReadDisk();
+        Apply(diskProfile.Length==0?defaults:diskProfile);
+        EnableAutosave();
+        Find<Button>("reset").Click+=(s,e)=>Apply(defaults);
+        Find<Button>("compare").Visibility=Visibility.Collapsed;
+    }
+    void CheckSaved(string edit){
+        if(saveError!=null || !File.Exists(settings) || !File.ReadAllLines(settings).SequenceEqual(Profile()))
+            throw new Exception("Settings did not persist after "+edit+" "+saveError);
+    }
+    void TestSync(){
+        Apply(new[]{"size=2880x1800","skipIntro","xbox","fullscreen","fps=120","shadows","enhanced"});
+        Toggle("controlsTab").IsChecked=true;
+        Toggle("player2").IsChecked=true;
+        WatchSettings();
+        var probe=new ProcessStartInfo(Here(@".local\test_live_save.exe")){
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=root
+        };
+        probe.EnvironmentVariables["TP_LAUNCHER_INI"]=settings;
+        probe.EnvironmentVariables["TP_SMOOTH_FOCUS"]="1";
+        using(var child=Process.Start(probe)){
+            if(!child.WaitForExit(10000))throw new Exception("Live settings test timed out");
+            if(child.ExitCode!=0)throw new Exception("Live settings test failed at line "+child.ExitCode);
+        }
+        // Let the real file notification reach the WPF thread.
+        var frame=new System.Windows.Threading.DispatcherFrame();
+        var watch=Stopwatch.StartNew();
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(20)};
+        timer.Tick+=(s,e)=>{if(On("reach")||watch.ElapsedMilliseconds>2000)frame.Continue=false;};
+        timer.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);timer.Stop();
+        if(!On("reach")||!On("protect")||player!=1||!On("swapFaces")||padStyle.SelectedIndex!=2 ||
+           buttons[0]!=3||keys[0]!='J'||hotkey!=116||Rate()!=243||!On("fxaa")||On("fullscreen")||
+           On("shadows")||focusMode.SelectedIndex!=1||counter.SelectedIndex!=2||!On("xbox")||
+           !On("skipIntro")||OutputSize!="2880x1800")throw new Exception("Open launcher did not follow in-game changes. Player "+player+
+                ", UI "+string.Join(" ",Profile())+", file "+string.Join(" ",ReadDisk()));
+        // Simulate a game edit before its notification has been dispatched.
+        WriteSettings(ReadDisk().Concat(new[]{"boss"}).ToArray());
+        Toggle("drops").IsChecked=true;
+        if(!On("boss")||!On("drops")||!On("reach"))throw new Exception("Concurrent edit lost");
+        var next=new Launcher(settings);
+        if(!next.Profile().SequenceEqual(Profile()))throw new Exception("Live settings did not survive reopening");
+        var ready=next.RunGameScript(true).GetAwaiter().GetResult();
+        if(!ready.Contains("Ready TrashCanPlayer.exe") || !ready.Contains("output=2880x1800") ||
+           !ready.Contains("controls=0/116/100/24/2/0") || !ready.Contains("player2=1/2/1 focus=2") ||
+           !ready.Contains("items=///1/1") || !next.Command().Contains("-FrameRate 243") ||
+           !next.Command().Contains("-SkipIntro"))throw new Exception("Next launch lost live settings "+ready);
+        next.w.Close();
+    }
+    void Test(bool sync){
+        if(File.Exists(settings))throw new Exception("Startup changed preferences");
+        w.ShowActivated=false;w.ShowInTaskbar=false;w.Opacity=0;
+        w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-16000;w.Top=-16000;
+        w.Show();w.UpdateLayout();
+        Action<string> preview=name=>{
+            w.UpdateLayout();
+            var panel=(FrameworkElement)w.Content;
+            var bmp=new RenderTargetBitmap(966,801,96,96,PixelFormats.Pbgra32);
+            bmp.Render(panel);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
+            using(var file=File.Create(Here(@".local\launcher-"+name+".png")))png.Save(file);
+        };
+        Action<int> resetPage=expected=>{
+            var button=Find<Button>("resetSection");
+            w.UpdateLayout();
+            if(section!=expected || !button.IsVisible ||
+               button.TranslatePoint(new Point(0,button.ActualHeight),w).Y>=Find<Button>("play").TranslatePoint(new Point(0,0),w).Y)
+                throw new Exception("Section reset layout "+expected);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CheckSaved("section reset "+expected);
+        };
+        preview("preview");
+        Toggle("assetsTab").IsChecked=true;
+        gameLanguage.SelectedIndex=2;
+        CheckSaved("language");
+        var options=new ProcessStartInfo();
+        ControlEnvironment(options);
+        if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=SelectedEdition)
+            throw new Exception("Edition or language selection");
+        preview("assets");
+        resetPage(Assets);
+        Toggle("displayTab").IsChecked=true;
+        if((string)rates.Items[rates.Items.Count-1]!="Unlimited")throw new Exception("Rate order");
+        var initial=OutputSize;
+        Action<string> step=name=>Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SetDisplay(DefaultSize);
+        step("resolutionNext");
+        if(OutputSize!="960x540"||!Find<TextBlock>("resolutionValue").Text.Contains("PS3 native"))
+            throw new Exception("Native output label");
+        CheckSaved("resolution");
+        preview("native");
+        step("resolutionPrev");
+        if(OutputSize!=DefaultSize)throw new Exception("Resolution wrap");
+        SetDisplay("2560x1440");step("aspectNext");step("aspectNext");
+        if(OutputSize!="3440x1440")throw new Exception("Ultrawide height");
+        CheckSaved("aspect ratio");
+        preview("wide");step("resolutionNext");step("aspectPrev");step("aspectPrev");
+        if(OutputSize!="2560x1440")throw new Exception("Resolution recall");
+        SetDisplay("1600x1200");preview("square");
+        foreach(var aspect in ratios){
+            SetDisplay(aspect.Id(0));
+            for(int i=0;i<aspect.Count;i++){
+                if(Ratio!=aspect || OutputSize!=aspect.Id(i) || !Profile().Contains("size="+OutputSize) ||
+                   !Command().Contains(" -Width "+aspect.Width(i)+" -Height "+aspect.Height(i)))
+                    throw new Exception("Resolution selection "+aspect.Id(i));
+                step("resolutionNext");
+            }
+            if(OutputSize!=aspect.Id(0))throw new Exception("Cycle "+aspect.Label);
+        }
+        SetDisplay(initial);
+        rates.SelectedItem="Unlimited";CheckSaved("unlimited FPS");
+        typedRate.Text="244";CheckSaved("custom FPS");
+        typedRate.Text="12";
+        Toggle("skipIntro").IsChecked=true;CheckSaved("unrelated change while typing FPS");
+        if(!File.ReadAllLines(settings).Contains("fps=244"))throw new Exception("Incomplete FPS overwrote saved rate");
+        Toggle("skipIntro").IsChecked=false;CheckSaved("unchecked switch");
+        rates.SelectedItem="120 FPS";CheckSaved("FPS preset");
+        Toggle("fxaa").IsChecked=true;CheckSaved("AA");
+        Toggle("aaOff").IsChecked=true;CheckSaved("AA off");
+        Toggle("controlsTab").IsChecked=true;
+        devices=new[]{"Controller 1","Controller 2",null,null};ListDevices();
+        if(!device.IsEnabled || device.Items.Count!=2)throw new Exception("Device picker");
+        Toggle("swapFaces").IsChecked=false;padStyle.SelectedIndex=2;
+        preview("controls");
+        Toggle("player2").IsChecked=true;padStyle.SelectedIndex=1;Toggle("swapFaces").IsChecked=true;
+        CheckSaved("player 2 profile");
+        preview("player2");
+        Toggle("player1").IsChecked=true;
+        if(On("swapFaces")||padStyle.SelectedIndex!=2)throw new Exception("Independent controllers");
+        padStyle.SelectedIndex=1;Page(Pad);preview("buttons");
+        if((string)padFields[0].SelectedItem!="A")throw new Exception("Xbox layout");
+        padStyle.SelectedIndex=2;
+        if((string)padFields[6].SelectedItem!="ZL" || (string)padFields[0].SelectedItem!="B" ||
+           (string)padFields[2].SelectedItem!="Y")throw new Exception("Nintendo layout");
+        Toggle("swapFaces").IsChecked=true;
+        if((string)padFields[0].SelectedItem!="A" || (string)padFields[2].SelectedItem!="X")throw new Exception("Nintendo swap");
+        padFields[0].SelectedIndex=6;
+        CheckSaved("pad binding");
+        if(buttons[6]!=0 || buttons[0]!=6)throw new Exception("Trigger swap");
+        Page(KeyboardPage);Listen(0);
+        if(!AssignKey(defaultKeys[1]) || keys[1]!=defaultKeys[0])throw new Exception("Keyboard swap");
+        CheckSaved("key binding");
+        Page(Controls);Listen(-1);
+        if(AssignKey(122)||AssignKey(keys[0])||!AssignKey(114))throw new Exception("Menu key validation");
+        CheckSaved("settings hotkey");
+        strength.Value=60;CheckSaved("vibration strength");
+        zone.Value=12;CheckSaved("stick dead zone");
+        device.SelectedIndex=1;CheckSaved("controller selection");
+        devices[1]=null;ScanPads();
+        counter.SelectedIndex=2;CheckSaved("counter");
+        if(Setting(File.ReadAllLines(settings),"pad")!="1" || Setting(Profile(true),"pad")!="0")
+            throw new Exception("Disconnected controller replaced saved preference");
+        devices[1]="Controller 2";ScanPads();
+        if(device.SelectedIndex!=1)throw new Exception("Controller preference after reconnect");
+        Toggle("boss").IsChecked=true;Toggle("protect").IsChecked=false;
+        Toggle("reach").IsChecked=true;CheckSaved("cheat");
+        focusMode.SelectedIndex=1;CheckSaved("focus");
+        SetDisplay("3440x1440");
+        if(!Find<TextBlock>("menuNote").Text.StartsWith("F3 "))throw new Exception("Menu hotkey note");
+        var profile=Profile();
+        if(!profile.Contains("layout2=1")||!profile.Contains("swapFaces2")||!profile.Contains("pad2=0"))
+            throw new Exception("Player 2 persistence");
+        resetPage(Controls);
+        if(OutputSize!="3440x1440")throw new Exception("Controller reset changed output");
+        if(On("swapFaces")||padStyle.SelectedIndex!=0||!On("boss")||focusMode.SelectedIndex!=1||hotkey!=112||Slot()!=0||buttons[0]!=0||keys[0]!=90)throw new Exception("Controls reset");
+        Apply(profile);
+        Page(Pad);resetPage(Pad);
+        if(buttons[0]!=0||buttons[6]!=6||keys[0]!=88||hotkey!=114||padStyle.SelectedIndex!=2)throw new Exception("Button reset");
+        Apply(profile);Page(KeyboardPage);resetPage(KeyboardPage);
+        if(!keys.SequenceEqual(defaultKeys)||buttons[0]!=6||hotkey!=114||Slot()!=1)throw new Exception("Keyboard reset");
+        SetDisplay(DefaultSize);Apply(profile);
+        if(OutputSize!="3440x1440")throw new Exception("Output setting did not reload");
+        Toggle("displayTab").IsChecked=true;resetPage(Display);
+        if(OutputSize!=DefaultSize)throw new Exception("Display resolution reset");
+        if(!On("swapFaces")||padStyle.SelectedIndex!=2||!On("boss")||focusMode.SelectedIndex!=0||hotkey!=114||keys[0]!=88||buttons[0]!=6||Slot()!=1||zone.Value!=12||strength.Value!=60||counter.SelectedIndex!=0||!On("shadows")||On("enhanced")!=Toggle("enhanced").IsEnabled)
+            throw new Exception("Profile or display reset");
+        if(!On("reach") || On("protect"))throw new Exception("Independent Mottainai reach");
+        Toggle("cheatsTab").IsChecked=true;preview("cheats");resetPage(Cheats);
+        if(On("boss")||On("drops")||On("reach")||hotkey!=114||Slot()!=1)throw new Exception("Cheats reset");
+        Toggle("displayTab").IsChecked=true;w.Hide();
+        Apply(new[]{"high","smooth","fullscreen"});
+        if(!On("uiOriginal") || !Command().EndsWith("-Height 2160 -Pose60 -Fullscreen"))throw new Exception("Defaults");
+        Apply(new[]{"medium","original","drops","xbox"});
+        if(!Command().EndsWith("-Height 1080 -UnlimitedDrops -XInputOnly"))throw new Exception("Drops");
+        Apply(new[]{"medium","original","reach"});
+        if(!Command().EndsWith("-Height 1080 -UnlimitedMottainaiReach"))throw new Exception("Reach alone");
+        Apply(new[]{"low","original","boss","rumble"});
+        if(!Command().EndsWith("-Height 540 -BossAssist -Rumble"))throw new Exception("Boss");
+        bool installed=Toggle("enhanced").IsEnabled;
+        Toggle("enhanced").IsEnabled=false;
+        Apply(new[]{"line"});
+        if(!On("uiOriginal") || On("enhanced"))throw new Exception("Missing pack fallback");
+        Toggle("enhanced").IsEnabled=true;
+        Apply(new[]{"high","smooth","fullscreen","hd","drops","boss"});
+        if(On("uiOriginal") || !Command().EndsWith("-Height 2160 -Pose60 -Fullscreen -Enhanced -UnlimitedDrops -BossAssist"))
+            throw new Exception("Sharpened preference migration");
+        Apply(new[]{"medium","original","line","xbox","rumble"});
+        if(!Command().EndsWith("-Height 1080 -Enhanced -XInputOnly -Rumble"))throw new Exception("AI preference migration");
+        Toggle("enhanced").IsEnabled=installed;
+        Apply(new[]{"high","smooth","fullscreen","enhanced","shadows"});
+        if(!Command().EndsWith(" -HighShadows"))throw new Exception("Shadow option");
+        focusMode.SelectedIndex=1;
+        if(!Command().Contains(" -NoBlur"))throw new Exception("Sharp option");
+        Apply(new[]{"high","smooth","fullscreen","enhanced","shadows","smaa","focus=1"});
+        if(focusMode.SelectedIndex!=0 || !Command().Contains(" -AntiAliasing SMAA") || Command().Contains(" -NoBlur"))throw new Exception("Focus migration or SMAA option");
+        Toggle("skipIntro").IsChecked=true;
+        if(!Command().EndsWith(" -HighShadows -SkipIntro"))throw new Exception("Skip intro option");
+        padStyle.SelectedIndex=2;selectedSlot=1;Toggle("swapFaces").IsChecked=true;hotkey=114;strength.Value=60;zone.Value=12;counter.SelectedIndex=2;
+        string output=RunGameScript(true).GetAwaiter().GetResult();
+        if(!output.Contains("controls=1/114/60/12/2/2")||!output.Contains("swapFaces=1"))throw new Exception("Control options");
+        if(!output.Contains("noBlur=False") || !output.Contains("aa=SMAA"))throw new Exception("Focus or SMAA launch flag");
+        if(!output.Contains("skipIntro=True"))throw new Exception("Skip intro launch flag");
+        if(!output.Contains("highShadows=True"))throw new Exception("Shadow launch flag");
+        if(!output.Contains("Ready TrashCanPlayer.exe height=2160 pose60=1 fullscreen=1 enhanced="+installed))
+            throw new Exception("Normal startup validation failed "+output);
+        if(!output.Contains("output=3840x2160 scene=3840x2160"))throw new Exception("Original 4K path");
+        Apply(new[]{"size=3440x1440","original","drops"});
+        string practice=RunGameScript(true).GetAwaiter().GetResult();
+        if(!practice.Contains("output=3440x1440 scene=3840x2160"))throw new Exception("Ultrawide output");
+        if(!practice.Contains("highShadows=False"))throw new Exception("Original shadows default");
+        if(!practice.Contains("noBlur=False"))throw new Exception("Default depth of field");
+        if(!practice.Contains("skipIntro=False"))throw new Exception("Skip intro default");
+        if(!practice.Contains("Ready TrashCanPlayer.exe height=1440 pose60= fullscreen= enhanced=False"))
+            throw new Exception("Practice startup validation failed "+practice);
+        Apply(new[]{"size=1920x1200","focus=2","smash","burn","rot","protect","reach","layout2=2","swapFaces2"});
+        if(!Command().EndsWith(" -NoBlur -BreakOnLanding -PersistentFire -DryDecomposition -InvincibleMottainai -UnlimitedMottainaiReach"))
+            throw new Exception("Item cheat flags");
+        var extras=RunGameScript(true).GetAwaiter().GetResult();
+        if(!extras.Contains("Ready TrashCanPlayer.exe") || !extras.Contains("player2=1/2/1 focus=2") ||
+           !extras.Contains("items=1/1/1/1/1") || !extras.Contains("output=1920x1200"))throw new Exception("Extra checks "+extras);
+        // Reopen from the same private file without launching. Check that
+        // a blocked write preserves the last good settings and can recover.
+        step("reset");CheckSaved("reset all");
+        var defaults=File.ReadAllLines(settings);
+        using(File.Open(settings,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            Toggle("drops").IsChecked=true;
+            if(saveError==null || !File.ReadAllLines(settings).SequenceEqual(defaults))
+                throw new Exception("Save failure handling");
+        }
+        Toggle("boss").IsChecked=true;CheckSaved("save retry");
+        Apply(profile);
+        typedRate.Text="244";CheckSaved("before closing");
+        if(sync)TestSync();
+        var expectedProfile=Profile();
+        w.Close();
+        var reopened=new Launcher(settings);
+        if(!reopened.Profile().SequenceEqual(expectedProfile) || reopened.Rate()!=(sync?243:244))
+            throw new Exception("Changed preferences after reopening without Play");
+        reopened.w.Close();
+        File.WriteAllText(Here(@".local\launcher-check.log"),output+practice+extras);
+        File.WriteAllText(Here(@".local\launcher-test.log"),"PASS "+ratios.Sum(a=>a.Count)+
+            " resolutions, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
+            (sync?" In-game changes, launcher refresh, simultaneous edits and next launch passed.":""));
+    }
+    [STAThread] static int Main(string[] args){
+        bool sync=args.Length==1 && args[0]=="--test-sync";
+        bool test=sync || (args.Length==1 && args[0]=="--test");
+        try{
+            var app=new Application();
+            string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".local");
+            if(test){
+                app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                Directory.CreateDirectory(local);
+                string temporary=Path.Combine(local,"launcher-test-"+Guid.NewGuid().ToString("N")+".ini");
+                try{new Launcher(temporary).Test(sync);}
+                finally{File.Delete(temporary);}
+                return 0;
+            }
+            Directory.CreateDirectory(local);
+            if(args.Length==2 && args[0]=="--setup"){
+                Install(args[1],s=>{});
+                return 0;
+            }
+            app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            if(args.Length==1 && args[0]=="--check"){
+                if(!Ready())throw new IOException("Setup incomplete");
+                InstallScripts();
+                var check=new Launcher(Path.Combine(local,"launcher.ini"));
+                var report=check.RunGameScript(true).GetAwaiter().GetResult();
+                File.WriteAllText(Path.Combine(local,"check.log"),report);
+                check.w.Close();
+                return 0;
+            }
+            bool setup=args.Contains("--repair") || !Ready();
+            app.ShutdownMode=ShutdownMode.OnLastWindowClose;
+            var launcher=new Launcher(Path.Combine(local,"launcher.ini"),setup);
+            if(!setup)launcher.WatchSettings();
+            return app.Run(launcher.w);
+        }catch(Exception ex){
+            if(test || args.Contains("--setup") || args.Contains("--check"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@".local\launcher-test.log"),ex.ToString());
+            else MessageBox.Show(ex.Message,"TrashCan");
+            return 1;
+        }
+    }
+}
+
+
