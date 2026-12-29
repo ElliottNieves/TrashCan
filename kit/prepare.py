@@ -49,7 +49,7 @@ def build(root,local,elf,jobs,run,title=regions.US):
     materialise(root,local,title)
     output = root/"build-probe"
     output.mkdir(exist_ok=True)
-    target = "TrashCanGame.exe"
+    target = "TrashCan.exe"
     stamp = output/"configured.sha256"
     key = hashlib.sha256(str(root).encode()+(root/".tools/ready").read_bytes())
     key.update(title.encode())

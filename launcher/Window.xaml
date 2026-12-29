@@ -431,15 +431,15 @@
      <StackPanel x:Name="cheatsPane" Visibility="Collapsed">
       <TextBlock x:Name="cheatsTitle" Style="{StaticResource caption}" Text="CHEATS"/>
       <CheckBox x:Name="drops" Content="Unlimited drops"/>
-      <TextBlock Text="Keep playing after the third drop. The counter stops at two." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <TextBlock Text="Stops the drop counter from going beyond two." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="boss" Content="Boss assist"/>
       <TextBlock Text="Break bosses in one hit. If a boss falls out of reach, it breaks just before time runs out." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
-      <CheckBox x:Name="smash" Content="Break on landing"/>
-      <TextBlock Text="Breakable objects shatter on the first impact." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <CheckBox x:Name="smash" Content="Weak objects"/>
+      <TextBlock Text="Breakable objects shatter wherever they land." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="burn" Content="Persistent fire"/>
       <TextBlock Text="Objects that catch fire keep burning until they explode." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="rot" Content="Dry decomposition"/>
-      <TextBlock Text="Decomposition balls work as if they were underwater." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
+      <TextBlock Text="Decomposition balls work as if they are always underwater." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="protect" Content="Invincible Mottainai"/>
       <TextBlock Text="Protect Mottainai items from destruction." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="reach" Content="Unlimited Mottainai reach"/>

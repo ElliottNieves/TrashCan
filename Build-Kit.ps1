@@ -1,4 +1,4 @@
-# Developer release command. End users open the included TrashCan.exe.
+# Developer release command. End users open the included TrashCanLauncher.exe.
 param([switch]$Package,[string]$Version='0.5.0')
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -19,7 +19,7 @@ $scripts+='/resource:launcher\pso_history.py,pso_history.py'
 $scripts+='/resource:THIRD_PARTY.md,THIRD_PARTY.md'
 $icon=Join-Path $PSScriptRoot '.cache/trashcan.ico'
 & .\src\app_icon.ps1 .\src\trashcan.png $icon
-& "$fx\csc.exe" "/win32icon:$icon" /resource:src\trashcan.png,trashcan.png /nologo /t:winexe /platform:x64 /optimize+ /codepage:65001 /out:TrashCan.exe @refs @code @scripts "/resource:$python,python.zip" /resource:launcher\Window.xaml,Window.xaml /resource:src\display_rates.inc,display_rates.inc /resource:src\control_layout.inc,control_layout.inc
+& "$fx\csc.exe" "/win32icon:$icon" /resource:src\trashcan.png,trashcan.png /nologo /t:winexe /platform:x64 /optimize+ /codepage:65001 /out:TrashCanLauncher.exe @refs @code @scripts "/resource:$python,python.zip" /resource:launcher\Window.xaml,Window.xaml /resource:src\display_rates.inc,display_rates.inc /resource:src\control_layout.inc,control_layout.inc
 if($LASTEXITCODE){throw 'Launcher build failed'}
 $Version|Set-Content revision.txt -Encoding ASCII
 if(!$Package){return}
@@ -42,7 +42,7 @@ if($LASTEXITCODE){throw 'Release archive failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($dest,'Update')
 try {
-    foreach($file in 'TrashCan.exe','revision.txt'){
+    foreach($file in 'TrashCanLauncher.exe','revision.txt'){
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$PSScriptRoot\$file",$file)
     }
     $approved=@{}
@@ -60,7 +60,7 @@ try {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$source,"tools/$name",[IO.Compression.CompressionLevel]::NoCompression)
     }
     foreach($item in $zip.Entries){
-        if($item.FullName -eq 'TrashCan.exe' -or $item.FullName -ceq 'src/trashcan.png'){continue}
+        if($item.FullName -eq 'TrashCanLauncher.exe' -or $item.FullName -ceq 'src/trashcan.png'){continue}
         if($approved.ContainsKey($item.FullName)){continue}
         if($item.FullName -match '(?i)(^|/)(\.local|\.tools|\.cache|probe|original|build-probe|generated)(/|$)|\.(exe|bin|elf|dll|sdat|rap|pkg|self|sprx|png|ico|ini|pdb|zip|dat|map|log)$'){
             throw "Unexpected release entry $($item.FullName)"

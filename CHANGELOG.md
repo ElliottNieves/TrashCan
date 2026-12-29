@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Show base details after identifying game files and select a single regional variant automatically. New builds use TrashCanGame.exe. TrashCan.exe remains the launcher.
+- Rename the launcher to TrashCanLauncher.exe and the native game to TrashCan.exe.
+- Rename Break on landing to Weak objects and fix breakable items surviving soft landings. Update the descriptions for Unlimited drops and Dry decomposition.
+- Show base details after identifying game files and select a single regional variant automatically.
 - Keep the 30 Hz gameplay clock steady on fast PCs by counting display refreshes independently of how often the game checks the clock.
 - Smooth Stage 6 character animation in the Japanese and Asian regional variants. Give the renderer more time to deliver intermediate poses during gameplay.
 - Accelerate Japanese and Asian grid, water, oil and SPU worker calculations with checked SSE4.1 and AVX2 paths in the same game executable.

@@ -10,10 +10,10 @@ A Windows build kit for four regional PS3 releases, based on [ps3recomp](https:/
 
 ## First launch
 
-1. Extract the complete **TrashCan-0.5.0-win64.zip** to a short, writable folder such as `C:\Games\TrashCan`. Keep your original game files in a separate folder. The unsigned **TrashCan.exe** launcher is in the win64 download. The GitHub source archive is for developers.
-2. Open **TrashCan.exe**. Drop your own legally obtained, decrypted game files onto the window. **Choose folder** and **Choose files** work too. If the executable or some data is elsewhere, use **Add folder** or **Add files**. **Clear selection** starts over without deleting anything. One regional variant is enough. Setup selects it automatically. If you provide several, choose a complete one as your base to enable **Build**. A regional variant marked **Needs EBOOT.elf** can still supply assets. Add its matching readable executable to use it as the base. Setup builds one native game and imports resources from the other regional variants. Select **Third-party notices** under **Local build** to read the bundled notices.
+1. Extract the complete **TrashCan-0.5.0-win64.zip** to a short, writable folder such as `C:\Games\TrashCan`. Keep your original game files in a separate folder. The launcher is **TrashCanLauncher.exe** in current builds. The older 0.5.0 download calls it **TrashCan.exe**. The GitHub source archive is for developers.
+2. Open **TrashCanLauncher.exe**. Drop your own legally obtained, decrypted game files onto the window. **Choose folder** and **Choose files** work too. If the executable or some data is elsewhere, use **Add folder** or **Add files**. **Clear selection** starts over without deleting anything. One regional variant is enough. Setup selects it automatically. If you provide several, choose a complete one as your base to enable **Build**. A regional variant marked **Needs EBOOT.elf** can still supply assets. Add its matching readable executable to use it as the base. Setup builds one native game and imports resources from the other regional variants. Select **Third-party notices** under **Local build** to read the bundled notices.
 3. Check the **Base regional variant** notice before clicking **Build**. Changing the base later requires a local rebuild. Adding assets, sound and languages does not. The first build can take several minutes while the launcher prepares the tools, generates UI artwork and compiles the game.
-4. Settings appear and the button changes to **Play TrashCan**. Use **F1** for the in-game menu by default. Reopen **TrashCan.exe** to play again.
+4. Settings appear and the button changes to **Play TrashCan**. Use **F1** for the in-game menu by default. Reopen **TrashCanLauncher.exe** to play again. It starts the locally built game, `build-probe\TrashCan.exe`, with your selected settings.
 
 ## Game files
 
@@ -95,7 +95,7 @@ This is a preview. Older hardware, sustained frame pacing, audio and rendering p
 ## Updating and troubleshooting
 
 - Close the game and launcher. Back up `.local\<TITLE_ID>\run\gamedata\dev_hdd0\home` if present and `.local\launcher.ini`. Extract the new win64 kit into the same directory and reopen it. Upgrading to this release requires one local rebuild. The launcher detects your existing game folder. Click **Build** to update the game. The new build ignores old SDK files and downloaded Microsoft packages.
-- Run `TrashCan.exe --repair` to return to setup. To replace the base, supply a complete copy of the new regional variant including its readable executable, select it and rebuild. The new base uses its own save folder. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
+- Run `TrashCanLauncher.exe --repair` to return to setup. To replace the base, supply a complete copy of the new regional variant including its readable executable, select it and rebuild. The new base uses its own save folder. If game verification fails, reselect your original decrypted files. If a bundled tool is missing or damaged, extract the complete win64 ZIP again. Setup never downloads replacement components.
 - The setup log is `.local\setup.log`. Logs and build directories can contain private paths or translated instructions. **Do not post them in full.** Report your kit version, Windows build, CPU, GPU, driver, scene and a short redacted error description.
 
 ## Working on the project

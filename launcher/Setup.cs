@@ -21,11 +21,11 @@ internal sealed partial class Launcher {
     static string Revision {get{return File.ReadAllText(At("revision.txt")).Trim();}}
     // Keep working installs and their per-executable driver settings intact.
     static string GameExecutable {get{
-        return !File.Exists(At(@"build-probe\TrashCanGame.exe")) && File.Exists(At(@"build-probe\TrashCanPlayer.exe"))
-            ?"TrashCanPlayer.exe":"TrashCanGame.exe";
+        return new[]{"TrashCan.exe","TrashCanGame.exe","TrashCanPlayer.exe"}
+            .FirstOrDefault(name=>File.Exists(At(@"build-probe\"+name))) ?? "TrashCan.exe";
     }}
     static bool GameRunning(){
-        return Process.GetProcessesByName("TrashCanGame").Length!=0 || Process.GetProcessesByName("TrashCanPlayer").Length!=0;
+        return new[]{"TrashCan","TrashCanGame","TrashCanPlayer"}.Any(name=>Process.GetProcessesByName(name).Length!=0);
     }
     static bool Ready(){
         if(!File.Exists(Installed))return false;
@@ -123,7 +123,7 @@ internal sealed partial class Launcher {
                 }
             }finally{if(list!=null)File.Delete(list);}
             if(inspect || assetsOnly)return;
-            if(!File.Exists(At(@"build-probe\TrashCanGame.exe")))throw new IOException("The compiled game is missing.");
+            if(!File.Exists(At(@"build-probe\TrashCan.exe")))throw new IOException("The compiled game is missing.");
             InstallScripts();
             File.WriteAllText(Installed,Revision);
         }

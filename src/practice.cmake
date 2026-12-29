@@ -92,6 +92,23 @@ tp_boss_clear:
         }
 @@LOCAL(000,10630,13,5c3a45625e73c67e)@@]=])
         include("${CMAKE_CURRENT_LIST_DIR}/practice_items.cmake")
+        # A real landing can skip the physical damage call entirely. The
+        # contact loop already resolved both bodies and materials here.
+        # Only the falling side carries 6F1, from release until the first
+        # contact is consumed. Its resolved damage target may be a parent.
+        # Pass zero through the game's own virtual call, so the existing
+        # material, health, Mottainai and linked-piece rules still apply.
+        set(weak_landing [=[
+            if(vm_read8(ctx->gpr[26]+0x6F1) && tp_live_assist(2,0) &&
+               vm_read8(ctx->gpr[28]+0xD8) && !vm_read8(ctx->gpr[27]+0x734)){
+                ctx->fpr[1]=0.0;
+                goto tp_landing_hit;
+            }
+]=])
+        set(no_resistance "@@LOCAL(000,12725,44,93d9d6b568ce7a5c)@@")
+        set(no_damage "@@LOCAL(000,12752,47,c021b0e2da73bcfb)@@")
+        tp_edit("${no_resistance}" "if(ctx->fpr[0]==0.0){\n${weak_landing}        }\n        ${no_resistance}")
+        tp_edit("${no_damage}" "if(ctx->fpr[1]<=0.0 && ctx->fpr[1]>=-3.4028234663852886e38){\n${weak_landing}        }\n        ${no_damage}\ntp_landing_hit:")
         # func_000184D0 in the active boss damage path. Retain the game's
         # collision, linked-piece check, cleanup, scoring and effects.
         set(damage [=[        @@LOCAL(000,10346,44,a6e3ef5f1c5bb071)@@

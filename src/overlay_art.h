@@ -105,7 +105,7 @@ struct OverlayArt {
         const wchar_t *names[Bind]={L"FPS counter",L"Scene frame rate",L"Variable refresh",L"Fullscreen",
             L"Anti-aliasing",L"Soft shadows",L"Depth of field",L"Settings hotkey",L"Edit controls for",L"Controller",L"Button icons",L"Swap face buttons",
             L"Stick dead zone",L"Vibration",L"Vibration strength",L"Controller buttons",
-            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Break on landing",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults"};
+            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Weak objects",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults"};
         const wchar_t *values[Bind]={
             s.counter==0?L"Off":s.counter==1?L"Compact":L"Detailed",limit,
             s.rate==0?L"Uncapped":s.vrrSupport?on(s.vrr):L"Unavailable",on(s.fullscreen),
@@ -127,10 +127,10 @@ struct OverlayArt {
             L"Ignore small stick movements near the centre.",
             L"Feedback stops while Settings is open.",L"Scales both motors when vibration is on.",
             L"Reassign gameplay buttons. Menu controls stay fixed.",
-            L"Change the keyboard keys for player one.",L"Stops the drop counter at two.",
+            L"Change the keyboard keys for player one.",L"Stops the drop counter from going beyond two.",
             L"One hit clears it. Missed bosses break just in time.",
-            L"Breakable items shatter on their first impact.",L"Burning objects stay lit until they explode.",
-            L"Decomposition balls work without water.",L"Protect Mottainai objects from destruction.",
+            L"Breakable objects shatter wherever they land.",L"Burning objects stay lit until they explode.",
+            L"Decomposition balls work as if they are always underwater.",L"Protect Mottainai objects from destruction.",
             L"Helpers can grab Mottainai at any height in the bin.",L"Restore defaults for this section only."};
         for(int i=0;i<n;i++){
             int r=action(page,i),x=remap&&i>=8?356:24,y=rowTop(remap?i%8:i),w=remap?324:656;

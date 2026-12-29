@@ -19,7 +19,7 @@ if($edition -cnotin @('NPUA80247','NPEA00122','NPJA00042','NPHA80058')){throw 'I
 $gameRoot=Join-Path $PSScriptRoot 'build-probe'
 $art=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{$edition}
 if(!$env:PS3_LANG){$env:PS3_LANG='en'}
-if(Get-Process -Name TrashCanGame,TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
+if(Get-Process -Name TrashCan,TrashCanGame,TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
 & "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\presentation.py" $edition $art $env:PS3_LANG
 if($LASTEXITCODE){throw 'Could not prepare game assets. Check the installed editions in Assets.'}
 $env:TP_BUILD_EDITION=$edition
@@ -70,7 +70,7 @@ if($Enhanced){
     $pack=Join-Path $PSScriptRoot '.local/ui-enhanced'
     if(!(Test-Path -LiteralPath "$pack/ready.tsv" -PathType Leaf) -or
         !(Get-ChildItem -LiteralPath $pack -File -Filter '*.tprgba' | Select-Object -First 1)){
-        throw 'The Enhanced UI pack is missing. Run TrashCan.exe --repair to regenerate it.'
+        throw 'The Enhanced UI pack is missing. Run TrashCanLauncher.exe --repair to regenerate it.'
     }
     $env:TP_ART_PACK=$pack
 }elseif($HdArt){
@@ -89,13 +89,10 @@ $env:TP_ART_PRIME=if($Interactive -and $LiveEngine -and $Enhanced -and $env:TP_L
 if($Practice -and !($Interactive -and $LiveEngine)){throw 'Practice requires interactive live play.'}
 $env:TP_PLAY_PRACTICE=if($Practice){'1'}else{$null}
 # Keep previous builds playable without renaming their executable.
-$program='TrashCanGame.exe'
-if(!(Test-Path -LiteralPath "$gameRoot\$program" -PathType Leaf)){
-    if(!(Test-Path -LiteralPath "$gameRoot\TrashCanPlayer.exe" -PathType Leaf)){
-        throw 'Game executable missing. Run TrashCan.exe --repair to rebuild the game.'
-    }
-    $program='TrashCanPlayer.exe'
-}
+$program='TrashCan.exe','TrashCanGame.exe','TrashCanPlayer.exe' | Where-Object {
+    Test-Path -LiteralPath (Join-Path $gameRoot $_) -PathType Leaf
+} | Select-Object -First 1
+if(!$program){throw 'Game executable missing. Run TrashCanLauncher.exe --repair to rebuild the game.'}
 # Keep the original 0x664d80 arithmetic for play. Only benchmark.ps1
 # opts into that experiment. Vectorized grid jobs remain enabled.
 $env:TP_SERIAL_REFERENCE='1'
