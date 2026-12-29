@@ -259,7 +259,7 @@ internal sealed partial class Launcher {
         var next=new Launcher(settings);
         if(!next.Profile().SequenceEqual(Profile()))throw new Exception("Live settings did not survive reopening");
         var ready=next.RunGameScript(true).GetAwaiter().GetResult();
-        if(!ready.Contains("Ready TrashCanPlayer.exe") || !ready.Contains("output=2880x1800") ||
+        if(!ready.Contains("Ready "+GameExecutable) || !ready.Contains("output=2880x1800") ||
            !ready.Contains("controls=0/116/100/24/2/0") || !ready.Contains("player2=1/2/1 focus=2") ||
            !ready.Contains("items=///1/1") || !next.Command().Contains("-FrameRate 243") ||
            !next.Command().Contains("-SkipIntro"))throw new Exception("Next launch lost live settings "+ready);
@@ -268,21 +268,37 @@ internal sealed partial class Launcher {
     static void TestImportChoices(string settings){
         var first=new Launcher(settings,true);
         try{
+            var panel=first.Find<Border>("basePanel");
+            var hint=first.Find<TextBlock>("variantHint");
+            var box=first.Find<UniformGrid>("buildChoice");
+            var play=first.Find<Button>("play");
+            if(panel.Visibility!=Visibility.Collapsed || hint.Visibility!=Visibility.Visible || play.IsEnabled)
+                throw new Exception("A new setup must wait for game files");
             first.sources=MergePaths(new[]{home},new[]{home,At("revision.txt")});
             Action<string> scan=result=>{
                 first.UpdateSelection();
+                if(panel.Visibility!=Visibility.Collapsed || box.Children.Count!=0)
+                    throw new Exception("Stale base selection during scan");
                 first.Busy(true,true);
                 first.Step("BaseOptions "+result);
                 first.validated=first.candidates.Length>0;
                 first.Busy(false,true);
             };
-            var box=first.Find<UniformGrid>("buildChoice");
-            var play=first.Find<Button>("play");
-            scan(editions[1]+"=ready");
-            if(!play.IsEnabled || first.preferredBuild!=editions[1] || box.Visibility!=Visibility.Collapsed)
-                throw new Exception("Single edition selection");
+            foreach(string result in new[]{"",editions[0]+"=elf",editions[2]+"=incomplete"}){
+                scan(result);
+                if(play.IsEnabled || first.preferredBuild!=null || panel.Visibility!=Visibility.Collapsed)
+                    throw new Exception("Unrecognised or incomplete files cannot offer a base");
+            }
+            foreach(string id in editions){
+                scan(id+"=ready");
+                if(!play.IsEnabled || first.preferredBuild!=id || box.Visibility!=Visibility.Collapsed ||
+                   box.Children.Count!=0 || panel.Visibility!=Visibility.Visible || hint.Visibility!=Visibility.Visible ||
+                   !first.Find<TextBlock>("baseNotice").Text.Contains(regions[Array.IndexOf(editions,id)]))
+                    throw new Exception("A single regional variant must be selected automatically");
+            }
             scan(string.Join(" ",editions.Reverse().Select(id=>id+"=ready")));
-            if(box.Visibility!=Visibility.Visible || box.Children.Count!=4 || first.sources.Length!=2 ||
+            if(panel.Visibility!=Visibility.Visible || hint.Visibility!=Visibility.Collapsed ||
+               box.Visibility!=Visibility.Visible || box.Children.Count!=4 || first.sources.Length!=2 ||
                first.preferredBuild!=null || play.IsEnabled)
                 throw new Exception("Multiple edition selection");
             for(int i=0;i<editions.Length;i++){
@@ -302,6 +318,7 @@ internal sealed partial class Launcher {
             if(!play.IsEnabled || first.preferredBuild!=editions[0])throw new Exception("Select complete base");
             first.Find<Button>("clearSelection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if(first.sources.Length!=0 || first.validated || first.preferredBuild!=null || play.IsEnabled ||
+               panel.Visibility!=Visibility.Collapsed || hint.Visibility!=Visibility.Visible ||
                box.Visibility!=Visibility.Collapsed)throw new Exception("Clear import");
         }finally{first.checking=false;first.w.Close();}
     }
@@ -331,7 +348,8 @@ internal sealed partial class Launcher {
         };
         preview("preview");
         SwitchPage(true);
-        Find<TextBlock>("launchText").Text="Build";
+        settingUp=true;
+        UpdateBuildButton();
         preview("initial-setup");
         var notices=NoticeWindow();
         notices.WindowStartupLocation=WindowStartupLocation.Manual;
@@ -344,15 +362,24 @@ internal sealed partial class Launcher {
             if(viewer.Document.Blocks.Count<3 || !((Button)body.FindName("closeNotices")).IsCancel)
                 throw new Exception("Third-party notices are incomplete");
         }finally{notices.Close();}
+        sources=new[]{At("original")};
+        UpdateSelection();
+        validated=true;
+        ShowBases(buildEdition+"=ready");
+        preview("single-variant");
+        UpdateSelection();
+        validated=true;
         ShowBases(string.Join(" ",editions.Select(id=>id+"=ready")));
+        UpdateBuildButton();
+        preview("choose-variant");
         ((RadioButton)Find<UniformGrid>("buildChoice").Children[Array.IndexOf(editions,buildEdition)]).IsChecked=true;
-        Feedback("Ready to build from the selected regional variant.");
         preview("base-notice");
         Feedback("Add a readable EBOOT.elf for the regional variant you want to build. Other regional variants can supply assets.",true);
         w.UpdateLayout();
         var notice=Find<TextBlock>("buildStatus");
         if(notice.TranslatePoint(new Point(0,notice.ActualHeight),w).Y>=Find<Button>("play").TranslatePoint(new Point(),w).Y)
             throw new Exception("Setup warning overlaps Build");
+        settingUp=false;
         SwitchPage(false);
         ShowEdition();
         Find<TextBlock>("launchText").Text="Play TrashCan";
@@ -370,7 +397,7 @@ internal sealed partial class Launcher {
         if(options.EnvironmentVariables["PS3_LANG"]!="ja" || options.EnvironmentVariables["TP_GAME_ASSETS"]!=SelectedEdition)
             throw new Exception("Edition or language selection");
         // Legacy profiles can name a cached executable. Nothing in an
-        // imported profile is allowed to change the installed player.
+        // imported profile is allowed to change the installed game.
         var legacy=Profile().Concat(new[]{"gameplay="+editions.First(id=>id!=buildEdition)}).ToArray();
         RefreshFields(()=>LoadEditions(legacy));
         ControlEnvironment(options);
@@ -546,7 +573,7 @@ internal sealed partial class Launcher {
         if(!output.Contains("noBlur=False") || !output.Contains("aa=SMAA"))throw new Exception("Focus or SMAA launch flag");
         if(!output.Contains("skipIntro=True"))throw new Exception("Skip intro launch flag");
         if(!output.Contains("highShadows=True"))throw new Exception("Shadow launch flag");
-        if(!output.Contains("Ready TrashCanPlayer.exe height=2160 pose60=1 fullscreen=1 enhanced="+installed))
+        if(!output.Contains("Ready "+GameExecutable+" height=2160 pose60=1 fullscreen=1 enhanced="+installed))
             throw new Exception("Normal startup validation failed "+output);
         if(!output.Contains("output=3840x2160 scene=3840x2160"))throw new Exception("Original 4K path");
         Apply(new[]{"size=3440x1440","original","drops"});
@@ -555,13 +582,13 @@ internal sealed partial class Launcher {
         if(!practice.Contains("highShadows=False"))throw new Exception("Original shadows default");
         if(!practice.Contains("noBlur=False"))throw new Exception("Default depth of field");
         if(!practice.Contains("skipIntro=False"))throw new Exception("Skip intro default");
-        if(!practice.Contains("Ready TrashCanPlayer.exe height=1440 pose60= fullscreen= enhanced=False"))
+        if(!practice.Contains("Ready "+GameExecutable+" height=1440 pose60= fullscreen= enhanced=False"))
             throw new Exception("Practice startup validation failed "+practice);
         Apply(new[]{"size=1920x1200","focus=2","smash","burn","rot","protect","reach","layout2=2","swapFaces2"});
         if(!Command().EndsWith(" -NoBlur -BreakOnLanding -PersistentFire -DryDecomposition -InvincibleMottainai -UnlimitedMottainaiReach"))
             throw new Exception("Item cheat flags");
         var extras=RunGameScript(true).GetAwaiter().GetResult();
-        if(!extras.Contains("Ready TrashCanPlayer.exe") || !extras.Contains("player2=1/2/1 focus=2") ||
+        if(!extras.Contains("Ready "+GameExecutable) || !extras.Contains("player2=1/2/1 focus=2") ||
            !extras.Contains("items=1/1/1/1/1") || !extras.Contains("output=1920x1200"))throw new Exception("Extra checks "+extras);
         // Reopen from the same private file without launching. Check that
         // a blocked write preserves the last good settings and can recover.

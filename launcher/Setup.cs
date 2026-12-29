@@ -19,13 +19,21 @@ internal sealed partial class Launcher {
     static string At(string name){return Path.Combine(home,name);}
     static string Installed {get{return At(@".local\installed.txt");}}
     static string Revision {get{return File.ReadAllText(At("revision.txt")).Trim();}}
+    // Keep working installs and their per-executable driver settings intact.
+    static string GameExecutable {get{
+        return !File.Exists(At(@"build-probe\TrashCanGame.exe")) && File.Exists(At(@"build-probe\TrashCanPlayer.exe"))
+            ?"TrashCanPlayer.exe":"TrashCanGame.exe";
+    }}
+    static bool GameRunning(){
+        return Process.GetProcessesByName("TrashCanGame").Length!=0 || Process.GetProcessesByName("TrashCanPlayer").Length!=0;
+    }
     static bool Ready(){
         if(!File.Exists(Installed))return false;
         var current=File.ReadAllText(Installed).Trim();
         if(current!=Revision)return false;
         bool complete=File.Exists(At(@".tools\python\python.exe")) &&
                File.Exists(At(@"probe\pso_warm.py")) &&
-               File.Exists(At(@"build-probe\TrashCanPlayer.exe")) &&
+               File.Exists(At(@"build-probe\"+GameExecutable)) &&
                File.Exists(At(@"build-probe\SDL3.dll")) &&
                File.Exists(At(@"build-probe\libdeflate.dll")) &&
                File.Exists(At(@"probe\play_options.ps1")) &&
@@ -52,7 +60,7 @@ internal sealed partial class Launcher {
         var local=At(".local");
         Directory.CreateDirectory(local);
         using (var guard=new FileStream(At(@".local\setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
-            if(Process.GetProcessesByName("TrashCanPlayer").Length!=0)throw new IOException("Close the running game before updating.");
+            if(GameRunning())throw new IOException("Close the running game before updating.");
             status("Preparing the local builder…");
             string runtime=At(@".tools\python");
             Directory.CreateDirectory(runtime);
@@ -115,7 +123,7 @@ internal sealed partial class Launcher {
                 }
             }finally{if(list!=null)File.Delete(list);}
             if(inspect || assetsOnly)return;
-            if(!File.Exists(At(@"build-probe\TrashCanPlayer.exe")))throw new IOException("Build output is missing.");
+            if(!File.Exists(At(@"build-probe\TrashCanGame.exe")))throw new IOException("The compiled game is missing.");
             InstallScripts();
             File.WriteAllText(Installed,Revision);
         }
@@ -273,7 +281,9 @@ internal sealed partial class Launcher {
         Find<Button>("pickFile").Content=any?"Add files":"Choose files";
         Find<TextBlock>("sourcePath").Text=!any?"Drop folders, files or ZIPs here":sources.Length==1?sources[0]:sources.Length+" files or folders selected";
         Find<TextBlock>("sourcePath").ToolTip=any?string.Join("\n",sources.Take(10))+(sources.Length>10?"\n…":""):null;
-        Find<TextBlock>("baseNotice").Text="Choose your base regional variant";
+        ShowElement("clearSelection",any);
+        ShowElement("variantHint",true);
+        ShowElement("basePanel",false);
         Find<UniformGrid>("buildChoice").Children.Clear();
         candidates=new string[0];
         ShowElement("buildChoice",false);
@@ -302,13 +312,19 @@ internal sealed partial class Launcher {
         var entries=options.Split(' ');
         var found=editions.Where(id=>entries.Any(item=>item.StartsWith(id+"="))).ToArray();
         candidates=found.Where(id=>entries.Contains(id+"=ready")).ToArray();
-        if(found.Length==1 && candidates.Length==1){SelectBase(found[0]);return;}
         var grid=Find<UniformGrid>("buildChoice");
         grid.Children.Clear();
-        ShowElement("buildChoice",found.Length>1);
-        Find<TextBlock>("region").Text=found.Length==1?
-            regions[Array.IndexOf(editions,found[0])]+"   /   "+found[0]:
-            found.Length+" regional variants found   ·   "+candidates.Length+" ready to build";
+        bool multiple=found.Length>1;
+        ShowElement("variantHint",!multiple);
+        ShowElement("basePanel",multiple || candidates.Length==1);
+        ShowElement("buildChoice",multiple);
+        if(!multiple){
+            if(candidates.Length==1)SelectBase(found[0]);
+            else Find<TextBlock>("region").Text=found.Length==0?"No supported game detected":
+                regions[Array.IndexOf(editions,found[0])]+"   /   "+found[0]+"   ·   Missing files";
+            return;
+        }
+        Find<TextBlock>("region").Text=found.Length+" regional variants found   ·   "+candidates.Length+" ready to build";
         Find<TextBlock>("baseNotice").Text=candidates.Length==0?"Base game files needed":"Choose your base regional variant";
         foreach(var id in found){
             string label=regions[Array.IndexOf(editions,id)];
@@ -367,7 +383,7 @@ internal sealed partial class Launcher {
         var m=Regex.Match(message,@"^Compiling (\d+)/(\d+)");
         if(m.Success){
             progress=42+57*double.Parse(m.Groups[1].Value)/Math.Max(1,double.Parse(m.Groups[2].Value));
-            message="Compiling the player   "+m.Groups[1].Value+" / "+m.Groups[2].Value;
+            message="Compiling the game   "+m.Groups[1].Value+" / "+m.Groups[2].Value;
         }else if(message.StartsWith("Build complete"))progress=100;
         else if(message.StartsWith("Matching "))progress=37;
         else if(message.StartsWith("Translating "))progress=28;
@@ -400,7 +416,7 @@ internal sealed partial class Launcher {
     }
     async void BuildGame(){
         if(!settingUp || !CanBuild)return;
-        if(Process.GetProcessesByName("TrashCanPlayer").Length!=0){
+        if(GameRunning()){
             Feedback("Close the running game before building.",true);
             return;
         }

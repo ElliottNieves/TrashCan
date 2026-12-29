@@ -207,6 +207,7 @@
    <Grid Grid.Column="1" Margin="32,90,42,25">
     <StackPanel x:Name="setupPane" Visibility="Collapsed" Margin="0,-20,0,0">
      <TextBlock Text="Choose your decrypted copy of the game. Select any folder or set of files and this launcher will work out what you have provided and tell you if there is an issue." TextWrapping="Wrap" Margin="0,0,0,14" Foreground="#AEC0D6"/>
+     <TextBlock x:Name="variantHint" TextWrapping="Wrap" Margin="0,0,0,16" Foreground="#AEC0D6"><Run FontWeight="SemiBold" Foreground="#F4F6FA">One regional variant is enough.</Run> You can add several at once or add more later from the Assets tab.</TextBlock>
      <TextBlock Text="GAME FILES" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
      <Border Background="#142132" CornerRadius="7" Margin="0,8,0,8" Padding="13,12" BorderBrush="#334D68" BorderThickness="1">
       <StackPanel>
@@ -218,8 +219,8 @@
       <Button x:Name="pickFolder" Height="38" Content="Choose folder" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
       <Button x:Name="pickFile" Content="Choose files" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
      </UniformGrid>
-     <Button x:Name="clearSelection" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
-     <Border Background="#241F19" BorderBrush="#684C26" BorderThickness="1" Padding="12,10" CornerRadius="7">
+     <Button x:Name="clearSelection" Visibility="Collapsed" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
+     <Border x:Name="basePanel" Visibility="Collapsed" Background="#241F19" BorderBrush="#684C26" BorderThickness="1" Padding="12,10" CornerRadius="7">
       <StackPanel>
        <TextBlock x:Name="baseNotice" Text="Choose your base regional variant" Foreground="#FFBC55" FontWeight="SemiBold" FontSize="15"/>
        <UniformGrid x:Name="buildChoice" Columns="2" Margin="-4,2,-4,3" Visibility="Collapsed" AutomationProperties.Name="Base regional variant"/>

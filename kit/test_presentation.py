@@ -1,4 +1,4 @@
-"""Offline checks with synthetic data. No game files or player are needed."""
+"""Offline checks with synthetic data. No game files or game executable are needed."""
 from pathlib import Path
 import hashlib
 import json

@@ -1,4 +1,4 @@
-# One x64 player. SPU images have two CPU variants. The audio decoder is shared.
+# One x64 game executable. SPU images have two CPU variants. The audio decoder is shared.
 if(NOT TP_AVX2 OR NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     return()
 endif()
@@ -16,7 +16,7 @@ endif()
 
 get_target_property(cpu_units ${PORT_TARGET} SOURCES)
 if(NOT "${cpu_reg}" IN_LIST cpu_units)
-    message(FATAL_ERROR "Review the SPU registry location before building the unified player")
+    message(FATAL_ERROR "Review the SPU registry location before building the native game")
 endif()
 list(REMOVE_ITEM cpu_units "${cpu_reg}")
 set(cpu_images "")
@@ -61,4 +61,4 @@ foreach(unit IN ITEMS tp_job tp_workload tp_video)
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/${unit}.c" TARGET_DIRECTORY ps3recomp_runtime APPEND
         PROPERTY COMPILE_OPTIONS "-include;${CMAKE_CURRENT_LIST_DIR}/cpu_dispatch.h")
 endforeach()
-message(STATUS "CPU dispatch: ${image_count} paired SPU images, unified x64 player")
+message(STATUS "CPU dispatch: ${image_count} paired SPU images, native x64 game")

@@ -1,4 +1,4 @@
-"""Resolve hooks against locally translated instructions and build one player."""
+"""Resolve hooks against locally translated instructions and build the native game."""
 import hashlib
 import re
 import subprocess
@@ -49,7 +49,7 @@ def build(root,local,elf,jobs,run,title=regions.US):
     materialise(root,local,title)
     output = root/"build-probe"
     output.mkdir(exist_ok=True)
-    target = "TrashCanPlayer.exe"
+    target = "TrashCanGame.exe"
     stamp = output/"configured.sha256"
     key = hashlib.sha256(str(root).encode()+(root/".tools/ready").read_bytes())
     key.update(title.encode())
@@ -83,9 +83,9 @@ def build(root,local,elf,jobs,run,title=regions.US):
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)
     run(*args)
-    print("Compiling the Windows player. This can take several minutes.",flush=True)
+    print("Compiling the native game. This can take several minutes.",flush=True)
     run("cmake","--build","build-probe","--target",target,"-j",jobs)
     if not (output/target).is_file():
-        raise RuntimeError("Player executable missing")
+        raise RuntimeError("Game executable missing")
     stamp.write_text(key.hexdigest())
     print("Build complete",flush=True)

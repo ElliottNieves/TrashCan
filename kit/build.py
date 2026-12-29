@@ -12,7 +12,7 @@ import sys
 import toolchain
 
 ROOT = toolchain.ROOT
-EXE = ROOT / "build-probe/TrashCanPlayer.exe"
+EXE = ROOT / "build-probe/TrashCanGame.exe"
 JOBS = str(min(8,max(1,(os.cpu_count() or 2)-1)))
 
 
@@ -66,7 +66,8 @@ def main():
         paths.extend(Path(p).resolve() for p in args.file_list.read_text(encoding="utf-8-sig").splitlines() if p)
     os.chdir(ROOT)
     print("Checking game files",flush=True)
-    if args.add_assets and not (EXE.is_file() and (ROOT/".local/installed.txt").is_file()):
+    if args.add_assets and not ((EXE.is_file() or EXE.with_name("TrashCanPlayer.exe").is_file())
+                                and (ROOT/".local/installed.txt").is_file()):
         raise ValueError("Build the game before adding regional data.")
     with Collection(assets_only=args.add_assets) as scan:
         editions=scan.scan(paths,elf)

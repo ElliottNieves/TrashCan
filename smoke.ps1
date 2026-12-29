@@ -13,13 +13,13 @@ $env:TP_WORK_DIR=$null
 if($RecordWork -and !($Pose60 -and $LiveEngine -and $Interactive)){throw 'Use play.ps1 -Pose60 -RecordWork'}
 $installed = "$PSScriptRoot\.local\build-edition.txt"
 # Only setup selects the executable. Ignore stale region overrides from
-# older launchers so the player, its ELF and its saves always agree.
+# older launchers so the game, its ELF and its saves always agree.
 $edition=if(Test-Path -LiteralPath $installed){(Get-Content -Raw -LiteralPath $installed).Trim()}else{'NPUA80247'}
 if($edition -cnotin @('NPUA80247','NPEA00122','NPJA00042','NPHA80058')){throw 'Invalid installed edition. Run setup again.'}
-$playerRoot=Join-Path $PSScriptRoot 'build-probe'
+$gameRoot=Join-Path $PSScriptRoot 'build-probe'
 $art=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{$edition}
 if(!$env:PS3_LANG){$env:PS3_LANG='en'}
-if(Get-Process -Name TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
+if(Get-Process -Name TrashCanGame,TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
 & "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\presentation.py" $edition $art $env:PS3_LANG
 if($LASTEXITCODE){throw 'Could not prepare game assets. Check the installed editions in Assets.'}
 $env:TP_BUILD_EDITION=$edition
@@ -88,10 +88,13 @@ if($Enhanced){
 $env:TP_ART_PRIME=if($Interactive -and $LiveEngine -and $Enhanced -and $env:TP_LEGACY_ART_LOAD -ne '1'){'1'}else{$null}
 if($Practice -and !($Interactive -and $LiveEngine)){throw 'Practice requires interactive live play.'}
 $env:TP_PLAY_PRACTICE=if($Practice){'1'}else{$null}
-# Normal play, practice controls and CPU dispatch share the same player.
-$program='TrashCanPlayer.exe'
-if(!(Test-Path -LiteralPath "$playerRoot\$program" -PathType Leaf)){
-    throw "Missing game program $playerRoot\$program"
+# Keep previous builds playable without renaming their executable.
+$program='TrashCanGame.exe'
+if(!(Test-Path -LiteralPath "$gameRoot\$program" -PathType Leaf)){
+    if(!(Test-Path -LiteralPath "$gameRoot\TrashCanPlayer.exe" -PathType Leaf)){
+        throw 'Game executable missing. Run TrashCan.exe --repair to rebuild the game.'
+    }
+    $program='TrashCanPlayer.exe'
 }
 # Keep the original 0x664d80 arithmetic for play. Only benchmark.ps1
 # opts into that experiment. Vectorized grid jobs remain enabled.
@@ -283,7 +286,7 @@ if($Interactive) { "jobLanes=$JobLanes xInputOnly=$XInputOnly timerWaitUs=$env:P
 "pipelines=$env:TP_PSO_WARM returnCamera=$env:TP_RETURN_CAMERA stagePair=$env:TP_STAGE_PAIRS phone=$env:TP_PHONE_MOTION phoneShape=$env:TP_PHONE_SHAPE"| Add-Content "$log.settings"
 "sharedCamera=$env:TP_SHARED_CAMERA fragments=$env:TP_STATIC_FRAGMENT coffin=$env:TP_COFFIN_MOTION scenery=$env:TP_SCENERY_CAMERA surfaceCamera=$env:TP_SURFACE_CAMERA sign=$env:TP_SIGN_SKIN score=$env:TP_SCORE_MOTION oilSnapshot=$env:TP_OIL_SNAPSHOT oilPoints=$env:TP_OIL_POINTS oilSurface=$env:TP_OIL_SURFACE stall=$env:TP_STALL_POSE" | Add-Content "$log.settings"
 "mfcCache=$env:SPU_MFC_LOOKUP_CACHE interior=$env:TP_GRID_INTERIOR advect=$env:TP_ADVECT_FAST rowWide=$env:TP_ROW_WIDE avx2=$env:TP_TEXTURE_AVX2" | Add-Content "$log.settings"
-$proc = Start-Process -FilePath "$playerRoot\$program" -ArgumentList ('"'+$elf+'"') -WorkingDirectory $run -WindowStyle $style -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+$proc = Start-Process -FilePath "$gameRoot\$program" -ArgumentList ('"'+$elf+'"') -WorkingDirectory $run -WindowStyle $style -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
 if ($Interactive) {
  "pid=$($proc.Id) result=interactive" | Add-Content "$log.settings"
  "Running the offline game in its own window. PID $($proc.Id). Logs at $log"

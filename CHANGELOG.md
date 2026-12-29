@@ -2,15 +2,16 @@
 
 ## Unreleased
 
+- Show base details after identifying game files and select a single regional variant automatically. New builds use TrashCanGame.exe. TrashCan.exe remains the launcher.
 - Keep the 30 Hz gameplay clock steady on fast PCs by counting display refreshes independently of how often the game checks the clock.
-- Smooth Stage 6 character animation in the Japanese and Asian editions. Give the renderer more time to deliver intermediate poses during gameplay.
-- Accelerate Japanese and Asian grid, water, oil and SPU worker calculations with checked SSE4.1 and AVX2 paths in the same player.
+- Smooth Stage 6 character animation in the Japanese and Asian regional variants. Give the renderer more time to deliver intermediate poses during gameplay.
+- Accelerate Japanese and Asian grid, water, oil and SPU worker calculations with checked SSE4.1 and AVX2 paths in the same game executable.
 - Improve Enhanced splash screens, title lettering, menu prompts and results. Fit recognised graphics to the local source and preserve scanlines on textured panels.
 - Apply the same corrections to identical textures across languages. Allow temporary upload space when multiple high-resolution screens load together.
-- Ask which edition to build when a scan finds multiple versions. Show which editions need a readable executable or other missing files.
-- Show the selected base edition and rebuild warning before setup. List installed editions and mark the base on the Assets tab.
-- Render high-resolution launcher portraits locally from the supplied title scenes. Generate Enhanced UI textures offline and share the compressed cache across editions and languages.
-- Build one installed player from any supported retail edition. Add regional assets later without another executable or rebuild. The game rules, physics and saves stay with the base game.
+- Ask which regional variant to build when a scan finds several. Show which copies need a readable executable or other missing files.
+- Show the selected base and rebuild warning before compiling. List installed regional variants and mark the base on the Assets tab.
+- Render high-resolution launcher portraits locally from the supplied title scenes. Generate Enhanced UI textures offline and share the compressed cache across regional variants and languages.
+- Build one native game from any supported regional variant. Add regional assets later without another executable or rebuild. The game rules, physics and saves stay with the base game.
 - Select compatible title graphics, scenery, object art and matching sounds independently of UI language. The launcher previews the supplied artwork, including the extra Asian logo choices.
 - Use translations for menus, descriptions and manual pages where available. Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local item identities and result table sizes.
 - Support European builds and experimental Japanese and Asian profiles. Add regional rendering and liquid job fixes, practice controls, intro timing and audio wait handling.
@@ -18,7 +19,7 @@
 
 ## 0.5.0
 
-- An original blue trash-can icon identifies the launcher and player.
+- An original blue trash-can icon identifies the launcher and game.
 - Select multiple game folders or ZIPs during setup. The Assets tab shows the installed editions and previews the selected edition using local artwork.
 - Choose the requested game language separately. The game determines which translations are available.
 - The verified US 01.00 executable and game data remain the compatibility baseline. Regional builds with different data require further testing.

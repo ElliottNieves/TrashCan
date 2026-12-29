@@ -110,7 +110,7 @@ def localized(obj, name, lang, edition=game_input.US):
             return obj, name[:-6]+code+".dds"
     if name == "networds_en.dat":
         return obj, "networds"+("_en_uk" if code=="uk" else "_"+code if code else "")+".dat"
-    # The result atlas has two naming schemes. The US player uses the suffix
+    # The result atlas has two naming schemes. The US game uses the suffix
     # form. The Asian variants place the locale before the page number.
     if name.startswith("res_tex_us_"):
         return None

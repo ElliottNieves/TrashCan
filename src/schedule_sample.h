@@ -1,5 +1,5 @@
 #pragma once
-// Opt-in profiling of this player's own threads during an automated benchmark.
+// Opt-in profiling of the game's own threads during an automated benchmark.
 // Only game-image instruction offsets are logged. Never hold a suspended
 // thread across an allocation, logging call or another suspension.
 #include <tlhelp32.h>

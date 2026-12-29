@@ -1,4 +1,4 @@
-"""Every installation has one code source and one player, even with four sets of assets."""
+"""Every installation has one code source and one game executable, even with four sets of assets."""
 import contextlib
 import io
 from pathlib import Path
@@ -43,8 +43,8 @@ class GameplayBuild(unittest.TestCase):
         for title in regions.PROFILES:
             self.run_build(title)
             self.assertIn("--fresh",self.calls[-2])
-            self.assertEqual(list(self.output.rglob("*.exe")),[self.output/"TrashCanPlayer.exe"])
-            self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),title)
+            self.assertEqual(list(self.output.rglob("*.exe")),[self.output/"TrashCanGame.exe"])
+            self.assertEqual((self.output/"TrashCanGame.exe").read_text(),title)
             before=len(self.calls)
             self.run_build(title)
             self.assertEqual(len(self.calls),before+1)
@@ -54,7 +54,7 @@ class GameplayBuild(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             mock=lambda *a,**kw: stack.enter_context(patch.object(*a,**kw))
             mock(build,"ROOT",self.root)
-            mock(build,"EXE",self.output/"TrashCanPlayer.exe")
+            mock(build,"EXE",self.output/"TrashCanGame.exe")
             mock(build.sys,"argv",["build.py",str(self.root),*args])
             mock(build.os,"chdir")
             copies=[]
@@ -104,7 +104,7 @@ class GameplayBuild(unittest.TestCase):
             self.assertEqual((self.root/".local/build-edition.txt").read_text(),title)
 
     def test_add_assets_never_builds_or_imports_code(self):
-        (self.output/"TrashCanPlayer.exe").write_bytes(b"installed")
+        (self.output/"TrashCanGame.exe").write_bytes(b"installed")
         (self.root/".local").mkdir()
         (self.root/".local/installed.txt").touch()
         marker=self.root/".local/build-edition.txt"
@@ -114,13 +114,23 @@ class GameplayBuild(unittest.TestCase):
         for step in (tools,lift,link):
             step.assert_not_called()
         self.assertEqual(marker.read_text(),regions.JP)
-        self.assertEqual((self.output/"TrashCanPlayer.exe").read_bytes(),b"installed")
+        self.assertEqual((self.output/"TrashCanGame.exe").read_bytes(),b"installed")
+
+    def test_existing_game_can_add_assets_without_a_rebuild(self):
+        (self.output/"TrashCanPlayer.exe").write_bytes(b"previous build")
+        (self.root/".local").mkdir()
+        (self.root/".local/installed.txt").touch()
+        code,tools,lift,link=self.setup_game("--add-assets")
+        self.assertEqual(code,[])
+        for step in (tools,lift,link):
+            step.assert_not_called()
+        self.assertFalse((self.output/"TrashCanGame.exe").exists())
 
     def test_failed_switch_invalidates_configuration(self):
         self.run_build(regions.EU)
         with self.assertRaisesRegex(RuntimeError,"interrupted"):
             self.run_build(regions.JP,fail=True)
         self.assertFalse((self.output/"configured.sha256").exists())
-        self.assertEqual((self.output/"TrashCanPlayer.exe").read_text(),regions.EU)
+        self.assertEqual((self.output/"TrashCanGame.exe").read_text(),regions.EU)
         self.run_build(regions.EU)
         self.assertIn("--fresh",self.calls[-2])

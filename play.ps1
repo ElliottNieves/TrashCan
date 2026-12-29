@@ -13,7 +13,7 @@ param([switch]$TemplateRenderer,[switch]$XInputOnly,[switch]$Diagnostics,[switch
       [ValidateRange(1,12)][int]$JobLanes=10)
 $ErrorActionPreference='Stop'
 if(($HdArt -and $LineArt) -or ($Enhanced -and ($HdArt -or $LineArt))){throw 'Choose only one UI pack.'}
-if (!$CheckLaunch -and (Get-Process -Name TrashCanPlayer,TPPractice -ErrorAction SilentlyContinue)) {
+if (!$CheckLaunch -and (Get-Process -Name TrashCanGame,TrashCanPlayer,TPPractice -ErrorAction SilentlyContinue)) {
     throw 'TrashCan is already running. Switch to the existing window.'
 }
 # Only the host display changes. The guest and simulation remain paced.

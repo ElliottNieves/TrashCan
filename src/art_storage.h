@@ -1,7 +1,7 @@
 #pragma once
 /* Version 1 contains raw RGBA. Version 2 uses the kit's existing libdeflate
  * with a zlib wrapper, including its Adler-32 check. Read into the final
- * upload or warm cache allocation. No filesystem writes in the player. */
+ * upload or warm cache allocation. No filesystem writes in the game. */
 typedef struct { char magic[8]; u32 w,h; } tp_art_header;
 _Static_assert(sizeof(tp_art_header)==16, "Expected Windows LE 16-byte header");
 

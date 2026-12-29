@@ -27,7 +27,7 @@ BINS = {"bin/"+name for name in (
 )}
 
 
-# Only the libraries used by the Clang driver and the player. In particular,
+# Only the libraries used by the Clang driver and the game. In particular,
 # no profiling library, auxiliary GNU tools or binaries for other targets.
 LIBS = {"x86_64-w64-mingw32/lib/lib"+name+".a" for name in (
     "c++", "c++abi", "unwind", "mingw32", "moldname", "mingwex", "msvcrt", "ucrt",

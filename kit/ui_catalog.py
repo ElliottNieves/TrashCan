@@ -1,4 +1,4 @@
-"""Choose UI textures by group and name. Compute the player's exact guest-byte key."""
+"""Choose UI textures by group and name. Compute the game's exact guest-byte key."""
 import hashlib
 import re
 import struct
