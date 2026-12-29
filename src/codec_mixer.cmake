@@ -5,7 +5,12 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(mix_out "${CMAKE_CURRENT_BINARY_DIR}/tp_mix")
     set(mix_gen "${CMAKE_CURRENT_LIST_DIR}/codec_mixer.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mix_gen}")
-    execute_process(COMMAND python -B "${mix_gen}" "${mix_dir}" "${mix_out}"
+    set(mix_variant "")
+    if(TP_EASTERN_RELEASE)
+        set(mix_variant --eastern)
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/native_atrac.cpp" APPEND PROPERTY COMPILE_DEFINITIONS TP_EASTERN_RELEASE)
+    endif()
+    execute_process(COMMAND python -B "${mix_gen}" "${mix_dir}" "${mix_out}" ${mix_variant}
         RESULT_VARIABLE mix_status OUTPUT_VARIABLE mix_id OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_VARIABLE mix_error)
     if(mix_status EQUAL 0)

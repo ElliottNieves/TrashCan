@@ -13,6 +13,7 @@ import tempfile
 import zlib
 
 import game_input
+import regions
 
 # PS3 language, texture suffix, model-description suffix, manual directory
 LANGUAGES = {
@@ -173,16 +174,27 @@ def install_file(path, source, replacement=None):
             tmp.unlink(missing_ok=True)
 
 
+# The European executable has a language picker. Swapping US and French
+# keys there would turn the native French menu back into US English.
+def text_override(base,lang):
+    if base==regions.US:
+        return lang
+    return "en"
+
 def prepare(root, base, art, lang):
-    if base not in game_input.REGIONS or art not in game_input.EDITION_INFO or lang not in LANGUAGES:
+    if base not in regions.PROFILES or art not in game_input.EDITION_INFO or lang not in LANGUAGES:
         raise ValueError("Unknown game edition or UI language.")
     if art != base and not game_input.has_art(root,art):
         raise ValueError("Add the selected game edition in Assets first.")
     original = root/"original"/base
     assets = root/"original"/art.split("-",1)[0]
-    if not (assets/"USRDIR/EBOOT.elf").is_file():
+    if (not (assets/"USRDIR/EBOOT.elf").is_file() or
+            regions.RELEASES[base]["pack"]!=regions.RELEASES[assets.name]["pack"]):
         assets = original
-    local = root/".local"/"NPUA80247"
+    western=base in (regions.US,regions.EU)
+    override=text_override(base,lang)
+    local = root/".local"/base
+    manifest=game_input.DATA if western else regions.PACKS[base]
     game = local/"run/dev_hdd0/game"/base
     runtime = game.resolve()
     if not runtime.is_relative_to(root.resolve()/".local") or runtime.is_relative_to((root/"original").resolve()):
@@ -191,7 +203,7 @@ def prepare(root, base, art, lang):
         raise ValueError("Missing the verified game files. Run setup again.")
     stamp = local/("presentation-"+base+".json")
     version = hashlib.sha256(Path(__file__).read_bytes()+Path(game_input.__file__).read_bytes()+
-                             Path(game_input.__file__).with_name("pack.json").read_bytes()).hexdigest()
+                             (regions.ROOT/regions.RELEASES[base]["pack"]).read_bytes()).hexdigest()
     choice = [base,art,lang,version,assets.name]
     last = {}
     if stamp.is_file():
@@ -207,14 +219,14 @@ def prepare(root, base, art, lang):
     prior=last.get("changed",{})
     metadata=("PARAM.SFO","ICON0.PNG","USRDIR/EBOOT.elf")
     if last and previous==choice and all((game/key).is_file() for key in metadata) and all(
-            (game/data/key).is_file() for key in game_input.DATA):
+            (game/data/key).is_file() for key in manifest):
         return
     # Publish the new stamp last. An interrupted update leaves no stamp and
     # is rebuilt from the clean import on the next start.
     stamp.unlink(missing_ok=True)
     changed={}
     same_text=last and previous[2]==lang
-    for key, (size,digest) in game_input.DATA.items():
+    for key, (size,digest) in manifest.items():
         # The build ID, executable, save template and game metadata stay
         # together. Select only data files from a second complete installation.
         src = (assets if key.startswith("__Comp__/") else original)/data/key
@@ -229,19 +241,16 @@ def prepare(root, base, art, lang):
             continue
         if not dst.resolve().is_relative_to(runtime):
             raise ValueError("Invalid data destination.")
-        needs_text = lang!="en" and (key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX)
-        needs_model = key==TITLE and art in MODELS
+        needs_text = override!="en" and (key.endswith(("_Tex.sdat","_Res.sdat")) or key==INDEX)
+        needs_model = western and key==TITLE and art in MODELS
         if not (needs_text or needs_model or key in prior or not last) and dst.is_file():
-            continue
-        if key in ("__RAW__/ICON0.PNG","__RAW__/PIC1.PNG") and base!=game_input.US:
-            install_file(dst,src)
             continue
         if src.stat().st_size!=size:
             raise ValueError("Changed game file. Run setup again for "+key)
         blob=bytearray(src.read_bytes())
         if hashlib.sha256(blob).hexdigest()!=digest:
             raise ValueError("Game data no longer matches the installed profile: "+key)
-        updates=adapt(blob,key,art,lang) if needs_text or needs_model else 0
+        updates=adapt(blob,key,art,override) if needs_text or needs_model else 0
         if updates:
             changed[key]=updates
         if updates or key in prior or not last or not dst.is_file():
@@ -259,6 +268,15 @@ def prepare(root, base, art, lang):
 if __name__=="__main__":
     import sys
     try:
-        prepare(Path(__file__).resolve().parents[1],*sys.argv[1:])
+        root=Path(__file__).absolute().parents[1]
+        base,art,lang=sys.argv[1:]
+        if base not in regions.PROFILES:
+            raise ValueError("Unknown native build profile.")
+        expected=regions.RELEASES[base]["elf"][1]
+        if game_input.toolchain.sha(root/"original"/base/"USRDIR/EBOOT.elf")!=expected:
+            raise ValueError("The installed executable changed. Run setup again.")
+        prepare(root,base,art,lang)
+        if game_input.toolchain.sha(root/".local"/base/"run/dev_hdd0/game"/base/"USRDIR/EBOOT.elf")!=expected:
+            raise ValueError("Unexpected runtime executable. Run setup again.")
     except Exception as exc:
         sys.exit("Game assets: "+str(exc))

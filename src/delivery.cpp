@@ -9,7 +9,7 @@ extern "C" unsigned cellGcm_flip_request_count();
 static unsigned detail_start(){
     const char *s=std::getenv("TP_DETAIL_FIRST");
     unsigned n=s?unsigned(std::atoi(s)):0;
-    return n>=1404 && n<=11960?n:1800u;
+    return n>=4 && n<=11960?n:1800u;
 }
 extern "C" const unsigned tp_detail_first=detail_start();
 namespace {

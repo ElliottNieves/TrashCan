@@ -66,11 +66,15 @@ class PresentationTest(unittest.TestCase):
             with zipfile.ZipFile(archive,"w") as f:
                 f.writestr("sample/PARAM.SFO",b"metadata")
                 f.writestr("sample/ICON0.PNG",b"art")
-            with game_input.source(archive) as src:
-                self.assertIsNotNone(src.item("ICON0.PNG"))
-                self.assertIsNone(src.item("USRDIR/EBOOT.elf"))
-                with self.assertRaises(ValueError):
-                    game_input.art_files(src)
+            from discovery import Collection
+            with Collection() as scan, self.assertRaisesRegex(ValueError,"recognised"):
+                scan.scan([archive])
+
+    def test_native_language_selection(self):
+        self.assertEqual(p.text_override(game_input.US,"fr"),"fr")
+        for title in ("NPEA00122","NPHA80058","NPJA00042"):
+            # No US texture key swaps in the other releases.
+            self.assertEqual(p.text_override(title,"fr"),"en")
 
     def test_bad_input(self):
         with self.assertRaises(ValueError):

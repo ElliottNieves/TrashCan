@@ -58,8 +58,9 @@ internal sealed partial class Launcher {
     }
     Slider zone,strength;
     void StyleChoice(ComboBox c){
-        c.Template=rates.Template;c.ItemContainerStyle=rates.ItemContainerStyle;
-        c.Foreground=rates.Foreground;c.FontWeight=FontWeights.SemiBold;c.Cursor=Cursors.Hand;
+        var template=rates??Find<ComboBox>("rates");
+        c.Template=template.Template;c.ItemContainerStyle=template.ItemContainerStyle;
+        c.Foreground=template.Foreground;c.FontWeight=FontWeights.SemiBold;c.Cursor=Cursors.Hand;
         c.MaxDropDownHeight=330;
     }
     void InitControls(){

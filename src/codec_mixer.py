@@ -72,7 +72,7 @@ def kernels(addr, raw, cond):
     return "\n".join(code)
 
 
-def bind_native_mixer(source):
+def bind_native_mixer(source,sites=(0x5D84,0x5F4C,0x5F60,0x7158,0x5F68)):
     # Inside the digest-checked generated mixer, retain the task's original
     # request/acknowledgement sequence around the old overlay transfer.
     lines=source.splitlines(keepends=True)
@@ -82,15 +82,12 @@ def bind_native_mixer(source):
             raise ValueError(f"Unexpected mixer site {addr:x}")
         return indexes[0]
 
-    start=linked(0x5D84)
-    unlock=linked(0x5F4C)
-    init=linked(0x5F60)
-    call=linked(0x7158)
+    start,unlock,init,call=map(linked,sites[:4])
     if not start<unlock<init<call or 'spu_indirect_branch' not in lines[call]:
         raise ValueError("Unexpected mixer call sequence")
     # Skip the load, release the original lock and return through the original epilogue.
     epilogue=lines[init+3]
-    if "SPU_DIRECT(ctx, 0x5F68," not in epilogue:
+    if f"SPU_DIRECT(ctx, 0x{sites[4]:X}," not in epilogue:
         raise ValueError("Missing mixer epilogue")
     lines[start]+= ''.join(lines[unlock-2:unlock+1])+epilogue
     lines[init]=''
@@ -129,9 +126,18 @@ def generate(source):
 
 
 if __name__ == "__main__":
-    folder, out = map(Path, sys.argv[1:])
-    src = folder / IMAGE / "spu_recomp.c"
-    clone, functions = generate(src.read_text())
+    folder, out = map(Path, sys.argv[1:3])
+    eastern = sys.argv[3:]==["--eastern"]
+    if eastern:
+        IMAGE = "spu_2d7d3e93dc38cf21c36f8a907c207da4f02a47c74b3441857904aa1a32d2af6f"
+    source=(folder/IMAGE/"spu_recomp.c").read_text(encoding="utf8")
+    if eastern:
+        if sha256(source.encode()).hexdigest()!="6906c1292b0374f63628774f05dc16a6e79eca2b31fcf785fb2393c2bc595469":
+            raise ValueError("Unreviewed eastern mixer source")
+        clone=bind_native_mixer(source,(0x700C,0x71D4,0x71E8,0x8198,0x71F0))
+        functions=""
+    else:
+        clone, functions = generate(source)
     out.mkdir(parents=True, exist_ok=True)
     for filename, data in [("tp_mixer.c",clone), ("tp_mixer.inc",functions)]:
         dst = out / filename

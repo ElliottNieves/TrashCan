@@ -121,13 +121,15 @@ internal sealed partial class Launcher {
         if(focusMode.SelectedIndex==1)args+=" -NoBlur";
         if(On("shadows"))args+=" -HighShadows";
         if(On("skipIntro"))args+=" -SkipIntro";
-        if(On("drops"))args+=" -UnlimitedDrops";
-        if(On("boss"))args+=" -BossAssist";
-        if(On("smash"))args+=" -BreakOnLanding";
-        if(On("burn"))args+=" -PersistentFire";
-        if(On("rot"))args+=" -DryDecomposition";
-        if(On("protect"))args+=" -InvincibleMottainai";
-        if(On("reach"))args+=" -UnlimitedMottainaiReach";
+        if(!Experimental(buildEdition)){
+            if(On("drops"))args+=" -UnlimitedDrops";
+            if(On("boss"))args+=" -BossAssist";
+            if(On("smash"))args+=" -BreakOnLanding";
+            if(On("burn"))args+=" -PersistentFire";
+            if(On("rot"))args+=" -DryDecomposition";
+            if(On("protect"))args+=" -InvincibleMottainai";
+            if(On("reach"))args+=" -UnlimitedMottainaiReach";
+        }
         if(On("xbox"))args+=" -XInputOnly";
         if(On("rumble"))args+=" -Rumble";
         return args;
@@ -265,7 +267,29 @@ internal sealed partial class Launcher {
            !next.Command().Contains("-SkipIntro"))throw new Exception("Next launch lost live settings "+ready);
         next.w.Close();
     }
+    void TestImportChoices(){
+        var first=new Launcher(settings,true);
+        try{
+            first.sources=MergePaths(new[]{home},new[]{home,At("revision.txt")});
+            first.UpdateSelection();
+            first.checking=true;
+            first.preferredBuild=editions[1];
+            first.Step("Buildable "+string.Join(" ",editions));
+            var box=first.Find<ComboBox>("buildChoice");
+            if(box.Visibility!=Visibility.Visible || box.SelectedIndex!=1 || first.sources.Length!=2)
+                throw new Exception("Multiple edition selection");
+            box.SelectedIndex=2;
+            if(first.preferredBuild!=editions[2])throw new Exception("Change of build edition");
+            first.checking=false;
+            first.validated=true;
+            first.UpdateBuildButton();
+            first.Find<Button>("clearSelection").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(first.sources.Length!=0 || first.validated || first.Find<Button>("play").IsEnabled ||
+               box.Visibility!=Visibility.Collapsed)throw new Exception("Clear import");
+        }finally{first.checking=false;first.w.Close();}
+    }
     void Test(bool sync){
+        TestImportChoices();
         if(File.Exists(settings))throw new Exception("Startup changed preferences");
         w.ShowActivated=false;w.ShowInTaskbar=false;w.Opacity=0;
         w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-16000;w.Top=-16000;
@@ -488,7 +512,7 @@ internal sealed partial class Launcher {
         reopened.w.Close();
         File.WriteAllText(Here(@".local\launcher-check.log"),output+practice+extras);
         File.WriteAllText(Here(@".local\launcher-test.log"),"PASS "+ratios.Sum(a=>a.Count)+
-            " resolutions, "+installedEditions.Count+" artwork choices, language, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
+            " resolutions, multi-edition setup, "+installedEditions.Count+" artwork choices, language, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
             (sync?" In-game changes, launcher refresh, simultaneous edits and next launch passed.":""));
     }
     [STAThread] static int Main(string[] args){
@@ -506,8 +530,8 @@ internal sealed partial class Launcher {
                 return 0;
             }
             Directory.CreateDirectory(local);
-            if(args.Length==2 && args[0]=="--setup"){
-                Install(args[1],s=>{});
+            if(args.Length>=2 && (args[0]=="--setup" || args[0]=="--inspect")){
+                Install(args[1],s=>{},args[0]=="--inspect",null,false,args.Skip(2).ToArray());
                 return 0;
             }
             app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -526,7 +550,7 @@ internal sealed partial class Launcher {
             if(!setup)launcher.WatchSettings();
             return app.Run(launcher.w);
         }catch(Exception ex){
-            if(test || args.Contains("--setup") || args.Contains("--check"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@".local\launcher-test.log"),ex.ToString());
+            if(test || args.Contains("--inspect") || args.Contains("--setup") || args.Contains("--check"))File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@".local\launcher-test.log"),ex.ToString());
             else MessageBox.Show(ex.Message,"TrashCan");
             return 1;
         }

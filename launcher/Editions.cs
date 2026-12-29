@@ -16,6 +16,7 @@ internal sealed partial class Launcher {
     ComboBox gameAssets,gameLanguage;
     readonly List<string> installedEditions=new List<string>();
     string buildEdition;
+    static bool Experimental(string id){return id=="NPJA00042" || id=="NPHA80058";}
     string SelectedEdition {get{return installedEditions[gameAssets.SelectedIndex];}}
     string SelectedLanguage {get{return languageCodes[gameLanguage.SelectedIndex];}}
 
@@ -48,7 +49,7 @@ internal sealed partial class Launcher {
     static string BuildEdition(){
         var marker=At(@".local\build-edition.txt");
         // Only installations predating the marker need a default.
-        if(!File.Exists(marker))return editions.FirstOrDefault(HasEdition);
+        if(!File.Exists(marker))return HasEdition(editions[0])?editions[0]:null;
         var id=File.ReadAllText(marker).Trim();
         return editions.Contains(id) && HasEdition(id)?id:null;
     }
@@ -56,15 +57,34 @@ internal sealed partial class Launcher {
         gameAssets=Find<ComboBox>("gameAssets");
         gameLanguage=Find<ComboBox>("gameLanguage");
         StyleChoice(gameAssets);StyleChoice(gameLanguage);
-        foreach(var name in languageNames)gameLanguage.Items.Add(name);
         buildEdition=BuildEdition();
+        foreach(var name in languageNames)gameLanguage.Items.Add(name);
+        if(Experimental(buildEdition)){
+            Find<TextBlock>("cheatsTitle").Text="CHEATS   ·   Unavailable for this edition";
+            Find<StackPanel>("cheatsPane").IsEnabled=false;
+        }
         RefreshEditions();
         gameAssets.SelectionChanged+=(s,e)=>ShowEdition();
         gameLanguage.SelectionChanged+=(s,e)=>{
             if(gameLanguage.SelectedIndex<0)return;
-            Find<TextBlock>("languageInfo").Text=SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
+            Find<TextBlock>("languageInfo").Text=buildEdition!="NPUA80247"?
+                "Sets the system language for this edition. The game may ask you to choose a language or use its own default.":
+                SelectedLanguage=="ko" || SelectedLanguage=="zh-t"?
                 "Includes descriptions and manual pages. Many prompts remain in English.":
                 "Applies on the next launch. Missing translations use the game’s original text.";
+        };
+        Find<Button>("openSetup").Click+=delegate{
+            if(checking || !Find<Button>("play").IsEnabled)return;
+            try{
+                if(System.Diagnostics.Process.GetProcessesByName("TrashCanPlayer").Length!=0)
+                    throw new IOException("Close the running game before opening setup.");
+                var setup=new Launcher(settings,true);
+                setup.w.Show();
+                Application.Current.MainWindow=setup.w;
+                w.Close();
+            }catch(Exception ex){
+                Find<TextBlock>("editionStatus").Text=ex.Message;
+            }
         };
         Find<Button>("addEdition").Click+=async (s,e)=>{
             using(var picker=new System.Windows.Forms.FolderBrowserDialog{
@@ -73,8 +93,15 @@ internal sealed partial class Launcher {
             }
         };
         Find<Button>("addArchives").Click+=async (s,e)=>{
-            var picker=new Microsoft.Win32.OpenFileDialog{Filter="Game archives|*.zip",CheckFileExists=true,Multiselect=true};
-            if(picker.ShowDialog(w)==true)await AddEditions(picker.FileNames);
+            var files=PickGameFiles();
+            if(files.Length!=0)await AddEditions(files);
+        };
+        Find<Button>("clearAdditions").Click+=delegate{
+            pending=new string[0];
+            ShowElement("clearAdditions",false);
+            var text=Find<TextBlock>("editionStatus");
+            text.Text="Drop files, folders or ZIPs here. You can add more in stages.";
+            text.ToolTip=null;
         };
         var pane=Find<StackPanel>("assetsPane");
         pane.AllowDrop=true;
@@ -140,22 +167,28 @@ internal sealed partial class Launcher {
         var id=SelectedEdition;
         PaintEdition(id,Artwork(id));
         Find<TextBlock>("assetInfo").Text=!gameAssets.IsEnabled?"Add another edition to unlock the artwork selector.":
-            HasEdition(id.Split('-')[0])?"Uses the selected edition’s game files and title art.":"Title artwork only. Other game files come from the installed game.";
+            Experimental(buildEdition)?"Launcher artwork only. The game uses the installed edition’s own data.":
+            HasEdition(id.Split('-')[0]) && editions.Take(2).Contains(id)?"Uses the selected edition’s game files and title art.":"Title artwork only. Other game files come from the installed game.";
     }
+    string[] pending=new string[0];
     async Task AddEditions(params string[] paths){
         if(checking || !Find<Button>("play").IsEnabled)return;
+        pending=MergePaths(pending,paths);
+        if(pending.Length==0)return;
         checking=true;
+        ShowElement("clearAdditions",false);
         var status=Find<TextBlock>("editionStatus");
         Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=false;
         status.Text="Checking game files…";
         status.ToolTip=null;
         try{
-            await Task.Run(()=>Install(paths[0],s=>{},false,null,true,paths.Skip(1).ToArray()));
+            await Task.Run(()=>Install(pending[0],s=>{},false,null,true,pending.Skip(1).ToArray()));
+            pending=new string[0];
             var selected=Profile();
             RefreshFields(()=>{RefreshEditions();LoadEditions(selected);});
             status.Text=gameAssets.IsEnabled?gameAssets.Items.Count+" artwork options available. Choose one above to preview it.":
                 "This edition is already installed.";
         }catch(Exception ex){status.Text=ex.Message;status.ToolTip=ex.Message;}
-        finally{checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;}
+        finally{ShowElement("clearAdditions",pending.Length!=0);checking=false;Find<Button>("addArchives").IsEnabled=Find<Button>("addEdition").IsEnabled=Find<Button>("play").IsEnabled=true;}
     }
 }

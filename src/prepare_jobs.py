@@ -1,4 +1,4 @@
-"""Check the complete US 01.00 SPURS job table against the local manifest."""
+"""Check the selected 01.00 SPURS job table against the local manifest."""
 import struct
 import json
 from pathlib import Path
@@ -16,7 +16,7 @@ def check_table(data, jobs):
     named = sorted((int(loc,16), int(Path(key).stem.split('_')[-1]))
                    for key,loc in jobs.items())
     if expected != named:
-        raise ValueError('SPURS job manifest differs from the US 01.00 table')
+        raise ValueError('SPURS job manifest differs from the selected 01.00 table')
 
 
 def prepare(elf, out):

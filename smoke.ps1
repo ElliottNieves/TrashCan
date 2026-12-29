@@ -11,9 +11,6 @@ $ErrorActionPreference='Stop'
 if(($HdArt -and $LineArt) -or ($Enhanced -and ($HdArt -or $LineArt))){throw 'Choose only one UI pack.'}
 $env:TP_WORK_DIR=$null
 if($RecordWork -and !($Pose60 -and $LiveEngine -and $Interactive)){throw 'Use play.ps1 -Pose60 -RecordWork'}
-$base = "$PSScriptRoot\.local\NPUA80247"
-$run = "$base\run"
-$vfs = "$run\dev_hdd0"
 $installed = "$PSScriptRoot\.local\build-edition.txt"
 $edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}elseif(Test-Path -LiteralPath $installed){(Get-Content -Raw -LiteralPath $installed).Trim()}else{'NPUA80247'}
 $art=if($env:TP_GAME_ASSETS){$env:TP_GAME_ASSETS}else{$edition}
@@ -21,10 +18,13 @@ if(!$env:PS3_LANG){$env:PS3_LANG='en'}
 if(Get-Process -Name TrashCanPlayer -ErrorAction SilentlyContinue){throw 'Close the running game before launching again.'}
 & "$PSScriptRoot\.tools\python\python.exe" -B -X utf8 "$PSScriptRoot\kit\presentation.py" $edition $art $env:PS3_LANG
 if($LASTEXITCODE){throw 'Could not prepare game assets. Check the installed editions in Assets.'}
+$env:TP_BUILD_EDITION=$edition
+$base = "$PSScriptRoot\.local\$edition"
+$run = "$base\run"
+$vfs = "$run\dev_hdd0"
 $game = "$vfs\game\$edition"
 $elf = "$game\USRDIR\EBOOT.elf"
 if (!(Test-Path -LiteralPath $elf -PathType Leaf)){throw "Missing game executable $elf"}
-if ((Get-FileHash -LiteralPath $elf).Hash -ne '59863797fa4337715885994836bfe34a2e4b9ec6a171638f68d75b61b842d6f1') {throw 'Unexpected ELF build'}
 $env:SPU_DUMP_MISS=if($CaptureJobs){(New-Item -ItemType Directory -Force "$base/jobs").FullName}else{$null}
 $env:TP_EDGE_TEST=if($Edge){'1'}else{$null}
 $env:TP_ZERO_LABELS=if($ZeroLabels){'1'}else{$null}

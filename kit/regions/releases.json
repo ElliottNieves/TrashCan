@@ -1,0 +1,30 @@
+{
+  "NPUA80247": {
+    "elf": [
+      8806736,
+      "59863797fa4337715885994836bfe34a2e4b9ec6a171638f68d75b61b842d6f1"
+    ],
+    "pack": "pack.json"
+  },
+  "NPEA00122": {
+    "elf": [
+      8873776,
+      "1909fde3de520a562184655ead636a5f49a334d7273ee7f090ad8e248f638a29"
+    ],
+    "pack": "pack.json"
+  },
+  "NPJA00042": {
+    "elf": [
+      8737856,
+      "f737e104aafb581f80d979c1b77e783eb12e68a75a18ec5393e91dc92082e405"
+    ],
+    "pack": "regions/NPJA00042-pack.json"
+  },
+  "NPHA80058": {
+    "elf": [
+      8737904,
+      "32956983ce74bec13e05b3976326fa8a913ae76b6dca33280f9ae116ae86251f"
+    ],
+    "pack": "regions/NPHA80058-pack.json"
+  }
+}

@@ -1,6 +1,8 @@
 # Preserve generated sources separately from compiled blobs. New play sessions
 # contribute on the next launch. Never import anything from benchmark scratch.
-$root = "$PSScriptRoot\.local\NPUA80247"
+$edition=if($env:TP_BUILD_EDITION){$env:TP_BUILD_EDITION}else{'NPUA80247'}
+if($edition -notin @('NPUA80247','NPEA00122','NPJA00042','NPHA80058')){throw 'Unknown build edition'}
+$root = "$PSScriptRoot\.local\$edition"
 $bank = "$root\shader-bank-v2"
 $cache = "$root\run\scratch\rsx_shader_cache_v2"
 $env:TP_SHADER_BANK = $null

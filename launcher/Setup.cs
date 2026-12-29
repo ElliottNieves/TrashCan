@@ -39,7 +39,7 @@ internal sealed partial class Launcher {
         }
         return true;
     }
-    static void Install(string path, Action<string> status, bool inspect=false, string elf=null, bool assetsOnly=false, string[] additional=null) {
+    static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null) {
         if(!Directory.Exists(path) && !File.Exists(path))throw new IOException("Choose your game folder or ZIP.");
         if(!Environment.Is64BitOperatingSystem)throw new PlatformNotSupportedException("Windows x64 is required.");
         if(home.Length>90 || home.IndexOf(';')!=-1)
@@ -72,38 +72,46 @@ internal sealed partial class Launcher {
                 return "\""+full+(full.EndsWith("\\")?".":"")+"\"";
             };
             string args="-B -u -X utf8 kit/build.py "+quote(path);
-            if(additional!=null)foreach(var item in additional)args+=" "+quote(item);
-            if(inspect)args+=" --inspect --preview";
-            if(assetsOnly)args+=" --add-assets";
-            if(elf!=null)args+=" --elf "+quote(elf);
-            var proc=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),args){
-                WorkingDirectory=home, CreateNoWindow=true,UseShellExecute=false,
-                RedirectStandardError=true,RedirectStandardOutput=true,
-                StandardOutputEncoding=Encoding.UTF8, StandardErrorEncoding=Encoding.UTF8
-            };
-            proc.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
-            string reason=null;
-            using(var file=new StreamWriter(log,false,new UTF8Encoding(false)))
-            using(var p=new Process{StartInfo=proc}){
-                DataReceivedEventHandler read=delegate(object sender,DataReceivedEventArgs e){
-                    var line=e.Data;
-                    if(line==null)return;
-                    lock(file){
-                        file.WriteLine(line);
-                        if(line.StartsWith("Setup failed. "))reason=line.Length>220?"The build stopped. See the local setup log.":line;
-                        if(line.StartsWith("Preview ")||line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
-                           line.StartsWith("Matching ")||line.StartsWith("Translating ")||line.StartsWith("Compiling ")||
-                           line.StartsWith("Build complete")||line.StartsWith("  ... emitting ")||
-                           (line.StartsWith("[") && line.Contains("] Building "))){
-                            file.Flush();
-                            status(line.Contains("] Building ")?"Compiling "+line.Split(']')[0].TrimStart('['):line);
-                        }
-                    }
+            // A multi-select of a whole DATA_PACK can exceed the Windows command line limit.
+            string list=null;
+            try{
+                if(additional!=null && additional.Length>0){
+                    list=At(@".local\inputs-"+Guid.NewGuid().ToString("N")+".txt");
+                    File.WriteAllLines(list,additional.Select(Path.GetFullPath),new UTF8Encoding(false));
+                    args+=" --file-list "+quote(list);
+                }
+                if(inspect)args+=" --inspect --preview";
+                if(assetsOnly)args+=" --add-assets";
+                if(preferred!=null && editions.Contains(preferred))args+=" --edition "+preferred;
+                var proc=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),args){
+                    WorkingDirectory=home, CreateNoWindow=true,UseShellExecute=false,
+                    RedirectStandardError=true,RedirectStandardOutput=true,
+                    StandardOutputEncoding=Encoding.UTF8, StandardErrorEncoding=Encoding.UTF8
                 };
-                p.OutputDataReceived+=read;p.ErrorDataReceived+=read;
-                p.Start();p.BeginErrorReadLine();p.BeginOutputReadLine();p.WaitForExit();
-                if(p.ExitCode!=0)throw new IOException(reason??"Setup could not finish. Open the local setup log for details.");
-            }
+                proc.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
+                string reason=null;
+                using(var file=new StreamWriter(log,false,new UTF8Encoding(false)))
+                using(var p=new Process{StartInfo=proc}){
+                    DataReceivedEventHandler read=delegate(object sender,DataReceivedEventArgs e){
+                        var line=e.Data;
+                        if(line==null)return;
+                        lock(file){
+                            file.WriteLine(line);
+                            if(line.StartsWith("Setup failed. "))reason=line.Length>220?"The build stopped. See the local setup log.":line;
+                            if(line.StartsWith("Buildable ")||line.StartsWith("Preview ")||line.StartsWith("Detected ")||line.StartsWith("Verified ")||line.StartsWith("Checking ")||line.StartsWith("Preparing ")||
+                               line.StartsWith("Matching ")||line.StartsWith("Translating ")||line.StartsWith("Compiling ")||
+                               line.StartsWith("Build complete")||line.StartsWith("  ... emitting ")||
+                               (line.StartsWith("[") && line.Contains("] Building "))){
+                                file.Flush();
+                                status(line.Contains("] Building ")?"Compiling "+line.Split(']')[0].TrimStart('['):line);
+                            }
+                        }
+                    };
+                    p.OutputDataReceived+=read;p.ErrorDataReceived+=read;
+                    p.Start();p.BeginErrorReadLine();p.BeginOutputReadLine();p.WaitForExit();
+                    if(p.ExitCode!=0)throw new IOException(reason??"Setup could not finish. Open the local setup log for details.");
+                }
+            }finally{if(list!=null)File.Delete(list);}
             if(inspect || assetsOnly)return;
             if(!File.Exists(At(@"build-probe\TrashCanPlayer.exe")))throw new IOException("Build output is missing.");
             InstallScripts();
@@ -126,7 +134,9 @@ internal sealed partial class Launcher {
         }
     }
     bool settingUp, checking, validated;
-    string source, customElf;
+    string[] sources=new string[0];
+    string[] candidates=new string[0];
+    string preferredBuild;
     void ShowElement(string name, bool visible){
         Find<FrameworkElement>(name).Visibility=visible?Visibility.Visible:Visibility.Collapsed;
     }
@@ -155,18 +165,29 @@ internal sealed partial class Launcher {
             }
         };
         Find<Button>("pickFile").Click+=delegate{
-            string file=Pick("Game files|*.zip;PARAM.SFO;EBOOT.elf;EBOOT.BIN|Identify a PS3 package|*.pkg|All files|*.*");
-            if(file!=null)SelectGame(file);
+            var files=PickGameFiles();
+            if(files.Length!=0)SelectGame(files);
         };
-        Find<Button>("pickElf").Click+=delegate{
-            if(customElf!=null)customElf=null;
-            else{
-                var file=Pick("Decrypted game executable|*.elf;EBOOT.BIN");
-                if(file==null)return;
-                customElf=file;
+        Find<Button>("clearSelection").Click+=delegate{
+            sources=new string[0];
+            preferredBuild=null;
+            validated=false;
+            UpdateSelection();
+            ShowElement("setupArt",true);
+            ShowElement("editionBadge",false);
+            Find<TextBlock>("region").Text="Add files from as many locations as needed";
+            Find<ProgressBar>("buildProgress").Value=0;
+            Feedback("Waiting for your game files.");
+            UpdateBuildButton();
+        };
+        var choice=Find<ComboBox>("buildChoice");
+        StyleChoice(choice);
+        choice.SelectionChanged+=(s,e)=>{
+            if(choice.SelectedIndex>=0){
+                preferredBuild=candidates[choice.SelectedIndex];
+                PreviewEdition(preferredBuild);
+                if(!checking)UpdateBuildButton();
             }
-            Find<Button>("pickElf").Content=customElf==null?"Use a separate EBOOT.elf":"Remove separate executable";
-            CheckSelection();
         };
         w.AllowDrop=true;
         w.DragOver+=(s,e)=>{
@@ -181,27 +202,50 @@ internal sealed partial class Launcher {
         };
         w.Closing+=(s,e)=>{if(checking)e.Cancel=true;};
         UpdateBuildButton();
-        var primary=BuildEdition();
+        var primary=preferredBuild=BuildEdition();
         var previous=editions.OrderBy(id=>id==primary?0:1).Select(id=>At(@"original\"+id)).Where(folder=>File.Exists(Path.Combine(folder,@"USRDIR\EBOOT.elf"))).ToArray();
         if(previous.Length>0){
             Find<TextBlock>("setupTitle").Text="Update your build";
             w.Loaded+=delegate{SelectGame(previous);};
         }
     }
-    string Pick(string filter){
-        var picker=new Microsoft.Win32.OpenFileDialog{Filter=filter,CheckFileExists=true,Multiselect=false};
-        return picker.ShowDialog(w)==true?picker.FileName:null;
+    string[] PickGameFiles(){
+        var picker=new Microsoft.Win32.OpenFileDialog{
+            Title="Add game files, a separate executable or ZIP archives",
+            Filter="All files (including files without extensions)|*.*|ZIP archives|*.zip|Game executables|*.elf;*.bin",
+            CheckFileExists=true,Multiselect=true};
+        return picker.ShowDialog(w)==true?picker.FileNames:new string[0];
     }
-    string[] sources;
+    static string[] MergePaths(string[] old,string[] added){
+        return old.Concat(added).Where(path=>File.Exists(path)||Directory.Exists(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+    void UpdateSelection(){
+        bool any=sources.Length!=0;
+        Find<Button>("pickFolder").Content=any?"Add folder":"Choose folder";
+        Find<Button>("pickFile").Content=any?"Add files":"Choose files";
+        Find<TextBlock>("sourcePath").Text=!any?"Drop folders, files or ZIPs here":sources.Length==1?sources[0]:sources.Length+" files or folders selected";
+        Find<TextBlock>("sourcePath").ToolTip=any?string.Join("\n",sources.Take(10))+(sources.Length>10?"\n…":""):null;
+        Find<ComboBox>("buildChoice").Items.Clear();
+        candidates=new string[0];
+        ShowElement("buildChoice",false);
+    }
     void SelectGame(params string[] selected){
         if(checking || !settingUp)return;
-        sources=selected;
-        source=selected[0];
-        customElf=null;
-        Find<Button>("pickElf").Content="Use a separate EBOOT.elf";
-        Find<TextBlock>("sourcePath").Text=selected.Length==1?source:selected.Length+" game folders or archives";
-        Find<TextBlock>("sourcePath").ToolTip=string.Join("\n",selected);
-        CheckSelection();
+        sources=MergePaths(sources,selected);
+        UpdateSelection();
+        validated=false;
+        if(sources.Length!=0)CheckSelection();
+        else{UpdateBuildButton();Feedback("Choose a local file or folder.",true);}
+    }
+    void PreviewEdition(string id){
+        if(!editions.Contains(id))return;
+        var path=At(@".local\preview\"+id+@"\ICON0.PNG");
+        if(!File.Exists(path))return;
+        PaintEdition(id,path);
+        ShowElement("setupArt",false);
+        ShowElement("editionBadge",true);
+        Find<TextBlock>("region").Text=regions[Array.IndexOf(editions,id)]+"   /   "+id;
     }
     void Feedback(string message,bool error=false){
         var text=Find<TextBlock>("buildStatus");
@@ -212,10 +256,12 @@ internal sealed partial class Launcher {
     void UpdateBuildButton(){
         if(!settingUp)return;
         Find<Button>("play").IsEnabled=!checking && validated;
-        Find<Button>("pickElf").IsEnabled=source!=null && !checking;
+        Find<Button>("clearSelection").IsEnabled=sources.Length!=0 && !checking;
         if(!checking){
             Find<TextBlock>("launchText").Text="Build";
-            if(validated)Feedback("Ready to build. The first build may take several minutes.");
+            if(validated)Feedback(Experimental(preferredBuild)?
+                "Experimental build. Startup verified. Gameplay and audio need testing. Cheats are unavailable.":
+                "Ready to build. The first build may take several minutes.");
         }
     }
     void Busy(bool busy,bool inspect){
@@ -232,18 +278,16 @@ internal sealed partial class Launcher {
     }
     void Step(string message){
         if(!settingUp || !checking)return;
+        if(message.StartsWith("Buildable ")){
+            var choice=Find<ComboBox>("buildChoice");
+            candidates=message.Substring(10).Split(' ').Where(editions.Contains).Distinct().ToArray();
+            foreach(var id in candidates)choice.Items.Add("Build   ·   "+regions[Array.IndexOf(editions,id)]+"   /   "+id+(Experimental(id)?"   ·   Preview":""));
+            ShowElement("buildChoice",candidates.Length>1);
+            if(candidates.Length>0)choice.SelectedIndex=Math.Max(0,Array.IndexOf(candidates,preferredBuild));
+            return;
+        }
         if(message.StartsWith("Preview ")){
-            var parts=message.Substring(8).Split(' ');
-            var id=parts[0];
-            if(!editions.Contains(id))return;
-            var path=At(@".local\preview\"+id+@"\ICON0.PNG");
-            if(File.Exists(path)){
-                PaintEdition(id,path);
-                ShowElement("setupArt",false);
-                ShowElement("editionBadge",true);
-                var count=parts.Length>1 && parts[1]!="1"?"   ·   "+parts[1]+" editions":"";
-                Find<TextBlock>("region").Text=regions[Array.IndexOf(editions,id)]+"   /   "+id+count;
-            }
+            PreviewEdition(message.Substring(8).Split(' ')[0]);
             return;
         }
         if(message.StartsWith("Detected ")){Find<TextBlock>("region").Text=message.Substring(9);return;}
@@ -262,14 +306,14 @@ internal sealed partial class Launcher {
         Feedback(message);
     }
     async void CheckSelection(){
-        if(checking || source==null)return;
+        if(checking || sources.Length==0)return;
         validated=false;
         ShowElement("setupArt",true);
         ShowElement("editionBadge",false);
         Find<TextBlock>("region").Text="Checking release…";
         Busy(true,true);
         try{
-            await Task.Run(()=>Install(source,Notify,true,customElf,false,sources.Skip(1).ToArray()));
+            await Task.Run(()=>Install(sources[0],Notify,true,null,false,sources.Skip(1).ToArray()));
             validated=true;
         }catch(Exception ex){
             if(Find<TextBlock>("region").Text=="Checking release…")Find<TextBlock>("region").Text="No supported game detected";
@@ -284,9 +328,13 @@ internal sealed partial class Launcher {
     }
     async void BuildGame(){
         if(!settingUp || checking || !validated)return;
+        if(Process.GetProcessesByName("TrashCanPlayer").Length!=0){
+            Feedback("Close the running game before building.",true);
+            return;
+        }
         Busy(true,false);
         try{
-            await Task.Run(()=>Install(source,Notify,false,customElf,false,sources.Skip(1).ToArray()));
+            await Task.Run(()=>Install(sources[0],Notify,false,preferredBuild,false,sources.Skip(1).ToArray()));
             FinishSetup();
         }catch(Exception ex){
             Busy(false,false);

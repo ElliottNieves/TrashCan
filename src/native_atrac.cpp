@@ -102,12 +102,21 @@ thread_local Bank bank;
 // store and window length. All event flags, mixing, routing and playback stay
 // under the control of the original translated task.
 extern "C" void tp_native_atrac(uint8_t* ls, unsigned samples) {
+#ifdef TP_EASTERN_RELEASE
+    const uint8_t* input=ls+0x12a00;
+    uint8_t* output=ls+0x1aa00;
+    uint8_t* state=ls+0x3cad0;
+    const uint32_t key=get32(ls+0x2ebb4);
+    const unsigned mode=get32(ls+0x2ee50);
+    const unsigned channels=ls[0x2eba1];
+#else
     const uint8_t* input=ls+0x13100;
     uint8_t* output=ls+0x1b100;
     uint8_t* state=ls+0x3c8d0;
     const uint32_t key=get32(ls+0x2f2b4);
     const unsigned mode=get32(ls+0x2f550);
     const unsigned channels=ls[0x2f2a1];
+#endif
     const unsigned width=mode==5 ? 152 : mode==6 ? 192 : mode==4 ? 96 : 0;
     const unsigned pos=get32(state);
     if (!width || channels<1 || channels>MaxChannels || (mode==4 && channels!=2) ||

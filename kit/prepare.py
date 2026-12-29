@@ -2,12 +2,14 @@
 import hashlib
 import re
 import subprocess
+import regions
 import sys
 from functools import lru_cache
 from pathlib import Path
 
 
-def materialise(root, local):
+def materialise(root, local, title=regions.US):
+    layout=regions.Layout(title)
     @lru_cache(maxsize=12)
     def unit(number):
         path = local / ("generated/ppu_recomp_" + number + ".cpp")
@@ -15,6 +17,8 @@ def materialise(root, local):
 
     def anchor(match):
         number,line,length,digest = match.groups()
+        if digest in layout.profile.get("anchors",{}):
+            number,line,length,digest=layout.profile["anchors"][digest]
         code = unit(number)[int(line)].strip()[:int(length)]
         if hashlib.sha256(code.encode()).hexdigest()[:16]!=digest:
             raise RuntimeError("Unexpected translation in unit "+number+" at line "+line)
@@ -24,7 +28,13 @@ def materialise(root, local):
         if not item.is_file():
             continue
         path = root/"probe"/item.relative_to(root/"src")
-        data = item.read_bytes()
+        if title!=regions.US and item.name in ("hk_name_call.py","hk_name_test.inc"):
+            continue
+        if layout.profile.get("eastern") and item.name in (
+                "practice.cmake","practice_items.cmake","voice_wait.cmake","voice_defer.cmake",
+                "water_ppu.cmake","hot_stage.cmake","hk_name.cmake","hk_blocks.cmake","gate_patch.cmake"):
+            continue
+        data = layout.apply(item.name,item.read_bytes())
         if b"@@LOCAL(" in data:
             data = re.sub(r"@@LOCAL\((\d{3}),(\d+),(\d+),([a-f0-9]{16})\)@@",
                           anchor,data.decode("utf-8")).encode("utf-8")
@@ -35,13 +45,14 @@ def materialise(root, local):
             path.write_bytes(data)
 
 
-def build(root,local,elf,jobs,run):
+def build(root,local,elf,jobs,run,title=regions.US):
     print("Matching local code and preparing physics workers",flush=True)
-    materialise(root,local)
+    materialise(root,local,title)
     output = root/"build-probe"
     output.mkdir(exist_ok=True)
     stamp = output/"configured.sha256"
     key = hashlib.sha256(str(root).encode()+(root/".tools/ready").read_bytes())
+    key.update(title.encode())
     for folder in ("kit","src"):
         for item in sorted((root/folder).rglob("*")):
             if item.is_file() and "__pycache__" not in item.parts:
@@ -65,6 +76,9 @@ def build(root,local,elf,jobs,run):
           "-DPS3RECOMP_ATRAC_LGPL=ON","-DCMAKE_BUILD_TYPE=Release","-DCMAKE_TRY_COMPILE_CONFIGURATION=Release","-DRECOMP_DIR="+(local/"generated").as_posix(),
           "-DPython3_EXECUTABLE="+Path(sys.executable).as_posix(),"-DPORT_SPU_INPUTS="+";".join([elf.as_posix()]+inputs),
           "-DPORT_EXTENSIONS="+(root/"probe/probe.cmake").as_posix()]
+    if regions.PROFILES[title].get("eastern"):
+        args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=OFF"])
+    args.append("-DTP_DIRECT_NAME="+("ON" if title==regions.US else "OFF"))
     run(*args)
     print("Compiling the Windows player. This can take several minutes.",flush=True)
     run("cmake","--build","build-probe","--target","TrashCanPlayer.exe","-j",jobs)

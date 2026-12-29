@@ -159,7 +159,7 @@ void create_task(ppu_context* c) {
 }
 }
 
-// Scoped to the EDGE inflate queue emitted by the NPUA80247 segment loop.
+// Scoped to the EDGE inflate queue emitted by the verified regional segment loop.
 // Dispatch jobs synchronously. Never complete a request with a short decode.
 static void edge_push(ppu_context* c) {
     const uint32_t q=c->gpr[3], d=c->gpr[4];

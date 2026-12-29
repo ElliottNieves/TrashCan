@@ -5,7 +5,8 @@
 - Choose regional artwork separately from in-game language. Setup and the Assets tab preview artwork from the supplied copy, with additional logo choices for the Asian release.
 - Use translations embedded in the installed game, including menus, descriptions and manual pages where available.
 - Add several editions by folder or ZIP. Setup distinguishes verified build inputs from supplemental artwork. The installed executable and save location stay fixed.
-- Only North America 01.00 is verified as a standalone build.
+- Build locally from US or European 01.00 files. Add experimental Japanese and Asian profiles with native audio integration, separate worker manifests and edition-specific saves. Regional checks cover startup only.
+- Combine folders, loose files, ZIPs and TAR archives in any order. Handle renamed and extensionless packs, numbered byte splits, multi-edition previews, selection reset and missing-file reports.
 
 ## 0.5.0
 

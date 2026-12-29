@@ -1,7 +1,8 @@
 """Compile from verified local inputs. Run with the kit's own Python."""
 from pathlib import Path
 import argparse
-from contextlib import ExitStack
+from discovery import Collection
+import regions
 import json
 import game_input
 import os
@@ -10,9 +11,7 @@ import sys
 import toolchain
 
 ROOT = toolchain.ROOT
-LOCAL = ROOT / ".local/NPUA80247"
 EXE = ROOT / "build-probe/TrashCanPlayer.exe"
-DIGEST = "59863797fa4337715885994836bfe34a2e4b9ec6a171638f68d75b61b842d6f1"
 JOBS = str(min(8,max(1,(os.cpu_count() or 2)-1)))
 
 
@@ -20,24 +19,30 @@ def run(*args):
     subprocess.run(list(map(str,args)),cwd=ROOT,check=True)
 
 
-def lift(elf_path):
+def lift(elf_path,LOCAL,title):
     ppu = LOCAL/"ppu"
     src = ROOT/"ps3recomp/tools"
     out = LOCAL/"generated"
-    if (LOCAL/"lift.complete").exists() and (out/"ppu_recomp_table.cpp").exists():
+    mark=LOCAL/"lift.complete"
+    profile=regions.PROFILES[title]
+    fingerprint=regions.RELEASES[title]["elf"][1]+":"+profile["code_end"]
+    if (mark.exists() and (out/"ppu_recomp_table.cpp").exists() and
+            (mark.read_text()==fingerprint or (title==regions.US and mark.stat().st_size==0))):
         return
     print("Translating the game executable locally",flush=True)
     run(sys.executable,src/"ppu_loader.py",elf_path,"-o",ppu)
     run(sys.executable,src/"gen_imports.py",elf_path,"-o",ppu/"imports_named.json")
     run(sys.executable,src/"extract_spu_images.py",elf_path,"-o",LOCAL/"spu")
-    run(sys.executable,src/"ppu_lifter.py",elf_path,"--functions",ppu/"EBOOT.functions.json","--hle-stubs",ppu/"EBOOT.imports.json","--code-end","0x50b684","--chunks","48","-j",JOBS,"-o",out)
-    (LOCAL/"lift.complete").touch()
+    run(sys.executable,src/"ppu_lifter.py",elf_path,"--functions",ppu/"EBOOT.functions.json","--hle-stubs",ppu/"EBOOT.imports.json","--code-end",profile["code_end"],"--chunks","48","-j",JOBS,"-o",out)
+    mark.write_text(fingerprint,encoding="ascii")
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("paths",type=Path,nargs="+")
     parser.add_argument("--elf",type=Path)
+    parser.add_argument("--file-list",type=Path)
+    parser.add_argument("--edition",choices=regions.PROFILES)
     parser.add_argument("--preview",action="store_true")
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument("--inspect",action="store_true")
@@ -45,66 +50,63 @@ def main():
     modes.add_argument("--add-assets",action="store_true")
     args=parser.parse_args()
     elf=args.elf.resolve() if args.elf else None
+    paths=[p.resolve() for p in args.paths]
+    if args.file_list:
+        paths.extend(Path(p).resolve() for p in args.file_list.read_text(encoding="utf-8-sig").splitlines() if p)
     os.chdir(ROOT)
     print("Checking game files",flush=True)
-    paths=list(game_input.inputs(args.paths))
     if args.add_assets and not (EXE.is_file() and (ROOT/".local/installed.txt").is_file()):
         raise ValueError("Build the game before adding artwork separately.")
-    if elf and len(paths)!=1:
-        raise ValueError("A separate executable requires one game folder.")
-    with ExitStack() as stack:
-        checked={}
-        artwork={}
-        failures=[]
-        for path in paths:
-            src=stack.enter_context(game_input.source(path))
+    with Collection() as scan:
+        editions=scan.scan(paths,elf)
+        for item in editions:
+            print("Detected "+game_input.region(item.title)+"  /  "+item.title+"  /  v01.00",flush=True)
+            print("Verified "+str(len(item.files))+" files. "+item.problem(),flush=True)
+            if item.missing:
+                print("Missing or unrecognised files for "+item.title+"\n"+"\n".join(item.missing),flush=True)
             if args.compare:
-                print(json.dumps(game_input.check(src,compare=True)))
-                continue
-            try:
-                title,files=game_input.check(src,elf)
-            except ValueError as error:
-                # Only separately authenticated retail metadata + art are
-                # eligible here. Never boot from this source or import its code.
-                if elf:
-                    raise
-                try:
-                    title,files=game_input.art_files(src)
-                except ValueError:
-                    raise error
-                artwork_only=True
-                failures.append(str(error))
-                print("Artwork only for "+title+". "+str(error),flush=True)
-            else:
-                artwork_only=False
-            if title in artwork or title in checked:
-                raise ValueError("Choose only one copy of "+title)
-            files.update(game_input.extra_icons(src,title))
-            (artwork if artwork_only else checked)[title]=(src,files)
+                print(json.dumps(dict(title=item.title,matched=len(item.files),missing=item.missing,
+                                      verified=not item.missing,buildable=item.ready,artwork=item.art)))
         if args.compare:
             return
-        if args.preview:
-            title=next(iter(checked or artwork))
-            src,files=(checked or artwork)[title]
-            game_input.import_game(src,{"ICON0.PNG":files["ICON0.PNG"]},ROOT/".local/preview"/title)
-            print("Preview "+title+" "+str(len(checked)+len(artwork)),flush=True)
-        if not args.add_assets and not checked:
-            raise ValueError(failures[0]+" Select a compatible game alongside it to use its artwork.")
+        checked=[item for item in editions if item.ready]
+        checked.sort(key=lambda item: bool(regions.PROFILES[item.title].get("eastern")))
+        available=[item for item in editions if item.art]
+        if args.edition:
+            checked=[item for item in checked if item.title==args.edition]
+            if not checked:
+                raise ValueError("The selected build edition is incomplete. Check the setup log.")
+        if args.preview and available:
+            previews=checked or available[:1]
+            for item in previews:
+                game_input.import_game(scan,{"ICON0.PNG":item.files["ICON0.PNG"]},ROOT/".local/preview"/item.title)
+            print("Preview "+previews[0].title+" "+str(len(available)),flush=True)
+            if checked:
+                print("Buildable "+" ".join(item.title for item in checked),flush=True)
+        if (not args.add_assets and not checked) or not available:
+            best=min(editions,key=lambda item:len(item.missing))
+            hint=" Add another folder or check the setup log." if best.missing else ""
+            raise ValueError(best.problem()+hint)
         if args.inspect:
             return
-        LOCAL.mkdir(parents=True,exist_ok=True)
-        for title,(src,files) in checked.items():
-            game_input.import_game(src,files,ROOT/"original"/title)
-        for title,(src,files) in artwork.items():
-            game_input.import_game(src,files,ROOT/".local/editions"/title)
+        for item in available:
+            if not item.missing:
+                game_input.import_game(scan,item.files,ROOT/"original"/item.title)
+            else:
+                art={name:source for name,source in item.files.items() if "/" not in name}
+                game_input.import_game(scan,art,ROOT/".local/editions"/item.title)
         if args.add_assets:
             return
-    primary=next(iter(checked))
+    primary=checked[0].title
+    local=ROOT/".local"/primary
+    local.mkdir(exist_ok=True,parents=True)
     elf_path=ROOT/"original"/primary/"USRDIR/EBOOT.elf"
+    if toolchain.sha(elf_path)!=regions.RELEASES[primary]["elf"][1]:
+        raise ValueError("Executable changed during setup.")
     toolchain.prepare()
-    lift(elf_path)
+    lift(elf_path,local,primary)
     from prepare import build
-    build(ROOT,LOCAL,elf_path,JOBS,run)
+    build(ROOT,local,elf_path,JOBS,run,primary)
     version=ROOT/".local/build-edition.txt"
     tmp=version.with_suffix(".tmp")
     tmp.write_text(primary,encoding="ascii")

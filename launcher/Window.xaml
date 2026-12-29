@@ -196,15 +196,16 @@
      <TextBlock Text="GAME FILES" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
      <Border Background="#142132" CornerRadius="7" Margin="0,8,0,8" Padding="13,12" BorderBrush="#334D68" BorderThickness="1">
       <StackPanel>
-       <TextBlock x:Name="sourcePath" FontWeight="SemiBold" FontSize="15" Text="Drop game folders or ZIPs here" TextTrimming="CharacterEllipsis"/>
-       <TextBlock x:Name="region" FontSize="13" Foreground="#A7BBD4" Text="Choose one edition or a folder containing several editions" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="sourcePath" FontWeight="SemiBold" FontSize="15" Text="Drop folders, files or ZIPs here" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="region" FontSize="13" Foreground="#A7BBD4" Text="Add files from as many locations as needed" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
      </Border>
      <UniformGrid Columns="2" Margin="-4,0,-4,3">
       <Button x:Name="pickFolder" Height="38" Content="Choose folder" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
-      <Button x:Name="pickFile" Content="Choose file" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
+      <Button x:Name="pickFile" Content="Choose files" Margin="4,0" Foreground="#F3F8FF" Background="#233955"/>
      </UniformGrid>
-     <Button x:Name="pickElf" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Use a separate EBOOT.elf"/>
+     <Button x:Name="clearSelection" FontSize="13" Foreground="#94C9FF" HorizontalAlignment="Left" Margin="-5,0,0,10" Content="Clear selection"/>
+     <ComboBox x:Name="buildChoice" Height="38" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.Name="Edition to build"/>
      <TextBlock Text="AUDIO" FontWeight="SemiBold" Foreground="#89BDEA" FontSize="12"/>
      <TextBlock Text="Native ATRAC3 decoding is included. No PS3 firmware or emulator is required." Margin="0,6,0,4" TextWrapping="Wrap" Foreground="#AEC0D6" FontSize="14"/>
      <Border BorderBrush="#2B3D52" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,15,0,0">
@@ -331,7 +332,10 @@
      </DockPanel>
      </StackPanel>
      <StackPanel x:Name="assetsPane" Visibility="Collapsed" Background="Transparent">
-      <TextBlock Text="Game assets" FontSize="26" FontWeight="Bold"/>
+      <DockPanel>
+       <Button x:Name="openSetup" DockPanel.Dock="Right" Foreground="#9CCFFF" Padding="8,4" Content="Open setup" ToolTip="Add game files or select a different edition to build."/>
+       <TextBlock Text="Game assets" FontSize="26" FontWeight="Bold"/>
+      </DockPanel>
       <TextBlock x:Name="buildLabel" Foreground="#A7BBD4" Margin="0,6,0,24"/>
       <TextBlock Style="{StaticResource caption}" Text="GAME ASSETS"/>
       <ComboBox x:Name="gameAssets" Height="40" AutomationProperties.Name="Game assets"/>
@@ -344,9 +348,10 @@
         <TextBlock Style="{StaticResource caption}" Text="ADD EDITIONS"/>
         <UniformGrid Columns="2">
          <Button x:Name="addEdition" Height="40" Margin="0,0,5,0" Foreground="#9CCFFF" Background="#192330" Content="Choose folder"/>
-         <Button x:Name="addArchives" Height="40" Margin="5,0,0,0" Foreground="#9CCFFF" Background="#192330" Content="Choose ZIPs"/>
+         <Button x:Name="addArchives" Height="40" Margin="5,0,0,0" Foreground="#9CCFFF" Background="#192330" Content="Choose files"/>
         </UniformGrid>
-        <TextBlock x:Name="editionStatus" Text="You can also drop game folders or ZIPs here." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+        <Button x:Name="clearAdditions" HorizontalAlignment="Left" FontSize="13" Foreground="#94C9FF" Margin="-5,4,0,0" Content="Clear pending files" Visibility="Collapsed"/>
+        <TextBlock x:Name="editionStatus" Text="Drop files, folders or ZIPs here. You can add more in stages." TextWrapping="Wrap" Foreground="#A7BBD4" Margin="0,10,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </Border>
      </StackPanel>
@@ -398,7 +403,7 @@
       <TextBlock x:Name="bindHint" FontSize="13" Foreground="#A9B9CE" TextWrapping="Wrap"/>
      </StackPanel>
      <StackPanel x:Name="cheatsPane" Visibility="Collapsed">
-      <TextBlock Style="{StaticResource caption}" Text="CHEATS"/>
+      <TextBlock x:Name="cheatsTitle" Style="{StaticResource caption}" Text="CHEATS"/>
       <CheckBox x:Name="drops" Content="Unlimited drops"/>
       <TextBlock Text="Keep playing after the third drop. The counter stops at two." Foreground="#A9B9CE" TextWrapping="Wrap" FontSize="13" Margin="0,1,12,13"/>
       <CheckBox x:Name="boss" Content="Boss assist"/>
