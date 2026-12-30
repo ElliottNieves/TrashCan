@@ -1,0 +1,95 @@
+"""Exercise the Windows manual reader on synthetic images with the kit decoder."""
+from pathlib import Path
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = ROOT/".tools/mingw/bin/clang.exe"
+LIB = ROOT/"build-probe/libdeflate.dll"
+
+
+@unittest.skipUnless(os.name == "nt" and CC.is_file() and LIB.is_file(), "Requires Windows kit tools")
+class ManualStream(unittest.TestCase):
+    def test_forward_read_fallback_and_shutdown(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            c = work/"pages.c"
+            c.write_text(FIXTURE,encoding="ascii")
+            exe = work/"pages.exe"
+            subprocess.run([CC,"-std=c11","-Wall","-Werror","-O2","-I",ROOT/"src",c,"-o",exe],check=True)
+            shutil.copyfile(LIB,work/LIB.name)
+            compressor=zlib.compressobj(1)
+            block=b"\x5a"*(1<<20)
+            data=b"".join(compressor.compress(block) for _ in range(64))+compressor.flush()
+            header=struct.pack("<8sII",b"TPRGBA2",4096,4096)
+            (work/("b"*64+".tprgba")).write_bytes(header+data)
+            (work/("c"*64+".tprgba")).write_bytes(header+data[:-1])
+            pixels=b"\xa4"*256
+            (work/"raw").write_bytes(struct.pack("<8sII",b"TPRGBA1",8,8)+pixels)
+            (work/"compressed").write_bytes(struct.pack("<8sII",b"TPRGBA2",8,8)+zlib.compress(pixels))
+            subprocess.run([exe],cwd=work,check=True,timeout=15)
+
+
+FIXTURE = r"""
+#include <windows.h>
+#include <stdio.h>
+#include <assert.h>
+#include <stdint.h>
+typedef uint32_t u32;
+typedef uint8_t u8;
+#include "art_storage.h"
+typedef struct {char id[65]; u8 *base, *pixels; unsigned w,h;} tp_art_item;
+static struct {wchar_t pack[MAX_PATH]; int timing;} tp_art;
+static void tp_art_path(wchar_t *out,const wchar_t *dir,const char *id) {
+    assert(swprintf(out,MAX_PATH,L"%ls\\%hs.tprgba",dir,id)>0);
+}
+#include "manual_pages.inc"
+
+int main(void) {
+    tp_art_codec_open();
+    u8 raw[256],packed[256];
+    assert(tp_art_load_exact(L"raw",raw,8,8));
+    assert(tp_art_load_exact(L"compressed",packed,8,8));
+    assert(!memcmp(raw,packed,256));
+    assert(!tp_art_load_exact(L"compressed",packed,4,16));
+    assert(!tp_art_load_exact(L"missing",packed,8,8));
+    wcscpy(tp_art.pack,L".");
+    tp_art_item first={0},next={0},bad={0},other={0};
+    memset(first.id,'a',64);
+    memset(next.id,'b',64);
+    memset(bad.id,'c',64);
+    memset(other.id,'d',64);
+    tp_manual_register(first.id,"manual/Manual_us_00\t");
+    tp_manual_register(other.id,"manual/Manual_jp_01\t");
+    tp_manual_register(bad.id,"manual/Manual_us_02\t");
+    tp_manual_register(next.id,"manual/Manual_us_01\t");
+    tp_manual_register(other.id,"manual/Manual_us_01extra\t");
+    assert(tp_manual.count==4);
+    first.w=first.h=4096;
+    u8 *pixels=first.base=malloc(64u<<20);
+    assert(pixels);
+    tp_manual_after_upload(&first);
+    assert(!first.base && tp_manual.pending);
+    tp_manual_take(&other);
+    assert(!other.base && tp_manual.pending);
+    tp_manual_take(&next);
+    assert(!tp_manual.pending && next.base==pixels && next.w==4096 && next.h==4096);
+    assert(next.base[0]==0x5a && next.base[(64u<<20)-1]==0x5a);
+    tp_manual_after_upload(&next);
+    tp_manual_take(&bad);
+    assert(!bad.base && !tp_manual.pending && !tp_manual.pixels);
+    first.base=malloc(64u<<20);
+    assert(first.base);
+    tp_manual_after_upload(&first);
+    assert(!first.base && tp_manual.pending);
+    tp_manual_close();
+    assert(!tp_manual.pixels && !tp_manual.pending && !tp_manual.work);
+    tp_art_codec_close();
+    return 0;
+}
+"""

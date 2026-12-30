@@ -63,12 +63,7 @@ static int tp_prompt_base(tp_art_item *item,u8 *target,u32 w,u32 h){
     if(ptr && item->w==w && item->h==h){memcpy(target,ptr,bytes);return 1;}
     wchar_t path[MAX_PATH];
     tp_art_path(path,tp_art.pack,item->id);
-    FILE *f=_wfopen(path,L"rb");
-    if(!f)return 0;
-    tp_art_header hdr;
-    int ok=fread(&hdr,1,16,f)==16 && !memcmp(hdr.magic,"TPRGBA1",8) &&
-        hdr.w==w && hdr.h==h && fread(target,1,bytes,f)==bytes;
-    fclose(f);return ok;
+    return tp_art_load_exact(path,target,w,h);
 }
 static ID3D12Resource *tp_prompt_upload(u32 key,tp_art_item *item,const rsx_dsp_texture *t,
                                         const u8 *src,u32 block,u32 fmt,u32 remap,u32 mips){

@@ -294,6 +294,45 @@ def check_texture(path,w,h):
         return False
 
 
+def preload_order(rows, language):
+    """Put the images drawn together at menu entry ahead of unused translations.
+
+    The renderer stops preloading at a RAM budget. Never remove a row, change
+    its key, or choose a translation here. The game's drawing the original
+    texture is still what selects its replacement.
+    """
+    code, _, manual = presentation.LANGUAGES[language]
+    suffix = "_"+code if code else ""
+    cards = {"menu/"+name+suffix for name in
+             ("ma","mi","vs","st1","st2","st3","st4","st5","accept","cancel",
+              "mode_select_tate","page_nextprev","kanban_tex_01")}
+    cards.update(("title/press_start"+suffix,"menu/mission_00_babo1","menu/batu_button","menu/maru_button"))
+    if language in ("ko","zh-t"):
+        cards.add("menu/ma_"+manual)
+
+    def priority(row):
+        label = row.split("\t",2)[1].lower()
+        if label in ("menu/tuika_tex","results/gameover","results/gameover"+suffix):
+            return 0
+        if label in cards:
+            return 1
+        if label in ("menu/slide_haikei","manual/manual_"+manual+"_00"):
+            return 2
+        if label.startswith("hud/"):
+            return 3
+        if label.startswith(("title/","splash/")):
+            return 4
+        if label in ("menu/pausetex"+suffix,"menu/pause_tex","results/clearclean"+suffix):
+            return 5
+        if label.startswith("menu/"):
+            return 6
+        if label.startswith("results/"):
+            return 7
+        return 8
+
+    return sorted(rows,key=priority)
+
+
 def interface(base,art,language):
     """Precompute active UI labels and reuse matching textures across editions."""
     if base not in regions.PROFILES or art not in MODELS or language not in presentation.LANGUAGES:
@@ -307,6 +346,15 @@ def interface(base,art,language):
     ready=folder/"ready.tsv"
     if stamp.is_file() and ready.is_file() and stamp.read_text()==signature:
         if ui_catalog.intact(folder,ready):
+            # Upgrade older packs in place without re-decoding the game
+            # archives or regenerating any high-resolution textures.
+            rows=ready.read_text(encoding="ascii").splitlines()
+            ordered=preload_order(rows,language)
+            if rows!=ordered:
+                with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                    new=Path(tmp)/"ready.tsv"
+                    new.write_bytes(("\n".join(ordered)+"\n").encode("ascii"))
+                    new.replace(ready)
             return
     ensure_compiler()
     prior=folder/"generator.txt"
@@ -347,7 +395,7 @@ def interface(base,art,language):
         for row in rows:
             size=(folder/(row[:64]+".tprgba")).stat().st_size
             manifest.append(row.rstrip()+"\t"+str(size)+"\n")
-        (work/"ready.tsv").write_bytes("".join(manifest).encode("ascii"))
+        (work/"ready.tsv").write_bytes("".join(preload_order(manifest,language)).encode("ascii"))
         (work/"ready.tsv").replace(ready)
         known.update(code for code,_,_,_ in jobs)
         (work/"keys").write_text("\n".join([version,*sorted(known)]),encoding="ascii")

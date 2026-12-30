@@ -101,3 +101,42 @@ class ArtworkTest(unittest.TestCase):
                 artwork.interface(regions.US,regions.US,"fr")
                 self.assertEqual(process.run.call_count,2)
                 self.assertTrue(ui_catalog.intact(cache,cache/"ready.tsv"))
+
+    def test_first_draw_order(self):
+        for language,(_,_,manual) in artwork.presentation.LANGUAGES.items():
+            with self.subTest(language=language):
+                first="manual/Manual_"+manual+"_00"
+                second="manual/Manual_"+manual+"_01"
+                labels=["menu/unused","manual/Manual_ae_00","hud/icon","title/TMsan",
+                        second,"results/GAMEOVER","menu/Tuika_tex","menu/SLIDE_HAIKEI",first]
+                rows=[f"{i:064x}\t{name}\t4x4\t8x8\t20\n" for i,name in enumerate(labels)]
+                ordered=artwork.preload_order(rows,language)
+                self.assertCountEqual(ordered,rows)
+                self.assertEqual(artwork.preload_order(ordered,language),ordered)
+                by_name=[row.split("\t")[1] for row in ordered]
+                self.assertEqual(set(by_name[:4]),
+                                 {first,"menu/SLIDE_HAIKEI","menu/Tuika_tex","results/GAMEOVER"})
+                self.assertLess(by_name.index("hud/icon"),by_name.index(second))
+
+    def test_existing_manifest_upgrades_without_regenerating_art(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            pack=root/"ui-enhanced"
+            pack.mkdir()
+            rows=[]
+            for i,label in enumerate(("menu/unused","menu/st3_us","results/GAMEOVER","menu/ma_uk")):
+                code=f"{i:064x}"
+                texture=struct.pack("<8sII",b"TPRGBA1",8,8)+bytes([i])*256
+                (pack/(code+".tprgba")).write_bytes(texture)
+                rows.append(f"{code}\t{label}\t4x4\t8x8\t{len(texture)}\n")
+            ready=pack/"ready.tsv"
+            # A valid older index can end directly after the size field.
+            ready.write_bytes("".join(rows).rstrip().encode("ascii"))
+            stamp=artwork.revision(artwork.UI_SOURCES)+" en-gb "
+            (pack/"active.txt").write_text(stamp)
+            with patch.object(artwork,"LOCAL",root),patch.object(artwork,"ui_folders",return_value=[]), \
+                 patch.object(artwork,"ensure_compiler",side_effect=AssertionError("recompiled")):
+                artwork.interface(regions.EU,regions.EU,"en-gb")
+                self.assertEqual(ready.read_text().splitlines(keepends=True),[rows[i] for i in (2,3,0,1)])
+                with patch.object(Path,"replace",side_effect=AssertionError("rewrote ordered index")):
+                    artwork.interface(regions.EU,regions.EU,"en-gb")

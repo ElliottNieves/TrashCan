@@ -20,55 +20,48 @@ static void tp_art_prime(void){
     ULONGLONG when=GetTickCount64();
     const char *skip=getenv("TP_SKIP_SPLASH");
     const int quick=skip && !strcmp(skip,"1");
-    // HUD first, then boot, then menu if there's room. Offline pack keys
-    // are fixed hexadecimal, never accept a path supplied in a label.
-    // A new stage can also load large results cards. Keep the old priority
-    // order and use remaining room for these, then optional menu pages.
-    for(int phase=0;phase<6;phase++){
-        rewind(list);
-        unsigned lines=0;
-        while(loaded<512 && ++lines<=TP_ART_RECORDS && fgets(line,sizeof(line),list)){
-            if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t')continue;
-            const char *label=line+65;
-            if(quick && (!strncmp(label,"splash/KIDOU_LOGO_",18) ||
-                         !strncmp(label,"splash/KIDOU_TENKAN_",20)))continue;
-            // Leave staff rolls and ending stills on demand. Keep the
-            // pre-load budget available to frequently drawn HUD elements.
-            if(!strncmp(label,"menu/StaffRoll_",15))continue;
-            int kind=!strncmp(label,"hud/",4)?0:
-                     !strncmp(label,"splash/",7)||!strncmp(label,"title/",6)?1:
-                     !strncmp(label,"menu/",5)?2:
-                     !strncmp(label,"results/CLEARCLEAN_us\t",22)?3:
-                     !strncmp(label,"results/",8)?4:
-                     !strncmp(label,"manual/",7)||!strncmp(label,"ranking/",8)?5:-1;
-            if(kind!=phase)continue;
-            line[64]=0;
-            unsigned a,b;
-            if(sscanf(line,"%2x%2x",&a,&b)!=2)continue;
-            tp_art_item *item=tp_art_find(line,a+256*b);
-            if(!item || item->id[0])continue;
-            tp_art_path(path,tp_art.pack,line);
-            HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
-                                    FILE_FLAG_SEQUENTIAL_SCAN,NULL);
-            if(file==INVALID_HANDLE_VALUE)continue;
-            DWORD stored=0;
-            tp_art_header head;
-            if(tp_art_read_header(file,&head,&stored) && head.h<=4096){
-                const DWORD bytes=head.w*head.h*4;
-                if(used+bytes<=limit){
-                    u8 *p=(u8*)malloc(bytes);
-                    if(p && tp_art_read_pixels(file,stored,p,bytes)){
-                        memcpy(item->id,line,65);
-                        item->base=p;
-                        item->w=head.w;
-                        item->h=head.h;
-                        used+=bytes;
-                        loaded++;
-                    }else free(p);
-                }
-            }
-            CloseHandle(file);
+    /* The launcher orders ready.tsv by the selected language and by
+     * groups that appear together. Scan to the end for manual page IDs
+     * even when the preload budget is full. Only validated file headers
+     * govern allocation. Never turn a label into a filesystem path. */
+    unsigned lines=0;
+    while(++lines<=TP_ART_RECORDS && fgets(line,sizeof(line),list)){
+        if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t')continue;
+        line[64]=0;
+        const char *label=line+65;
+        if(!strncmp(label,"manual/",7)){
+            tp_manual_register(line,label);
+            if(strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;
         }
+        if(loaded>=512 || used>=limit)continue;
+        if(quick && (!strncmp(label,"splash/KIDOU_LOGO_",18) ||
+                     !strncmp(label,"splash/KIDOU_TENKAN_",20)))continue;
+        if(!strncmp(label,"menu/StaffRoll_",15) || !strncmp(label,"ending/",7))continue;
+        unsigned a,b;
+        if(sscanf(line,"%2x%2x",&a,&b)!=2)continue;
+        tp_art_item *item=tp_art_find(line,a+256*b);
+        if(!item || item->id[0])continue;
+        tp_art_path(path,tp_art.pack,line);
+        HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
+                                FILE_FLAG_SEQUENTIAL_SCAN,NULL);
+        if(file==INVALID_HANDLE_VALUE)continue;
+        DWORD stored=0;
+        tp_art_header head;
+        if(tp_art_read_header(file,&head,&stored) && head.h<=4096){
+            const DWORD bytes=head.w*head.h*4;
+            if(used+bytes<=limit){
+                u8 *p=(u8*)malloc(bytes);
+                if(p && tp_art_read_pixels(file,stored,p,bytes)){
+                    memcpy(item->id,line,65);
+                    item->base=p;
+                    item->w=head.w;
+                    item->h=head.h;
+                    used+=bytes;
+                    loaded++;
+                }else free(p);
+            }
+        }
+        CloseHandle(file);
     }
     fclose(list);
     fprintf(stderr,"[tp-art-prime] loaded=%u bytes=%llu ms=%llu\n",loaded,

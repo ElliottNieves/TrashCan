@@ -40,6 +40,7 @@ static void tp_art_directory(wchar_t *out,const wchar_t *name,int create) {
     }
 }
 static void tp_art_prime(void);
+static void tp_manual_close(void);
 static void tp_art_init(void) {
     tp_art_directory(tp_art.pack,L"TP_ART_PACK",0);
     tp_art_directory(tp_art.dump,L"TP_ART_DUMP",1);
@@ -54,11 +55,14 @@ static void tp_art_init(void) {
         return;
     }
     tp_art.enabled=1;
+    if(tp_art.pack[0])tp_art_codec_open();
     tp_art.timing=getenv("TP_ART_TIME")!=NULL;
     if(tp_art.pack[0] && getenv("TP_ART_PRIME"))tp_art_prime();
     fprintf(stderr,"[tp-art] enabled dump=%d pack=%d\n",!!tp_art.dump[0],!!tp_art.pack[0]);
 }
 static void tp_art_close(void) {
+    tp_manual_close();
+    tp_art_codec_close();
     if (tp_art.enabled)
         fprintf(stderr,"[tp-art] unique=%u dumped=%u bytes=%u replaced=%u rejected=%u\n",
                 tp_art.count,tp_art.dumped,tp_art.bytes,tp_art.replaced,tp_art.rejected);
@@ -141,6 +145,7 @@ static void tp_art_path(wchar_t out[MAX_PATH],const wchar_t *dir,const char *id)
     for (unsigned i=0;i<64;i++) out[n++]=(wchar_t)id[i];
     memcpy(out+n,L".tprgba",sizeof(L".tprgba"));
 }
+#include "manual_pages.inc"
 #include "art_prime.inc"
 static void tp_art_dump(tp_art_item *item,const rsx_dsp_texture *t,u32 fmt,u32 remap,
                         const u8 *src,u32 texel,u32 block) {
@@ -274,6 +279,7 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     if (item->loaded==2) return NULL; /* negative cache for this run */
     LARGE_INTEGER start={0},header={0},input={0},prepared={0},done={0};
     if(tp_art.timing)QueryPerformanceCounter(&start);
+    tp_manual_take(item);
     tp_art_header head={"TPRGBA1",item->w,item->h};
     HANDLE file=INVALID_HANDLE_VALUE;
     DWORD stored=0;
@@ -333,6 +339,7 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     if(tp_art.timing)QueryPerformanceCounter(&prepared);
     ID3D12Resource *tex=tp_art_upload(levels,count,end);
     if (data!=item->pixels && data!=item->base) free(data);
+    if(tex && count==1)tp_manual_after_upload(item);
     if(tp_art.timing){
         LARGE_INTEGER hz;QueryPerformanceCounter(&done);QueryPerformanceFrequency(&hz);
         double us=1000000./hz.QuadPart;
