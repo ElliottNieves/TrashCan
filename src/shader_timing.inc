@@ -22,4 +22,5 @@ static HRESULT tp_make_pipeline(ID3D12Device *dev,const D3D12_GRAPHICS_PIPELINE_
     if(record){QueryPerformanceCounter(&end);tp_shader_cost("pipeline",start,end,hr);}
     return hr;
 }
-#define D3DCompile tp_compile
+// The vertex worker calls (D3DCompile) directly and reports its timing on join.
+#define D3DCompile(...) tp_compile(__VA_ARGS__)

@@ -1,5 +1,6 @@
 # Include after packed_depth, shader_timing and the layout edits, before
 # resolution.cmake writes tp_video.c. Only the translated VS + PS path opts in.
+include("${CMAKE_CURRENT_LIST_DIR}/shader_pair.cmake")
 tp_edit("static ID3D12PipelineState* build_pso("
         "#include \"${CMAKE_CURRENT_LIST_DIR}/pso_warm.inc\"\nstatic ID3D12PipelineState* build_pso(")
 tp_edit([=[    HRESULT hr = tp_make_pipeline(
