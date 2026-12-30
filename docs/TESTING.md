@@ -1,10 +1,20 @@
 # Test record and known issues
 
-[Report a bug](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml) · [Setup and recovery](SETUP.md) · [Previous releases](https://github.com/elliottn73/TrashCan/releases)
+[Report a bug](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml) · [Setup and recovery](SETUP.md) · [Releases](https://github.com/elliottn73/TrashCan/releases)
 
 A **lookup** checks data or import names. A **launch** confirms a screen or a save operation. **Gameplay** covers only the route and interval listed. No full playthrough or independent certification is documented here.
 
-## 0.6.0 release checks
+## 0.6.1 checks
+
+See the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.1) for checks on the published ZIP. The display tests cover 56 output choices and the 16:9 fit. A physical ultrawide or 4:3 monitor has yet to be checked.
+
+### Four-thread comparison
+
+A US development build at `09bfe39` ran on four physical cores with one thread per core, selected before launch on a Core i9-12900KF with a GeForce RTX 5090. The test used 3840 × 2160, a 60 FPS target, original art, scripted input, muted output, no vibration, no cheats and no anti-aliasing.
+
+The 50 opening game ticks from 40 to 90 should take 1.67 seconds. The earlier build took 7.83 seconds. After the lock change the interval took 2.27 seconds cold and 1.67 seconds on repeat. Stage 1 ticks 1500–1960 averaged 59.94 presentations per second with a 17.51 ms 99th percentile interval. Cold startup still included a 650 ms pause. This short comparison used a modern CPU with restricted affinity. Performance on older CPUs remains unverified.
+
+## Earlier regional checks
 
 The main test configuration used Windows 11 x64, an Intel Core i9-12900KF and a GeForce RTX 5090. Unless specified otherwise, launch and menu checks used Direct3D 12 at 960 × 540 with a 60 FPS target, original artwork, anti-aliasing off, cheats off, muted output, vibration off and scripted controls. Each base started with isolated progress.
 
@@ -18,7 +28,7 @@ The 16-character build identifiers are SHA-256 prefixes of locally compiled exec
 | Asia `NPHA80058` · `854b9a60198c63a3` | Repeat the local and US save checks. | The 34-second launch and 18-second relaunch succeeded. A separate 15-second check read the US record. |
 | US `a607ebc` with Japanese assets, French text and restored progress | Start Main and drop an item in Stage 1. Keep US progress while changing presentation. | The 58-second route showed a Japanese title, French prompts, `NIVEAU 1` and French item names. Objects fell and broke. The US record loaded and saved. |
 | All four bases | Look up imports and check whether an unresolved call stops startup. | US and Europe/Australia listed 210 imports each. Japan and Asia listed 207 each. All four called unresolved `cellResc` NID `0x1DD3C4CD` once, received an error and continued. The 24 recording, score and trophy names per region establish lookup coverage only. |
-| US candidate `dd00caf` in Windows Sandbox | Build offline from a clean extraction and read-only input. Run `--check`. | Setup compiled `TrashCan.exe`. Both commands exited successfully. The report selected US, English, 2160p and Enhanced artwork. This was a setup check without gameplay. See the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0) for the final archive check. |
+| US candidate `dd00caf` in Windows Sandbox | Build offline from a clean extraction and read-only input. Run `--check`. | Setup compiled `TrashCan.exe`. Both commands exited successfully. The report selected US, English, 2160p and Enhanced artwork. This was a setup check without gameplay. |
 
 For a save round trip, the cellSaveData log must show `new=1`, a completed write, `new=0` after reopening and `op=0` reading all 2,448 bytes of `GOMI-REC`. An early three-region test used an incomplete virtual filesystem and produced no saves. The table reports the repeated checks with complete data. Late unlocks, high scores and compatibility with a physical PS3 remain unverified.
 
@@ -58,7 +68,7 @@ The [original release description](https://www.gamespress.com/Trash-Panic-35147)
 | Language and artwork | On a clean European boot, withholding input until tick 390 exposed the language list with English selected. The mixed US route showed Japanese artwork and French text together. | Korean and Traditional Chinese are partial. Check fallback glyphs, missing translations, prompt cropping and ending artwork for each language. |
 | Services | Offline status, local trophy context registration and reload were observed. The US menu reached local statistics. The manual opened to page 1 of 20 and Cancel returned to the menu. | PSN login, online rankings, trophy synchronisation and video upload are unsupported. Local trophy unlocks, errors after choosing online options and returning to play need testing. |
 | Audio | Logs confirmed decoder activity and mixer timing with device output muted. | Listening checks for collision crackle, fire loops, transitions and the ending are pending. |
-| Display | Windowed Direct3D 12 and timed 4K routes ran on the test configuration. The renderer can add motion between ticks. | High refresh rates, VRR, other aspect ratios, anti-aliasing, soft shadows and animation overrides are experimental. Shader compilation can hitch on first use. Some objects and fades may still step. |
+| Display | Windowed Direct3D 12 and timed 4K routes ran on the test configuration. The renderer can add motion between ticks. | High refresh rates, VRR, anti-aliasing, soft shadows and animation overrides are experimental. Shader compilation can hitch on first use. Some objects and fades may still step. |
 | Input and cheats | Scripted controls, launcher settings and the assist checks above were exercised. | Physical focus changes, hot plugging, bindings, rumble and combinations of assists need device testing. |
 | Platform | Windows 11 x64 with Intel CPU and NVIDIA GPU. | Windows 10, SSE4.1-only hardware, AMD CPUs and GPUs, integrated graphics and other drivers need verification. Linux, macOS, Vulkan and PS3 builds are unsupported. |
 

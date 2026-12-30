@@ -48,6 +48,10 @@ To add another variant, select **Choose folder** or **Choose files** on the **As
 
 For example, build from Japan, add European data and select French text. Switching game assets between Japan and Europe keeps French text and Japanese game logic. The launcher prepares a private runtime copy as needed and reuses it on later launches.
 
+## Display
+
+Choose an output resolution in **Display**. The game and menus keep their original 16:9 shape. Wider screens have black bars at the sides. Narrower screens have bars above and below. In fullscreen, use the display’s native resolution when available. A saved resolution still works after updating. The old aspect ratio setting is ignored.
+
 ## Local artwork
 
 The launcher builds its left panel from the supplied title meshes and textures, then caches the high-resolution image locally. A variant with only icons and metadata uses its console icon.

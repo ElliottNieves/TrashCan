@@ -4,10 +4,10 @@ For installation instructions, see [Install](../README.md#install). This guide e
 
 ## Check the ZIP
 
-Download `TrashCan-0.6.0-win64.zip` and its `.zip.sha256` file from the [same release](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0). Save both files in one folder. Before extracting the ZIP, open PowerShell there and run the following check.
+Download `TrashCan-0.6.1-win64.zip` and its `.zip.sha256` file from the [same release](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.1). Save both files in one folder. Before extracting the ZIP, open PowerShell there and run the following check.
 
 ```powershell
-$file = 'TrashCan-0.6.0-win64.zip'
+$file = 'TrashCan-0.6.1-win64.zip'
 $want = ((Get-Content -LiteralPath "$file.sha256" -Raw).Trim() -split '\s+')[0]
 $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 if ($want -ne $got) { throw 'Digest mismatch. Do not run this download.' }
@@ -38,19 +38,20 @@ All paths below are relative to the launcher folder.
 Use a clean checkout on Windows x64 with Git, CPython 3.13, .NET Framework 4.8 and Windows PowerShell. Building the launcher and distribution ZIP requires no game files. Packaging needs internet access to fetch any missing dependencies.
 
 ```powershell
-git clone --branch v0.6.0 https://github.com/elliottn73/TrashCan.git
+git clone --branch v0.6.1 https://github.com/elliottn73/TrashCan.git
 Set-Location TrashCan
 git rev-parse HEAD
 python -B kit/portable.py
+python -B -c "from kit import toolchain as t; t.extract(next(p for p in t.archives() if p.name == 'llvm-mingw-x64.zip'))"
 python -B -m unittest discover -s kit -p "test_*.py"
-powershell.exe -NoProfile -File .\Build-Kit.ps1 -Package -Version 0.6.0
-python -B Verify-Kit.py .\TrashCan-0.6.0-win64.zip 0.6.0
+powershell.exe -NoProfile -File .\Build-Kit.ps1 -Package -Version 0.6.1
+python -B Verify-Kit.py .\TrashCan-0.6.1-win64.zip 0.6.1
 ```
 
-Check the full commit ID printed by `git rev-parse HEAD` against the release notes. For 0.6.0, use the revision linked in the release notes. A later author metadata correction changed the Git commit ID recorded in the original manifest. The file contents and SHA-256 checksums are unchanged. Follow the local PowerShell execution policy.
+Check the full commit ID printed by `git rev-parse HEAD` against the release notes. Follow the local PowerShell execution policy.
 
-1. [portable.py](../kit/portable.py) downloads missing [pinned dependencies](../kit/dependencies.json) to `.cache`, selects the x64 compiler components, collects licences and prepares the required parts of the framework.
-2. [Build-Kit.ps1](../Build-Kit.ps1) checks the embedded Python digest and compiles the WPF launcher using the system C# compiler. It embeds the launch scripts, notices, icon and Python runtime. The packager checks tracked files and tool digests before writing the ZIP and checksum. The developer download script stays out of the Windows ZIP.
+1. [portable.py](https://github.com/elliottn73/TrashCan/blob/v0.6.1/kit/portable.py) downloads missing [pinned dependencies](../kit/dependencies.json) to `.cache`, selects the x64 compiler components, collects licences and prepares the required parts of the framework.
+2. [Build-Kit.ps1](https://github.com/elliottn73/TrashCan/blob/v0.6.1/Build-Kit.ps1) checks the embedded Python digest and compiles the WPF launcher using the system C# compiler. It embeds the launch scripts, notices, icon and Python runtime. The packager checks tracked files and tool digests before writing the ZIP and checksum. The developer download script stays out of the Windows ZIP.
 3. `Verify-Kit.py` compares the packaged source and documentation with Git, checks dependency hashes, ZIP CRCs and required notices, and prints the launcher hash. Compare the results with the release manifest. The same command works on a downloaded ZIP from the matching tag. It runs neither the launcher nor the game.
 
 For an independent source comparison, extract the ZIP separately. Compare `src/`, `kit/` except `portable.py`, Markdown files and `docs/` byte for byte with `git archive` at the same revision. Check each file under `tools/` against `kit/portable.json`. Build the launcher locally to inspect code generation and embedded resources. Compiler metadata, timestamps and ZIP headers can differ. Byte-identical builds remain unverified. The package checks cannot establish the origin of compiled instructions or guarantee legal clearance.
