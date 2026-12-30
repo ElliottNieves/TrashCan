@@ -63,6 +63,15 @@ function(hk_atomic_hook)
     tp_edit("#include \"spu_coherency.h\""
         "#include \"spu_coherency.h\"\nvoid hk_atomic_line_wake(spu_context *ctx);")
     tp_edit("spu_ch_wake(c);" "hk_atomic_line_wake(c);")
+    # MinGW's upstream test-and-set loop can occupy every available core
+    # while the thread owning the reservation lock is descheduled. Keep
+    # the same exclusive critical sections for both PPU and SPU callers.
+    tp_edit("#elif defined(_WIN32)" [=[#elif defined(_WIN32) && defined(__MINGW32__)
+#include <windows.h>
+static SRWLOCK g_lockline = SRWLOCK_INIT;
+void spu_lockline_lock(void)   { AcquireSRWLockExclusive(&g_lockline); }
+void spu_lockline_unlock(void) { ReleaseSRWLockExclusive(&g_lockline); }
+#elif defined(_WIN32)]=])
     set(local_coh "${CMAKE_CURRENT_BINARY_DIR}/tp_hk_coherence.c")
     file(WRITE "${local_coh}" "${src}")
     tp_variant("${spudir}/spu_coherency.c" "${local_coh}" "${spudir}")
