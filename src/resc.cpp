@@ -126,11 +126,40 @@ void tp_init_semaphores() {
 extern "C" int stbi_zlib_decode_noheader_buffer(char*,int,const char*,int);
 #include "edge_inflate.h"
 #include "task_log.h"
+extern "C" unsigned cellGcm_flip_request_count(void);
 extern "C" int32_t cellSpursEventFlagSet(void*,uint16_t);
 
 extern "C" int32_t cellSpursCreateTask(void*,void*,void*,void*,uint32_t,uint32_t,uint32_t);
 namespace {
 thread_local uint32_t edge_queue=0, edge_workers=0;
+// Loading trace only. Accumulate time inside synchronous EDGE copies and
+// inflates separately from any idle time between submissions.
+struct EdgeTime {
+    uint32_t counter=0, segments=0;
+    uint64_t bytes=0;
+    LONGLONG start=0, work=0;
+    void add(uint32_t address,uint32_t size,LONGLONG begin,bool done){
+        LARGE_INTEGER end;
+        QueryPerformanceCounter(&end);
+        if(!segments || address!=counter){
+            *this={};
+            counter=address;
+            start=begin;
+        }
+        ++segments;
+        bytes+=size;
+        work+=end.QuadPart-begin;
+        if(done){
+            LARGE_INTEGER hz;
+            QueryPerformanceFrequency(&hz);
+            if(work>=hz.QuadPart/2000)
+                std::fprintf(stderr,"[tp-edge] flip=%u tid=%lu segments=%u bytes=%llu start=%lld end=%lld work_ms=%.3f\n",
+                    cellGcm_flip_request_count(),GetCurrentThreadId(),segments,
+                    (unsigned long long)bytes,start,end.QuadPart,1000.*work/hz.QuadPart);
+            *this={};
+        }
+    }
+};
 void edge_attach(ppu_context* c) {
     const uint32_t q=c->gpr[3];
     c->gpr[3]=0x80410902;
@@ -181,6 +210,9 @@ static void edge_push(ppu_context* c) {
     if (!n || !size || n>65536 || size>65536 || !main_memory(src,n) || !main_memory(dst,size)
         || !main_memory(count,4) || (count&3) || !main_memory(event,128) || !bits || !vm_read32(count)) return;
     char output[65536];
+    static const bool trace=std::getenv("TP_TIMELINE")!=nullptr;
+    LARGE_INTEGER begin;
+    if(trace)QueryPerformanceCounter(&begin);
     if (token&1) {
         int len=tp_inflate(output,size,(char*)vm_base+src,n);
         if (len!=int(size)) {
@@ -193,6 +225,10 @@ static void edge_push(ppu_context* c) {
         std::memmove(vm_base+dst,vm_base+src,n);
     }
     auto left=vm_read32(count)-1;
+    if(trace){
+        static thread_local EdgeTime batch;
+        batch.add(count,size,begin.QuadPart,!left);
+    }
     vm_write32(count,left);
     c->gpr[3]=0;
     if (!left) {

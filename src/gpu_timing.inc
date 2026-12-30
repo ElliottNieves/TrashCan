@@ -2,6 +2,7 @@
  * fence. Each submission has two queries. The calibration relates GPU ticks
  * to the host's QPC for an offline trace. Optional, benchmark only. */
 extern unsigned cellGcm_flip_request_count(void);
+extern const unsigned tp_detail_first;
 enum { TP_MAX_LISTS=32 };
 static unsigned tp_list_index,tp_chunk_draws,tp_chunk_limit;
 static int tp_park_submit;
@@ -72,7 +73,7 @@ static void tp_gpu_finish(unsigned reason,LONGLONG submitted,LONGLONG wait) {
             tp_gpu.ref_gpu=gt;tp_gpu.ref_cpu=ct;
         }
     }
-    if(flip>=1400 && flip<=12001) {
+    if((flip>=1400 || flip>=tp_detail_first) && flip<=12001) {
         double scale=(double)tp_gpu.qpc_hz/tp_gpu.hz;
         for(unsigned i=0;i<=tp_list_index;i++) {
             UINT64 a=stamps[2*i],b=stamps[2*i+1];
@@ -137,7 +138,7 @@ static void tp_draw_part(unsigned i) {
 }
 static void tp_draw_report(LONGLONG a,LONGLONG b) {
     unsigned flip=cellGcm_flip_request_count();
-    if(flip>=1400 && flip<=12001)
+    if((flip>=1400 || flip>=tp_detail_first) && flip<=12001)
         fprintf(stderr,"[tp-draw] %u %lld %lld %u %lld %lld %lld %lld %lld %lld\n",
             flip,a,b,tp_gpu.draws,tp_gpu.parts[0],tp_gpu.parts[1],tp_gpu.parts[2],
             tp_gpu.parts[3],tp_gpu.parts[4],tp_gpu.parts[5]);

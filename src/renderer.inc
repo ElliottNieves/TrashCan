@@ -194,7 +194,7 @@ extern "C" void tp_backend_present(){
     else rsx_d3d12_backend_present();
     if(display_start)tp_record(display_start,25,0,0,request);
     if(request!=last_flip) {
-        if(request>=1400 && request<=12000) {
+        if((request>=1400 || (timeline && request>=tp_detail_first)) && request<=12000) {
             LARGE_INTEGER freq;
             QueryPerformanceFrequency(&freq);
             std::fprintf(stderr,"[tp-guest] %u %lld %lld\n",request,ticks(),freq.QuadPart);
@@ -207,7 +207,7 @@ extern "C" void tp_backend_present(){
     if(timeline){
         unsigned flip=cellGcm_flip_request_count();
         tp_window(flip);
-        if(first && flip>=1400 && flip<=12001)
+        if(first && (flip>=1400 || flip>=tp_detail_first) && flip<=12001)
             std::fprintf(stderr,"[tp-host] %u %lld %lld %lld %lld %lld\n",flip,first,before,now,waits,drains);
         first=now;waits=drains=0;
         span("backend",before,now);
