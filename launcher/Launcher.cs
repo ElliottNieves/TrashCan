@@ -105,7 +105,7 @@ internal sealed partial class Launcher {
         LoadControls(selected);
     }
     string Command(){
-        string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \""+Here("play.ps1")+"\" -Width "+Ratio.Width(modeIndex)+" -Height "+Ratio.Height(modeIndex);
+        string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \""+Here("play.ps1")+"\" -Width "+OutputWidth+" -Height "+OutputHeight;
         int rate=Rate();
         if(rate==0)args+=" -UnlimitedFPS";
         else if(rate==120)args+=" -Pose120";
@@ -446,30 +446,38 @@ internal sealed partial class Launcher {
         if((string)rates.Items[rates.Items.Count-1]!="Unlimited")throw new Exception("Rate order");
         var initial=OutputSize;
         Action<string> step=name=>Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        SetDisplay(DefaultSize);
+        if(resolutions.Items.Count!=56 || ModeCount!=resolutions.Items.Count)throw new Exception("Missing output sizes");
+        bool initialFullscreen=On("fullscreen");
+        Toggle("fullscreen").IsChecked=false;
+        SetDisplay(SizeId(ModeCount-1));
         step("resolutionNext");
-        if(OutputSize!="960x540"||!Find<TextBlock>("resolutionValue").Text.Contains("PS3 native"))
+        if(OutputSize!="960x540"||!((string)resolutions.SelectedItem).Contains("PS3 native"))
             throw new Exception("Native output label");
         CheckSaved("resolution");
         preview("native");
         step("resolutionPrev");
-        if(OutputSize!=DefaultSize)throw new Exception("Resolution wrap");
-        SetDisplay("2560x1440");step("aspectNext");step("aspectNext");
-        if(OutputSize!="3440x1440")throw new Exception("Ultrawide height");
-        CheckSaved("aspect ratio");
-        preview("wide");step("resolutionNext");step("aspectPrev");step("aspectPrev");
-        if(OutputSize!="2560x1440")throw new Exception("Resolution recall");
-        SetDisplay("1600x1200");preview("square");
-        foreach(var aspect in ratios){
-            SetDisplay(aspect.Id(0));
-            for(int i=0;i<aspect.Count;i++){
-                if(Ratio!=aspect || OutputSize!=aspect.Id(i) || !Profile().Contains("size="+OutputSize) ||
-                   !Command().Contains(" -Width "+aspect.Width(i)+" -Height "+aspect.Height(i)))
-                    throw new Exception("Resolution selection "+aspect.Id(i));
-                step("resolutionNext");
-            }
-            if(OutputSize!=aspect.Id(0))throw new Exception("Cycle "+aspect.Label);
+        if(OutputSize!=SizeId(ModeCount-1))throw new Exception("Resolution wrap");
+        var framing=Find<TextBlock>("frameHint");
+        SetDisplay("3440x1440");
+        if(!framing.Text.Contains("sides"))throw new Exception("Ultrawide frame");
+        CheckSaved("ultrawide output");
+        preview("wide");
+        SetDisplay("1600x1200");
+        if(!framing.Text.Contains("above and below"))throw new Exception("4:3 frame");
+        preview("square");
+        SetDisplay("1920x1080");
+        if(!framing.Text.Contains("fills"))throw new Exception("16:9 frame");
+        SetDisplay("invalid");
+        if(OutputSize!=DefaultSize)throw new Exception("Invalid output fallback");
+        SetDisplay(SizeId(0));
+        for(int i=0;i<ModeCount;i++){
+            if(OutputSize!=SizeId(i) || !Profile().Contains("size="+OutputSize) ||
+               !Command().Contains(" -Width "+modes[i,0]+" -Height "+modes[i,1]))
+                throw new Exception("Resolution selection "+SizeId(i));
+            step("resolutionNext");
         }
+        if(OutputSize!=SizeId(0))throw new Exception("Resolution cycle");
+        Toggle("fullscreen").IsChecked=initialFullscreen;
         SetDisplay(initial);
         rates.SelectedItem="Unlimited";CheckSaved("unlimited FPS");
         typedRate.Text="244";CheckSaved("custom FPS");
@@ -612,7 +620,7 @@ internal sealed partial class Launcher {
             throw new Exception("Changed preferences after reopening without Play");
         reopened.w.Close();
         File.WriteAllText(Here(@".local\launcher-check.log"),output+practice+extras);
-        File.WriteAllText(Here(@".local\launcher-test.log"),"PASS "+ratios.Sum(a=>a.Count)+
+        File.WriteAllText(Here(@".local\launcher-test.log"),"PASS "+ModeCount+
             " resolutions, multi-edition setup, "+installedEditions.Count+" artwork choices, language, controller profiles, reset actions, autosave, recovery, reopen without Play and launch options."+
             (sync?" In-game changes, launcher refresh, simultaneous edits and next launch passed.":""));
     }

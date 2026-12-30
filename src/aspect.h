@@ -1,27 +1,16 @@
 #pragma once
-// The guest retains the original matrices, clip dimensions and timings. Scale
-// post-transform clip X or Y *before* the rasteriser clips the primitives.
-// For a wide frame retain the game's vertical FOV. For taller frames keep
-// the full horizontal FOV so the player can still see both sides of the bin.
-// The disc has open-backed props outside 16:9. Keep the experimental
-// projection available only to isolated replays for mesh repair work.
-#include <stdlib.h>
-#include <string.h>
-static inline int tp_expand_probe(void){
-    const char *option=getenv("TP_EXPAND_CAMERA");
-    return option && !strcmp(option,"1") && getenv("TP_GRID_BENCH") && !getenv("TP_INTERACTIVE");
+
+// Keep the authored 960 x 540 picture intact. Fit once in client pixels,
+// since Windows stretches the swap buffer to the window after presentation.
+// The scene, HUD, settings overlay and pointer mapping share this rectangle.
+struct GameCanvas {float clientW,clientH,left,top,w,h;};
+static constexpr GameCanvas fitGameCanvas(float cw,float ch){
+    const float w=cw*9>ch*16 ? ch*16/9 : cw;
+    const float h=cw*9<ch*16 ? cw*9/16 : ch;
+    return {cw,ch,(cw-w)*.5f,(ch-h)*.5f,w,h};
 }
-typedef struct { float x,y; int active; } tp_screen_shape;
-static tp_screen_shape tp_screen={1,1,0};
-static inline void tp_set_shape(unsigned w,unsigned h){
-    tp_screen.x=tp_screen.y=1;
-    tp_screen.active=w*9!=h*16 && w && h && tp_expand_probe();
-    if(!tp_screen.active)return;
-    if(w*9>h*16)tp_screen.x=(16.f*h)/(9.f*w);
-    else tp_screen.y=(9.f*w)/(16.f*h);
-    fprintf(stderr,"[tp-view] output=%ux%u clip=%.6f,%.6f\n",w,h,tp_screen.x,tp_screen.y);
-}
-static inline void tp_screen_transform(float *xf){
-    xf[0]*=tp_screen.x;xf[4]*=tp_screen.x;
-    xf[1]*=tp_screen.y;xf[5]*=tp_screen.y;
-}
+
+static_assert(fitGameCanvas(3840,2160).w==3840 && fitGameCanvas(3840,2160).h==2160);
+static_assert(fitGameCanvas(3440,1440).left==440 && fitGameCanvas(3440,1440).w==2560);
+static_assert(fitGameCanvas(1024,768).top==96 && fitGameCanvas(1024,768).h==576);
+static_assert(fitGameCanvas(1920,1200).top==60 && fitGameCanvas(1920,1200).h==1080);

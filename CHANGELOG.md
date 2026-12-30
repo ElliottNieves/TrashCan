@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Choose the output resolution from a single list. The game and interface always fit a centred 16:9 frame, with black bars where needed.
 - Fix severe stalls with four logical processors by letting workers sleep when another thread owns the shared reservation lock.
 - Reduce CPU work on repeated draws by reusing matching shader and render-state calculations and checking the previous graphics pipeline first.
 - Learn startup pipelines separately for all four base regions. Scan recent logs in blocks and keep routine task and loading messages out of normal play logs.

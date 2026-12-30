@@ -30,7 +30,7 @@ if($UnlimitedFPS){
 if($Pose120){$Pose60=$true}
 $env:TP_DETAILED_FPS=if($DetailedFPS){'1'}else{$null}
 $env:TP_POSE120=if($Pose120){'1'}else{$null}
-if($Stretch){Write-Verbose 'Legacy Stretch is ignored. The scene expands to fill the selected aspect ratio.'}
+if($Stretch){Write-Verbose 'Legacy Stretch is ignored. The game always fits a centred 16:9 picture inside the display.'}
 $env:TP_VRR=if($VRR){'1'}else{$null}
 $env:TP_AA=$AntiAliasing
 $options=@()

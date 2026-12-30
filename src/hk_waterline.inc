@@ -28,14 +28,6 @@ static void hk_line_capture(const void *current,const void *middle,
     if(!full && !mid)return;
     hk_line_view[0]=src;
     hk_line_view[1]=dst;
-    if(tp_screen.active)for(unsigned j=0;j<2;j++){
-        hk_waterline *line=&hk_line_view[j];
-        if(!line->fade)continue;
-        const float cx=480.f*line->scale,cy=270.f*line->scale;
-        line->x=cx+(line->x-cx)*tp_screen.x;
-        line->step/=tp_screen.x;
-        for(int i=0;i<16;i++)line->y[i]=cy+(line->y[i]-cy)*tp_screen.y;
-    }
     hk_line_frame=frame;
     if(hk_drops_trace && !(frame%60))fprintf(stderr,
         "[tp-waterline] frame=%u real=%.3f y=%.2f secondary=%.3f y=%.2f\n",

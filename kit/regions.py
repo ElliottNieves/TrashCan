@@ -33,7 +33,7 @@ _RENDER_ADDRESS = re.compile(rb"\b0x([0-9a-fA-F]{8})(?=[uU]?\b)")
 
 def _eastern_surfaces(name,raw):
     if not (name.startswith(("pose_", "hk_flicker_", "hk_drops", "water_", "overlay_"))
-            or name in ("artpack.inc","aspect.inc","fluid.cmake","fluid.inc","hk_shadows.h",
+            or name in ("artpack.inc","fluid.cmake","fluid.inc","hk_shadows.h",
                         "liquid_lines.inc","oil_surface_draw.inc","packed_depth.inc","pass_trace.inc",
                         "resolution.cmake","scene_msaa.cmake","scene_msaa.inc","smooth_focus.inc",
                         "unused_srv.h")):

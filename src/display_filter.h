@@ -7,7 +7,7 @@ struct DisplayFilter {
     ComPtr<ID3D12PipelineState> pipeline;
     ComPtr<ID3D12DescriptorHeap> inputs,outputs;
     HWND window{};
-    bool fxaa=false,smaa=false,expanded=false;
+    bool fxaa=false,smaa=false;
     tp_smaa::Filter spatial;
     unsigned width=0,height=0;
     static constexpr const char *code=R"(
@@ -46,7 +46,7 @@ float4 ps(V input):SV_Target {
 }
 )";
     bool init(ID3D12Device *dev,IDXGISwapChain3 *swap,unsigned w,unsigned h,unsigned samples=1,DXGI_FORMAT format=DXGI_FORMAT_R8G8B8A8_UNORM,bool overlay=false){
-        width=w;height=h;expanded=tp_expand_probe()!=0;
+        width=w;height=h;
         if(swap)swap->GetHwnd(&window);
         auto aa=std::getenv("TP_AA");
         fxaa=aa && !_stricmp(aa,"FXAA");
@@ -104,23 +104,12 @@ float4 ps(V input):SV_Target {
         return SUCCEEDED(dev->CreateGraphicsPipelineState(&p,IID_PPV_ARGS(&pipeline)));
     }
     struct View {float x,y,dx,dy;unsigned enabled;};
-    // Coordinates of the selected monitor inside the actual Windows client.
-    // Both passes use this same rectangle, even during F11 or a window resize.
-    struct Canvas {float clientW,clientH,left,top,w,h;};
-    Canvas canvas(float cw,float ch) const {
-        float w=cw,h=ch;
-        // Fit once in physical pixels. The swap buffer can have a
-        // different aspect from both the game and the client window.
-        float x=expanded?float(width):16.f,y=expanded?float(height):9.f;
-        if(cw*y>ch*x)w=ch*x/y;
-        else if(cw*y<ch*x)h=cw*y/x;
-        return {cw,ch,(cw-w)*.5f,(ch-h)*.5f,w,h};
-    }
+    using Canvas=GameCanvas;
     Canvas clientCanvas() const {
         RECT bounds{};
         if(window && GetClientRect(window,&bounds) && bounds.right>0 && bounds.bottom>0)
-            return canvas(float(bounds.right),float(bounds.bottom));
-        return canvas(float(width),float(height));
+            return fitGameCanvas(float(bounds.right),float(bounds.bottom));
+        return fitGameCanvas(float(width),float(height));
     }
     View mapping(unsigned sw,unsigned sh,const Canvas& c) const {
         // Keep the presentation and the overlay on the same rectangle.

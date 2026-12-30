@@ -10,7 +10,7 @@ extern long tp_pace_publish(void);
 extern void tp_pace_stop(void);
 ]=])
 # Only the swap chain changes shape. Guest surfaces and snapshots stay 16:9.
-tp_edit("scd.Height = height * tp_scale;" "scd.Height = height * tp_scale;\n    tp_output_extent(&scd.Width,&scd.Height);\n    tp_set_shape(scd.Width,scd.Height);")
+tp_edit("scd.Height = height * tp_scale;" "scd.Height = height * tp_scale;\n    tp_output_extent(&scd.Width,&scd.Height);")
 tp_edit([=[    ID3D12Resource* srcimg = presented_surface->tex;
     const u32 bbi = g.swap->lpVtbl->GetCurrentBackBufferIndex(g.swap);
     ID3D12Resource* bb = g.backbuf[bbi];]=] [=[    ID3D12Resource* srcimg = presented_surface->tex;

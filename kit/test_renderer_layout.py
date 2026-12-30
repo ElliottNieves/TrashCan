@@ -13,7 +13,7 @@ class RendererLayout(unittest.TestCase):
         for title in (r.US,r.EU,r.JP,r.ASIA):
             layout=r.Layout(title)
             with self.subTest(title=title):
-                self.assertEqual(layout.apply("aspect.inc",raw),moved if title in (r.JP,r.ASIA) else raw)
+                self.assertEqual(layout.apply("pose_view.h",raw),moved if title in (r.JP,r.ASIA) else raw)
                 self.assertEqual(layout.apply("input.inc",raw),raw)
 
     def test_only_exact_tokens(self):

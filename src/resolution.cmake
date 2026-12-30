@@ -2,7 +2,7 @@
 # D3D12 resource extents, rasterization state and GPU copies use host pixels.
 set(video "${PS3RECOMP_DIR}/libs/video")
 file(READ "${video}/rsx_live_draw.c" src)
-tp_edit("static u32 g_ld_frames = 0;" "static u32 g_ld_frames = 0;\nstatic u32 tp_scale = 1;\n#include \"${CMAKE_CURRENT_LIST_DIR}/aspect.h\"")
+tp_edit("static u32 g_ld_frames = 0;" "static u32 g_ld_frames = 0;\nstatic u32 tp_scale = 1;")
 tp_edit("g.width = width; g.height = height;" [=[
     g.width = width; g.height = height;
     const char *scale_str = getenv("TP_RENDER_SCALE");

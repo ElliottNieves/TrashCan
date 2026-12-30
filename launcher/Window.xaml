@@ -60,32 +60,20 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="picker" TargetType="Border">
-   <Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="6"/>
-   <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#55ADFF"/>
-   <Setter Property="Background" Value="#123459"/>
-   <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
-   <Style.Triggers>
-    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#B3DEFF"/></Trigger>
-   </Style.Triggers>
-  </Style>
   <Style x:Key="step" TargetType="Button">
    <Setter Property="Width" Value="36"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border x:Name="area" Background="Transparent" CornerRadius="5">
+    <Border x:Name="area" Background="#192330" CornerRadius="6" BorderBrush="#324055" BorderThickness="1">
      <Path x:Name="arrow" Stroke="#A9DCFF" StrokeThickness="1.6" StrokeLineJoin="Round"
            HorizontalAlignment="Center" VerticalAlignment="Center" Width="7" Height="12" Data="M6,1 L1,6 6,11"/>
     </Border>
     <ControlTemplate.Triggers>
      <Trigger Property="Tag" Value="next"><Setter TargetName="arrow" Property="Data" Value="M1,1 L6,6 1,11"/></Trigger>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="area" Property="Background" Value="#234C71"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="area" Property="BorderBrush" Value="#B3DEFF"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="area" Property="Background" Value="#34648E"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="pickerValue" TargetType="TextBlock">
-   <Setter Property="Foreground" Value="#C0E3FF"/><Setter Property="FontWeight" Value="SemiBold"/>
-   <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style TargetType="CheckBox">
    <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#EFF4FA"/>
@@ -245,28 +233,13 @@
     </StackPanel>
     <StackPanel x:Name="settingsBody">
      <StackPanel x:Name="displayPane">
-     <Grid Margin="0,0,0,6">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <StackPanel>
-       <TextBlock Style="{StaticResource caption}" Text="ASPECT RATIO"/>
-       <Border x:Name="aspectPicker" Style="{StaticResource picker}" ToolTip="Select the display shape. The game keeps its original 16:9 framing.">
-        <DockPanel>
-         <Button x:Name="aspectPrev" Style="{StaticResource step}" DockPanel.Dock="Left" AutomationProperties.Name="Previous aspect ratio"/>
-         <Button x:Name="aspectNext" Style="{StaticResource step}" DockPanel.Dock="Right" Tag="next" AutomationProperties.Name="Next aspect ratio"/>
-         <TextBlock x:Name="aspectValue" Style="{StaticResource pickerValue}"/>
-        </DockPanel>
-       </Border>
-      </StackPanel>
-      <StackPanel Grid.Column="2">
-       <TextBlock Style="{StaticResource caption}" Text="RESOLUTION"/>
-       <Border x:Name="resolutionPicker" Style="{StaticResource picker}" ToolTip="Output size. Use ← and → to cycle. The original PS3 scene renders at 960 × 540.">
-        <DockPanel>
-         <Button x:Name="resolutionPrev" Style="{StaticResource step}" DockPanel.Dock="Left" AutomationProperties.Name="Previous resolution"/>
-         <Button x:Name="resolutionNext" Style="{StaticResource step}" DockPanel.Dock="Right" Tag="next" AutomationProperties.Name="Next resolution"/>
-         <TextBlock x:Name="resolutionValue" Style="{StaticResource pickerValue}"/>
-        </DockPanel>
-       </Border>
-      </StackPanel>
+     <TextBlock Style="{StaticResource caption}" Text="RESOLUTION"/>
+     <Grid x:Name="resolutionPicker" Height="40" Margin="0,0,0,6">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Button x:Name="resolutionPrev" Style="{StaticResource step}" AutomationProperties.Name="Previous resolution"/>
+      <ComboBox x:Name="resolutions" Grid.Column="1" Margin="8,0" AutomationProperties.Name="Output resolution"
+                ToolTip="Choose a size or use ← and → to cycle. The game and HUD always fit within the original 16:9 frame."/>
+      <Button x:Name="resolutionNext" Grid.Column="2" Style="{StaticResource step}" Tag="next" AutomationProperties.Name="Next resolution"/>
      </Grid>
      <TextBlock x:Name="frameHint" Foreground="#9DB0C8" FontSize="12" Margin="0,0,0,10"
                 ToolTip="Fullscreen fits the original scene and HUD once to your monitor. Windowed mode fits the selected resolution."/>
