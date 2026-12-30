@@ -54,10 +54,12 @@ string(SUBSTRING "${spurs_src}" 0 ${begin_guard} prefix)
 string(SUBSTRING "${spurs_src}" ${end_guard} -1 suffix)
 set(spurs_src "#include \"${CMAKE_CURRENT_LIST_DIR}/delivery.h\"\n${prefix}#include \"${CMAKE_CURRENT_LIST_DIR}/guard.inc\"\n${suffix}")
 include("${CMAKE_CURRENT_LIST_DIR}/chain_lifetime.cmake")
-# Keep warning/error paths unmodified. Match the two successful calls
-# exactly once each, leaving task registration and signalling unconditional.
+# Match each routine status print exactly once. Never suppress errors,
+# task registration, signalling, or taskset teardown.
 string(PREPEND spurs_src "#include \"${CMAKE_CURRENT_LIST_DIR}/task_log.h\"\n")
-foreach(task_prefix IN ITEMS "CreateTask(id=" "_SendSignal(taskset=")
+foreach(task_prefix IN ITEMS "CreateTask(id=" "_SendSignal(taskset="
+        "CreateTaskset() ea=" "_TasksetAttributeInitialize(rev="
+        "ShutdownTaskset()" "JoinTaskset()")
     set(task_print "printf(\"[cellSpurs] ${task_prefix}")
     tp_chain_edit("${task_print}" "if (tp_write_task_log()) ${task_print}")
 endforeach()

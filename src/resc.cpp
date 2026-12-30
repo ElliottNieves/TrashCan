@@ -125,6 +125,7 @@ void tp_init_semaphores() {
 #include <cstdlib>
 extern "C" int stbi_zlib_decode_noheader_buffer(char*,int,const char*,int);
 #include "edge_inflate.h"
+#include "task_log.h"
 extern "C" int32_t cellSpursEventFlagSet(void*,uint16_t);
 
 extern "C" int32_t cellSpursCreateTask(void*,void*,void*,void*,uint32_t,uint32_t,uint32_t);
@@ -195,7 +196,8 @@ static void edge_push(ppu_context* c) {
     vm_write32(count,left);
     c->gpr[3]=0;
     if (!left) {
-        std::fprintf(stderr,"[edge] completed through segment %u\n",seq);
+        if (tp_write_task_log())
+            std::fprintf(stderr,"[edge] completed through segment %u\n",seq);
         c->gpr[3]=uint32_t(cellSpursEventFlagSet((void*)uintptr_t(event),bits));
     }
 }

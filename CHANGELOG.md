@@ -2,6 +2,12 @@
 
 [Windows downloads](https://github.com/elliottn73/TrashCan/releases) · [Updating an installation](docs/SETUP.md#updating) · [Test results](docs/TESTING.md)
 
+## Unreleased
+
+- Reduce CPU work on repeated draws by reusing matching shader and render-state calculations and checking the previous graphics pipeline first.
+- Learn startup pipelines separately for all four base regions. Scan recent logs in blocks and keep routine task and loading messages out of normal play logs.
+- Avoid reserving a second SPU context on the stack when a reusable context is available. Physics calculations and the 30 Hz game clock are unchanged.
+
 ## 0.6.0 · Windows preview
 
 [Download 0.6.0](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0)

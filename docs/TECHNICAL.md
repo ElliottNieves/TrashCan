@@ -27,6 +27,14 @@ Use the `.settings`, `.err` and `.out` files with the same timestamp from a sing
 | Saves | The [launcher](../launcher/Saves.cs) calls the [save manager](../kit/saves.py) with a named slot. Play sets `PS3_GAMEDATA_ROOT` before starting the game. The cellSaveData service handles requests in that slot. | Look for `[cellSaveData]` directory, file and completion events. Follow the [recovery instructions](SETUP.md#saves-and-backups), then verify actual progress after loading. |
 | Optional cheats | The [rule hooks](../src/practice.cmake) and [item hooks](../src/practice_items.cmake) apply only when requested. | Disable all seven cheats for original-rule comparisons. For the dry decomposition regression, enable Dry decomposition and Persistent fire. Ignite an adjacent pile. The ball should grow after settling and stay unlit. |
 
+## Checking CPU optimisations
+
+- [Draw keys](../src/draw_keys.inc) compare the incoming hash and the actual shader or render-state bytes. A changed program at the same address misses the cache. The renderer still collects fragment constants every draw. [Pipeline selection](../src/draw_keys.cmake) checks the previous slot against the final key after all pass-specific changes. Set `TP_CHECK_DRAW_KEYS=1` before launching to compare hits with the original hashes and linear search. Look for `[tp-keys]` every 120 frames. A `[tp-draw-fail]` key or slot mismatch disables reuse. Set `TP_LEGACY_DRAW_KEYS=1` for the original path. Remove both variables for timing.
+- On a second interactive launch, the launcher reads up to three recent logs for the **base** regional variant. It checks at most the first 16 MiB per log and keeps up to 96 validated recipes. The US bank is `.local/learned-pipelines.bin`. Other bases add `-<TITLE_ID>` before the extension. Changing supplementary artwork or language leaves that choice alone. The optional `.local/play-pipelines.bin` is shared. `TP_LEGACY_PIPELINES=1` bypasses preparation.
+- [SPU job setup](../src/fast.cmake) reserves stack space for a full fallback context only when neither the grid nor a job slot supplies storage. For task ordering and decompression completion traces set `TP_TRACE_TASKS=1` before opening the launcher. Ordinary play still records errors.
+
+With a configured source checkout, run `python -B -m unittest discover -s kit -p "test_*.py"`. The draw-key fixture uses the kit compiler. Pipeline history tests use temporary logs and synthetic records.
+
 ## Imports and offline boundaries
 
 A NID identifies an imported function. Use the generated `EBOOT.imports.json` and `imports_named.json` files locally to trace a function to the upstream library registration and any project override. Keep the generated address lists private.

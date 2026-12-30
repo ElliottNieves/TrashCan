@@ -128,13 +128,16 @@ $env:TP_DISPLAY_GUARD=if($paired -and $env:TP_LEGACY_DISPLAY -ne '1'){'1'}else{$
 $env:TP_PSO_RECORD=$env:TP_PSO_WARM=$null
 $bank=Join-Path $PSScriptRoot '.local\play-pipelines.bin'
 if($Interactive -and $LiveEngine -and $env:TP_LEGACY_PIPELINES -ne '1'){
-    $learned=Join-Path $PSScriptRoot '.local\learned-pipelines.bin'
+    # Pre-0.6 US histories used the unsuffixed filename. Follow the executable,
+    # independent of the user's supplemental artwork and language choices.
+    $suffix=if($edition -ceq 'NPUA80247'){''}else{"-$edition"}
+    $learned=Join-Path $PSScriptRoot ".local\learned-pipelines$suffix.bin"
     if(!$CheckLaunch){
         $env:TP_PSO_RECORD='1'
         try {
             $python=Join-Path $PSScriptRoot '.tools\python\python.exe'
             if(!(Test-Path -LiteralPath $python -PathType Leaf)){throw 'Missing launcher runtime'}
-            & $python -B "$PSScriptRoot/probe/pso_history.py" | Out-Null
+            & $python -B "$PSScriptRoot/probe/pso_history.py" $edition | Out-Null
             if($LASTEXITCODE){Write-Warning "Pipeline preparation failed. Continuing with existing cache."}
         } catch {Write-Warning "Pipeline preparation unavailable. Continuing with existing cache."}
     }

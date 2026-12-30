@@ -33,10 +33,15 @@ tp_edit("#include \"spu_coherency.h\"" "#include \"${CMAKE_CURRENT_LIST_DIR}/wat
 # directly. Preserve the post-job LS snapshot for the guest read syscall.
 tp_edit("    spu_context ctx;\n    spu_context_init(&ctx, 0);\n    ctx.image_id = image_id;\n    memcpy(ctx.ls, ls, SPU_LS_SIZE);" "")
 tp_edit("    uint8_t* ls = (uint8_t*)calloc(1, SPU_LS_SIZE);\n    if (!ls) return -1;" [=[
-    spu_context fallback;
+    tp_stamp(0);
     int tp_slot=tp_private_job?-1:tp_acquire_store();
     tp_grid_scratch *tp_work=tp_private_job?tp_begin_grid(size_bin,n_cache):NULL;
-    spu_context *tp_ctx=tp_work?&tp_work->ctx:tp_slot<0?&fallback:&tp_stores[tp_slot].ctx;
+    // A fixed local context probes 66 stack pages on every Windows job.
+    // Keep the full, per-call fallback only for jobs without reusable storage.
+    spu_context *tp_ctx;
+    if(tp_work)tp_ctx=&tp_work->ctx;
+    else if(tp_slot>=0)tp_ctx=&tp_stores[tp_slot].ctx;
+    else tp_ctx=(spu_context*)__builtin_alloca(sizeof(spu_context));
     if(!tp_work)tp_reset_for_image(tp_ctx,size_bin);
     tp_ctx->image_id=image_id;
     uint8_t* ls=tp_ctx->ls;
@@ -87,7 +92,6 @@ static inline void tp_stamp(unsigned i) {
 }
 int spu_run_spurs_job(spu_lifted_entry_fn entry,
 ]=])
-tp_edit("    spu_context fallback;" "    tp_stamp(0);\n    spu_context fallback;")
 tp_edit("    memcpy(ls, vm_base + ea_bin, size_bin);" "    tp_stamp(1);\n    memcpy(ls, vm_base + ea_bin, size_bin);\n    tp_stamp(2);")
 tp_edit("    if (tp_own_mfc) tp_run_grid_job(entry,tp_ctx);"
         "    tp_stamp(3);\n    if (tp_own_mfc) tp_run_grid_job(entry,tp_ctx);")
