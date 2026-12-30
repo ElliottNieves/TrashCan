@@ -1,13 +1,19 @@
 # Components and terms
 
-TrashCan is unofficial. Games, system software and other dependencies remain subject to their respective terms. Only continue if you can use the game and development tools under the applicable terms. This project grants no permission to redistribute the game, translated code or system software.
+TrashCan is an unofficial static recompilation project. The Windows kit includes the tools and libraries listed below. The original game, its art, music, licensed middleware and translated executable are excluded. Each installation uses a copy supplied by the person building the game.
+
+The project does not grant redistribution rights to the game, translated game code or system software. The terms supplied with each component apply to that component.
 
 ## In the Windows download
+
+The [portable manifest](kit/portable.json) records the bundled archives and their checksums. The [dependency list](kit/dependencies.json) identifies the source versions. Keep the original licences and notices with the files.
+
+### Launcher and graphics
 
 - The launcher embeds the unmodified [CPython 3.13.15 Windows embeddable distribution](https://www.python.org/downloads/release/python-31315/). Its licence and third-party notices are in the embedded archive and extracted to `.tools/python/LICENSE.txt` during setup.
 - [SMAA](https://github.com/iryoku/smaa/tree/71c806a838bdd7d517df19192a20f0c61b3ca29d) by Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego Gutierrez. The shader, lookup tables and [permission notice](src/third_party/smaa/LICENSE.txt) are in `src/third_party/smaa/`. The shader bytecode in `src/smaa_shaders.inc` was built from these inputs and project shader code.
 
-The [portable manifest](kit/portable.json) identifies the following archives in `tools/`. Keep their licences and third-party notices with them.
+### Recompiler, audio and build tools
 
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp/tree/e85647a33ce5f9391788f0e3f52ab395a7fe6a89), MIT, copyright 2026 Ned Heller / sp00nznet. The source archive includes its licence.
 - The ATRAC3 decoder is an FFmpeg component adapted by PPSSPP and shipped in [ps3recomp's at3_standalone directory](https://github.com/sp00nznet/ps3recomp/tree/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/third_party/at3_standalone). Its sources and COPYING.LGPLv2.1 are included inside `tools/ps3recomp.zip`. This component uses LGPL-2.1-or-later. The local build compiles these sources with the game. See the [decoder readme](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/third_party/at3_standalone/README.txt) for its origin and terms.
@@ -22,7 +28,7 @@ The Windows kit uses the included build tools and the Universal CRT provided by 
 
 [Upstream sources and hashes](kit/dependencies.json) are for release authors. Setup checks the [portable archive hashes](kit/portable.json) locally. The launcher does not fetch dependencies, send game paths or upload verification results.
 
-## People and provenance
+## Project credits and technical references
 
 - The game, characters, logos, original graphics, physics content and sound belong to their respective rights holders. The [original release information](https://www.gamespress.com/Trash-Panic-35147) credits Japan Studio and Sony Computer Entertainment. No game assets, original middleware binaries or game-derived executable ship in this kit.
 - [Ned Heller and the ps3recomp contributors](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/CONTRIBUTORS.md) supply the lifters, runtime, system services and graphics foundation. Caner Saka contributed the live RSX draw engine, dispatch and shader work from Yakuza: Dead Souls EX. Credit also goes to sagemono for the earlier draw engine and n0madic for work including SPU image selection, D3D12 vertex program caching and save services. See the included `CONTRIBUTORS.md` for the individual fixes and other authors.
@@ -39,4 +45,8 @@ The Windows kit uses the included build tools and the Universal CRT provided by 
 | Colorama | 0.4.6 | tabulate | 0.10.0 |
 | tqdm | 4.70.2 | | |
 
-The archive hashes and source URLs above identify the actual inputs. The project-specific launcher, integration, testing and packaging were developed with ChatGPT Codex under the maintainer’s direction. That credit does not extend to any upstream work. Please [report a missing attribution](https://github.com/elliottn73/TrashCan/issues/new) with the affected file, upstream source and author.
+## Attribution corrections
+
+ChatGPT Codex was used for TrashCan-specific programming, documentation and test automation. The original game and the upstream projects remain the work of their respective creators.
+
+[Report an attribution issue](https://github.com/elliottn73/TrashCan/issues/new) with the relevant file, source revision and credit to correct.

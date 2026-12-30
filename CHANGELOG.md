@@ -1,35 +1,35 @@
 # Release notes
 
+[Windows downloads](https://github.com/elliottn73/TrashCan/releases) · [Updating an installation](docs/SETUP.md#updating) · [Test results](docs/TESTING.md)
+
 ## 0.6.0 · Windows preview
 
-[Download](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0) · [Upgrade and saves](docs/SETUP.md#updating) · [What was tested](docs/TESTING.md)
+[Download 0.6.0](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0)
 
-- Add a Saves tab with named slots, automatic pre-play backups, restore to a fresh slot and export of a raw record for each region. A raw record cannot be used directly on PS3.
-- Publish source and tool verification steps, a guide to the runtime, an issue form and the limitations of each test.
-- Narrow the upstream source archive to framework code, build tools, notices and credits.
+### Setup and regional variants
 
-- Dry decomposition keeps decomposition balls from catching fire and cools burning balls when enabled. Persistent fire still works on the surrounding pile.
-- Rename the launcher to TrashCanLauncher.exe and the native game to TrashCan.exe.
-- Rename Break on landing to Weak objects and fix breakable items surviving soft landings. Update the descriptions for Unlimited drops and Dry decomposition.
-- Show base details after identifying game files and select a single regional variant automatically.
-- Keep the 30 Hz gameplay clock steady on fast PCs by counting display refreshes independently of how often the game checks the clock.
-- Smooth Stage 6 character animation in the Japanese and Asian regional variants. Give the renderer more time to deliver intermediate poses during gameplay.
-- Accelerate Japanese and Asian grid, water, oil and SPU worker calculations with checked SSE4.1 and AVX2 paths in the same game executable.
-- Improve Enhanced splash screens, title lettering, menu prompts and results. Fit recognised graphics to the local source and preserve scanlines on textured panels.
-- Apply the same corrections to identical textures across languages. Allow temporary upload space when multiple high-resolution screens load together.
-- Ask which regional variant to build when a scan finds several. Show which copies need a readable executable or other missing files.
-- Show the selected base and rebuild warning before compiling. List installed regional variants and mark the base on the Assets tab.
-- Render high-resolution launcher portraits locally from the supplied title scenes. Generate Enhanced UI textures offline and share the compressed cache across regional variants and languages.
-- Build one native game from any supported regional variant. Add regional assets later without another executable or rebuild. The base sets the rules and physics. The active PC slot holds progress.
-- Select compatible title graphics, scenery, object art and matching sounds independently of UI language. The launcher previews the supplied artwork, including the extra Asian logo choices.
-- Use translations for menus, descriptions and manual pages where available. Add system font fallback for Japanese, Korean and Chinese glyphs. Keep local item identities and result table sizes.
-- Support European builds and experimental Japanese and Asian profiles. Add regional rendering and liquid job fixes, practice controls, intro timing and audio wait handling.
-- Combine folders, loose files, ZIPs and TAR archives in any order. Handle renamed and extensionless packs, numbered byte splits, multi-edition previews, selection reset and missing-file reports.
+- Start `TrashCanLauncher.exe` to build and play. The compiled game is now `TrashCan.exe`.
+- Add folders, individual files, ZIPs or TAR archives together. Setup recognises supported renamed packs and numbered splits, and lists any missing files.
+- Choose a base when several complete regional variants are available. Setup selects a single complete variant automatically.
+- Build one game from the selected base. Add compatible artwork, sounds and languages later without rebuilding. The base determines gameplay and physics.
+- Preview the selected regional artwork in the launcher. Choose menu language separately from visuals and sounds. System fonts cover missing Japanese, Korean and Chinese glyphs.
+- The European and Australian release is supported. Japanese and Asian builds remain experimental. See [regional coverage](docs/TESTING.md).
 
-## 0.5.0
+### Saves and practice options
 
-- An original blue trash-can icon identifies the launcher and game.
-- Select multiple game folders or ZIPs during setup. The Assets tab shows the installed editions and previews the selected edition using local artwork.
-- Choose the requested game language separately. The game determines which translations are available.
-- The verified US 01.00 executable and game data remain the compatibility baseline. Regional builds with different data require further testing.
-- The Windows kit includes the offline build tools and native audio support. Rebuild once after upgrading.
+- Create and switch between named save slots. Each launch backs up the active slot. Restore a backup into a separate slot.
+- Export raw regional save records. These files need additional processing before use on a PS3. See [save and export limits](docs/SETUP.md#saves-and-backups).
+- **Weak objects** replaces Break on landing and fixes breakable objects surviving soft landings.
+- **Dry decomposition** prevents decomposition balls from igniting and cools burning balls when enabled. **Persistent fire** still applies to the surrounding pile.
+
+### Graphics, audio and timing
+
+- Generate enhanced splash screens, lettering, menu prompts and results locally. The compressed cache shares matching artwork across languages and variants.
+- Keep the original 30 Hz simulation clock independent of how often the game checks the display refresh.
+- Smooth Stage 6 character animation in Japanese and Asian builds. Improve the timing of intermediate poses during gameplay.
+- Accelerate supported water, oil and other SPU calculations on Japanese and Asian builds. The same executable includes SSE4.1 and AVX2 paths.
+- Improve intro timing, temporary space for texture uploads and handling of audio waits.
+
+### Verification and support
+
+The kit includes a narrower selection of upstream framework files, tools and notices. See [build verification](docs/BUILDING.md), [runtime documentation](docs/TECHNICAL.md) and the [bug report form](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).

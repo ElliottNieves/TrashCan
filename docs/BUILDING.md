@@ -1,10 +1,10 @@
 # Verify a download or build the kit
 
-If you want to play, [start here](../README.md#install). These steps explain what runs and how to check it.
+For installation instructions, see [Install](../README.md#install). This guide explains how to check the Windows download, what the launcher runs and how to build the public kit from source.
 
 ## Check the ZIP
 
-Use the Windows asset and the matching `.zip.sha256` from the [same tag](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0). Run this in PowerShell from your download folder before extracting.
+Download `TrashCan-0.6.0-win64.zip` and its `.zip.sha256` file from the [same release](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.0). Save both files in one folder. Before extracting the ZIP, open PowerShell there and run the following check.
 
 ```powershell
 $file = 'TrashCan-0.6.0-win64.zip'
@@ -14,26 +14,28 @@ if ($want -ne $got) { throw 'Digest mismatch. Do not run this download.' }
 $got
 ```
 
-Compare the output with the digest in the release notes. SHA-256 detects a changed file relative to the published value. The maintainer controls both, so this check alone cannot authenticate the source or prove binary equivalence. The launcher is unsigned. No independent build attestation is claimed.
+Compare the printed SHA-256 value with the release notes. If the values differ, discard the download. A match confirms that the file agrees with the published checksum. The maintainer publishes both files. The launcher is unsigned, and there is no independent attestation that it was built from the published source.
 
 ## What setup does
 
-The Windows asset includes `TrashCanLauncher.exe`, `revision.txt`, project code, instructions and pinned tools. Installation needs no internet, sign-in, service or system-wide compiler. Run as a normal user in a writable directory.
+The Windows ZIP includes `TrashCanLauncher.exe`, `revision.txt`, project source, instructions and pinned tools. Extract it to a writable folder and run the launcher as a regular Windows user. Setup works offline without a sign-in, background service or system-wide compiler.
 
-| Step | Runs and writes relative to the launcher |
+All paths below are relative to the launcher folder.
+
+| Step | What happens |
 | --- | --- |
-| Identify | The WPF launcher extracts embedded CPython to `.tools/python`. `kit/build.py` and `kit/discovery.py` inspect selected files. Archives and split files may need temporary storage. |
-| Import | Validated local copies go under `original/<ID>`. The launcher reads the supplied files without modifying them. It keeps selection, preferences and logs in `.local`. |
-| Prepare | `kit/toolchain.py` checks the [portable hashes](../kit/portable.json) on extraction. It unpacks the framework, tools and libraries to `ps3recomp`, `.tools` and `build-probe`. Local image processing prepares previews and an artwork cache. |
-| Translate | The Python lifters generate private PPU and SPU data under `.local/<ID>`. `kit/prepare.py` creates local hook sources in `probe`. CMake, Ninja and LLVM-MinGW build `build-probe/TrashCan.exe`. |
-| Play | The launcher extracts its PowerShell scripts and runs Windows PowerShell in a child process. It prepares regional content, cached pipelines and the selected save, then starts the game. Session logs are in `.local/<ID>/run`. Saves live under `saves`. |
-| Remove | Close the app, copy saves and preferences somewhere safe, then remove the extracted folder if you want to uninstall. Keep the separate source game files. |
+| Identify | The WPF launcher extracts embedded CPython to `.tools/python`. `kit/build.py` and `kit/discovery.py` inspect the selected files. Archives and split files can require temporary storage. |
+| Import | The launcher copies verified game files to `original/<ID>` and leaves the supplied files untouched. It stores selections, preferences and logs in `.local`. |
+| Prepare | `kit/toolchain.py` checks the [portable tool hashes](../kit/portable.json) during extraction. It unpacks the framework, tools and libraries into `ps3recomp`, `.tools` and `build-probe`. Local image processing creates previews and an artwork cache. |
+| Translate | Python tools translate the game’s PPU and SPU programs into private build inputs under `.local/<ID>`. `kit/prepare.py` creates local hook sources in `probe`. CMake, Ninja and LLVM-MinGW build `build-probe/TrashCan.exe`. |
+| Play | The launcher extracts its scripts and starts Windows PowerShell as a child process. It prepares regional content, cached pipelines and the active save before starting the game. Session logs go in `.local/<ID>/run` and saves in `saves`. |
+| Remove | Close the game and launcher, back up saves and preferences outside the installation, then remove the extracted folder. Keep the original game files separately. |
 
-Nothing from a built installation should be repackaged. The retail program and its translation stay on the user's computer. Old caches, logs, paths, settings and profile data can be personal.
+**Keep built installations private.** They contain retail data, translated game code and a game executable. Logs, caches, settings and save data can contain personal information.
 
 ## Build the public ZIP
 
-On a Windows x64 build machine with Git, CPython 3.13, .NET Framework 4.8 and Windows PowerShell, use a clean checkout. No game is required to build the launcher or distribution ZIP.
+Use a clean checkout on Windows x64 with Git, CPython 3.13, .NET Framework 4.8 and Windows PowerShell. Building the launcher and distribution ZIP requires no game files. Packaging needs internet access to fetch any missing dependencies.
 
 ```powershell
 git clone --branch v0.6.0 https://github.com/elliottn73/TrashCan.git
@@ -45,17 +47,25 @@ powershell.exe -NoProfile -File .\Build-Kit.ps1 -Package -Version 0.6.0
 python -B Verify-Kit.py .\TrashCan-0.6.0-win64.zip 0.6.0
 ```
 
-Compare the revision with the full commit in the release notes. Respect your machine's script policy. Release authoring fetches missing [pinned inputs](../kit/dependencies.json) to `.cache`. [portable.py](../kit/portable.py) selects the x64 compiler components, collects licence texts and subsets the framework. [Build-Kit.ps1](../Build-Kit.ps1) checks the embedded Python digest and compiles the WPF launcher using the system C# compiler. It embeds the launch scripts, notices, icon and Python runtime. The packager checks tracked paths and tool digests, then writes the versioned ZIP and checksum beside it. The developer downloader stays out of the Windows asset.
+Check the full commit ID printed by `git rev-parse HEAD` against the release notes. For 0.6.0, use the revision linked in the release notes. A later author metadata correction changed the Git commit ID recorded in the original manifest. The file contents and SHA-256 checksums are unchanged. Follow the local PowerShell execution policy.
 
-For a source comparison, extract the ZIP separately. Compare `src/`, `kit/` (except `portable.py`), Markdown and `docs/` byte for byte with `git archive` at the same revision. Hash each file under `tools/` against `kit/portable.json`. Build the launcher yourself to review code generation and embedded resources. Compiler metadata, input timestamps and ZIP headers can vary. Byte-identical independent builds are unverified.
+1. [portable.py](../kit/portable.py) downloads missing [pinned dependencies](../kit/dependencies.json) to `.cache`, selects the x64 compiler components, collects licences and prepares the required parts of the framework.
+2. [Build-Kit.ps1](../Build-Kit.ps1) checks the embedded Python digest and compiles the WPF launcher using the system C# compiler. It embeds the launch scripts, notices, icon and Python runtime. The packager checks tracked files and tool digests before writing the ZIP and checksum. The developer download script stays out of the Windows ZIP.
+3. `Verify-Kit.py` compares the packaged source and documentation with Git, checks dependency hashes, ZIP CRCs and required notices, and prints the launcher hash. Compare the results with the release manifest. The same command works on a downloaded ZIP from the matching tag. It runs neither the launcher nor the game.
 
-You can also point the verifier at a downloaded release using the tagged checkout. It never launches the game or launcher. It compares the shipped source and documents with Git, checks the dependency hashes, CRCs and presence of notices, and reports the launcher hash. Compare its output with the release manifest. It cannot establish the provenance of compiled instructions or guarantee legal clearance.
+For an independent source comparison, extract the ZIP separately. Compare `src/`, `kit/` except `portable.py`, Markdown files and `docs/` byte for byte with `git archive` at the same revision. Check each file under `tools/` against `kit/portable.json`. Build the launcher locally to inspect code generation and embedded resources. Compiler metadata, timestamps and ZIP headers can differ. Byte-identical builds remain unverified. The package checks cannot establish the origin of compiled instructions or guarantee legal clearance.
 
 ### Smoke checks in a disposable installation
 
-- `TrashCanLauncher.exe --inspect "D:\MyGame"` checks the supplied files. This is a lookup check.
-- `TrashCanLauncher.exe --setup "D:\MyGame" --edition NPUA80247` builds the specified base from matching files. Substitute your title ID.
-- `TrashCanLauncher.exe --check` writes `.local/check.log` for launch configuration. This does not start gameplay.
-- `TrashCanLauncher.exe --test` exercises launcher selections after setup. Use a disposable installation. Check `.local/launcher-test.log` and the process exit code. For GUI commands in PowerShell use `Start-Process -Wait -PassThru` to observe the exit code.
+Use a separate kit folder and a read-only copy of the input files. Substitute the game folder and the title ID of the chosen base in these examples.
 
-For a clean offline check, disable networking in a new Windows Sandbox or VM, supply a read-only input folder and extract the kit inside the guest. Build from scratch, check for `Build complete`, then run `--check`. Test actual gameplay on hardware with a supported GPU. See [test scope](TESTING.md).
+| Command | What to check |
+| --- | --- |
+| `TrashCanLauncher.exe --inspect "D:\MyGame"` | Checks file recognition only. |
+| `TrashCanLauncher.exe --setup "D:\MyGame" --edition NPUA80247` | Builds the selected base from matching files. Look for `Build complete`. |
+| `TrashCanLauncher.exe --check` | Writes the launch configuration to `.local/check.log` without starting gameplay. |
+| `TrashCanLauncher.exe --test` | Exercises launcher selections after setup. Check `.local/launcher-test.log` and the process exit code. |
+
+For GUI commands in PowerShell, use `Start-Process -Wait -PassThru` to inspect the exit code.
+
+For a clean offline check, disable networking in a fresh Windows Sandbox or virtual machine. Supply the read-only input folder, extract the kit inside the guest, build from scratch and run `--check`. Verify gameplay separately on hardware with a supported GPU. See the [test matrix](TESTING.md).
