@@ -13,6 +13,7 @@ if not (HISTORY/"pso_history.py").is_file():
     raise unittest.SkipTest("Run setup first to extract the embedded history script")
 with patch.object(sys, "path", [str(HISTORY), str(ROOT/"src"), *sys.path]):
     import pso_history as history
+    import pso_plan
     from pso_warm import check, pack, read_bank
 
 
@@ -30,6 +31,19 @@ def line(n):
 
 
 class PipelineHistory(unittest.TestCase):
+    def test_startup_plan_is_numeric_and_deterministic(self):
+        plan=pso_plan.render([recipe(7),recipe(5),recipe(7)])
+        self.assertEqual(plan,pso_plan.render([recipe(5),recipe(7)]))
+        self.assertEqual(plan.count("0x0000000000000007ull"),1)
+        with self.assertRaises(ValueError):
+            pso_plan.render([recipe(7)[:-1]])
+        with self.assertRaises(ValueError):
+            pso_plan.render([recipe(i) for i in range(history.LIMIT+1)])
+        with self.assertRaises(ValueError):
+            payload=bytearray(recipe(5)[8:])
+            payload[32]=1
+            pso_plan.render([struct.pack("<Q",check(payload))+payload])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

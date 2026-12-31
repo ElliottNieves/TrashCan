@@ -4,6 +4,9 @@
  * The shader cache retains immutable ID3DBlob storage until renderer shutdown. */
 #include <stddef.h>
 #define TP_PSO_LIMIT 96
+#include "pso_plan.h"
+enum { TP_PLAN_COUNT=sizeof(tp_plan)/sizeof(tp_plan[0]) };
+_Static_assert(TP_PLAN_COUNT<=TP_PSO_LIMIT,"Review startup pipeline budget");
 typedef struct {
     u64 vs, ps;
     u32 nv, np, mask, packed;
@@ -18,7 +21,7 @@ typedef struct {
     ID3D12PipelineState *object;
 } tp_pso_slot;
 static struct {
-    tp_pso_slot slots[TP_PSO_LIMIT];
+    tp_pso_slot slots[TP_PSO_LIMIT+TP_PLAN_COUNT];
     u32 count, hits;
     int record;
 } tp_warm;
@@ -166,12 +169,25 @@ static void tp_pso_start(void) {
     tp_warm.record=record && !strcmp(record,"1");
     wchar_t file[MAX_PATH];
     DWORD size=GetEnvironmentVariableW(L"TP_PSO_WARM",file,MAX_PATH);
-    if(!size || size>=MAX_PATH || !wcscmp(file,L"0"))return;
+    if(size>=MAX_PATH || (size && !wcscmp(file,L"0")))return;
+    if(!size && !tp_warm.record)return;
     LARGE_INTEGER hz,a,b;
     QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&a);
-    tp_pso_row rows[TP_PSO_LIMIT];
-    u32 n=tp_pso_read(file,rows);
-    if(!n){fprintf(stderr,"[tp-pso] invalid or missing bank, normal creation active\n");return;}
+    tp_pso_row rows[TP_PSO_LIMIT+TP_PLAN_COUNT];
+    u32 n=size?tp_pso_read(file,rows):0;
+    if(size && !n)fprintf(stderr,"[tp-pso] unreadable history, ignoring it\n");
+    /* Keep the player's entire validated bank. New installs have none, so
+       also prepare common descriptors from locally available shaders. */
+    if(tp_warm.record && !getenv("TP_NO_PSO_PLAN")){
+        for(u32 i=0;i<TP_PLAN_COUNT;i++){
+            tp_pso_recipe r={tp_plan[i].vs,tp_plan[i].ps,tp_plan[i].nv,tp_plan[i].np,
+                             tp_plan[i].mask,tp_plan[i].packed,tp_plan_states[tp_plan[i].state]};
+            u32 j=0;
+            while(j<n && memcmp(&rows[j].recipe,&r,sizeof r))++j;
+            if(j==n)rows[n++]=(tp_pso_row){tp_pso_check(&r),r};
+        }
+    }
+    if(!n)return;
     u32 changed=tp_pso_rescale(rows,n);
     if(changed)fprintf(stderr,"[tp-pso-scale] scale=%u adapted=%u\n",tp_scale,changed);
     u32 aliases=0,skipped=0,failed=0;
