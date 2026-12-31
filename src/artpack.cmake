@@ -99,6 +99,16 @@ tp_edit([=[        if (evicted)
         }
         if (evicted)
             retire_texture(evicted);]=])
-tp_edit("    tp_gpu_start();" "    tp_art_init();\n    tp_gpu_start();")
+# Start only the independent manifest read and decompression. Join before
+# the first fallible presentation setup and before any art lookup.
+tp_edit("    tp_prepare_shaders();" [=[    const int tp_early_art=tp_art_parallel_start();
+    HANDLE tp_reader=NULL;
+    if(tp_early_art)tp_art_init(&tp_reader);
+    tp_prepare_shaders();]=])
+tp_edit("    if(!tp_pace_init(g.dev," [=[    tp_art_join(tp_reader);
+    if(!tp_pace_init(g.dev,]=])
+tp_edit([=[        fprintf(stderr,"[tp-display] Cannot resize output]=] [=[        if(tp_early_art)tp_art_close();
+        fprintf(stderr,"[tp-display] Cannot resize output]=])
+tp_edit("    tp_gpu_start();" "    if(!tp_early_art)tp_art_init(NULL);\n    tp_gpu_start();")
 tp_edit("    ld_flush(LD_FLUSH_PRESENT);" "    tp_menu_stage();\n    tp_page_stage();\n    ld_flush(LD_FLUSH_PRESENT);")
 tp_edit("    tp_release_textures();" "    tp_art_close();\n    tp_release_textures();\n    tp_tex_pages_close();")

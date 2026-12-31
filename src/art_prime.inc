@@ -1,5 +1,5 @@
-// Keep the manifest, budget and registration on the renderer. Each work
-// item has a separate validated file handle and decompressor. Workers are
+// One reader owns the manifest, budget and registration. Each work item
+// has a separate validated file handle and decompressor. All workers are
 // joined before any image can be used or the codec can be unloaded.
 enum { TP_PRIME_BATCH=24 };
 typedef struct {

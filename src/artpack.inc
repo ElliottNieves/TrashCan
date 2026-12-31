@@ -48,7 +48,8 @@ static void tp_art_directory(wchar_t *out,const wchar_t *name,int create) {
 static void tp_art_prime(void);
 static void tp_manual_close(void);
 static void tp_page_close(void);
-static void tp_art_init(void) {
+#include "art_start.inc"
+static void tp_art_init(HANDLE *reader) {
     tp_art_directory(tp_art.pack,L"TP_ART_PACK",0);
     tp_art_directory(tp_art.dump,L"TP_ART_DUMP",1);
     tp_art_directory(tp_art.prompts,L"TP_PROMPTS",0);
@@ -67,7 +68,7 @@ static void tp_art_init(void) {
     if(tp_art.pack[0] && getenv("TP_ART_PRIME")){
         tp_art.staging=!getenv("TP_NO_MENU_STAGE");
         tp_art.page_stage=tp_art.staging && !getenv("TP_NO_PAGE_STAGE");
-        tp_art_prime();
+        tp_art_read_startup(reader);
     }
     fprintf(stderr,"[tp-art] enabled dump=%d pack=%d\n",!!tp_art.dump[0],!!tp_art.pack[0]);
 }

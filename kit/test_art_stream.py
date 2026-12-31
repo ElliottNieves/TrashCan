@@ -75,11 +75,13 @@ static void tp_menu_register(tp_art_item *item,const char *label){
     assert(sscanf(label,"hud/item%u",&value)==1);
     assert(item->w==8 && item->h==8 && item->base[255]==value);
 }
+static unsigned available_gib=3;
 static int memory_status(MEMORYSTATUSEX *m){
-    m->ullAvailPhys=3ull<<30;return 1;
+    m->ullAvailPhys=(u64)available_gib<<30;return 1;
 }
 #define GlobalMemoryStatusEx memory_status
 #include "art_prime.inc"
+#include "art_start.inc"
 
 int main(void) {
     tp_art_codec_open();
@@ -93,7 +95,18 @@ int main(void) {
     tp_art.staging=1;
     assert(tp_catalog_possible(8,8,0xa5,0xaae4));
     _putenv("TP_ART_CATALOG=1");
-    tp_art_prime();
+    _putenv("TP_ART_PRIME=1");
+    _putenv("TP_SHADER_BANK=.");
+    assert(!tp_art_parallel_start());
+    available_gib=5;
+    _putenv("TP_NO_START_OVERLAP=1");
+    assert(!tp_art_parallel_start());
+    _putenv("TP_NO_START_OVERLAP=");
+    HANDLE reader=NULL;
+    tp_art_read_startup(&reader);
+    assert(reader);
+    tp_art_join(reader);
+    tp_art_join(NULL);
     assert(tp_art.catalog && tp_catalog_possible(8,8,0x86,0xaae4));
     assert(!tp_catalog_possible(8,16,0x86,0xaae4));
     assert(!tp_catalog_possible(8,8,0x87,0xaa1b));
