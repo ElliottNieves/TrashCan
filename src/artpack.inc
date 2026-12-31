@@ -227,20 +227,78 @@ static u32 tp_art_levels(tex_level_t levels[14],u32 w,u32 h,u32 mips,u32 scale,
     }
     return bytes;
 }
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+/* Eight 16-bit samples per row. PMADDWD combines each horizontal pair. */
+static inline __m128i tp_art_channel(__m128i low,__m128i high,unsigned shift) {
+    const __m128i mask=_mm_set1_epi32(255);
+    return _mm_packs_epi32(_mm_and_si128(_mm_srli_epi32(low,shift),mask),
+                           _mm_and_si128(_mm_srli_epi32(high,shift),mask));
+}
+static inline __m128i tp_art_colour(__m128i top,__m128i bot,__m128i a,__m128i b,
+                                   __m128 bias,__m128 inv) {
+    __m128i sum=_mm_add_epi32(_mm_madd_epi16(top,a),_mm_madd_epi16(bot,b));
+    return _mm_cvttps_epi32(_mm_mul_ps(_mm_add_ps(_mm_cvtepi32_ps(sum),bias),inv));
+}
+#endif
 static void tp_art_reduce(const tex_level_t *prev,u8 *dst,u32 w,u32 h) {
     /* Alpha-weighted colour avoids dark edges around transparent glyphs. */
-    for (u32 y=0;y<h;y++) for (u32 x=0;x<w;x++) {
-        const u8 *a=prev->data+2*y*prev->row_bytes+8*x;
-        const u8 *b=a+(prev->w>1?4:0);
-        const u8 *c=a+(prev->h>1?prev->row_bytes:0);
-        const u8 *d=c+(prev->w>1?4:0);
-        unsigned alpha=a[3]+b[3]+c[3]+d[3];
-        for (unsigned i=0;i<3;i++) {
-            unsigned v=a[i]*a[3]+b[i]*b[3]+c[i]*c[3]+d[i]*d[3];
-            dst[i]=(u8)(alpha?(v+alpha/2)/alpha:0);
+    for (u32 y=0;y<h;y++) {
+        const u8 *row=prev->data+2*y*prev->row_bytes;
+        const u32 stride=prev->h>1?prev->row_bytes:0;
+        u32 x=0;
+#if defined(__SSE2__) || defined(_M_X64)
+        for(;x+4<=w;x+=4,dst+=16) {
+            const u8 *p=row+x*8;
+            __m128i t0=_mm_loadu_si128((const __m128i*)p);
+            __m128i t1=_mm_loadu_si128((const __m128i*)(p+16));
+            __m128i b0=_mm_loadu_si128((const __m128i*)(p+stride));
+            __m128i b1=_mm_loadu_si128((const __m128i*)(p+stride+16));
+            __m128i a=tp_art_channel(t0,t1,24),b=tp_art_channel(b0,b1,24);
+            __m128i alpha=_mm_madd_epi16(_mm_add_epi16(a,b),_mm_set1_epi16(1));
+            if(_mm_movemask_epi8(_mm_cmpeq_epi32(alpha,_mm_setzero_si128()))==0xffff){
+                _mm_storeu_si128((__m128i*)dst,_mm_setzero_si128());
+                continue;
+            }
+            if(_mm_movemask_epi8(_mm_cmpeq_epi32(alpha,_mm_set1_epi32(1020)))==0xffff){
+                __m128i out=_mm_set1_epi32(0xff000000);
+                for(unsigned shift=0;shift<24;shift+=8) {
+                    __m128i sum=_mm_add_epi16(tp_art_channel(t0,t1,shift),tp_art_channel(b0,b1,shift));
+                    sum=_mm_madd_epi16(sum,_mm_set1_epi16(1));
+                    __m128i avg=_mm_srli_epi32(_mm_add_epi32(sum,_mm_set1_epi32(2)),2);
+                    out=_mm_or_si128(out,_mm_slli_epi32(avg,shift));
+                }
+                _mm_storeu_si128((__m128i*)dst,out);
+                continue;
+            }
+            __m128 weight=_mm_cvtepi32_ps(alpha);
+            __m128 inv=_mm_div_ps(_mm_set1_ps(1.f),_mm_max_ps(weight,_mm_set1_ps(1.f)));
+            /* Move away from integer boundaries before truncation. Even and
+               odd weights leave >= 0.25/1020 margin, above the worst float
+               error (2*256*2^-23). Zero weight still truncates to zero. */
+            __m128 bias=_mm_add_ps(_mm_mul_ps(weight,_mm_set1_ps(.5f)),_mm_set1_ps(.25f));
+            __m128i out=_mm_slli_epi32(_mm_srli_epi32(_mm_add_epi32(alpha,_mm_set1_epi32(2)),2),24);
+            for(unsigned shift=0;shift<24;shift+=8) {
+                __m128i v=tp_art_colour(tp_art_channel(t0,t1,shift),tp_art_channel(b0,b1,shift),
+                                        a,b,bias,inv);
+                out=_mm_or_si128(out,_mm_slli_epi32(v,shift));
+            }
+            _mm_storeu_si128((__m128i*)dst,out);
         }
-        dst[3]=(u8)((alpha+2)/4);
-        dst+=4;
+#endif
+        for (;x<w;x++) {
+            const u8 *a=row+8*x;
+            const u8 *b=a+(prev->w>1?4:0);
+            const u8 *c=a+stride;
+            const u8 *d=c+(prev->w>1?4:0);
+            unsigned alpha=a[3]+b[3]+c[3]+d[3];
+            for (unsigned i=0;i<3;i++) {
+                unsigned v=a[i]*a[3]+b[i]*b[3]+c[i]*c[3]+d[i]*d[3];
+                dst[i]=(u8)(alpha?(v+alpha/2)/alpha:0);
+            }
+            dst[3]=(u8)((alpha+2)/4);
+            dst+=4;
+        }
     }
 }
 /* Several 4096-square screens can arrive in the same list. A failed
