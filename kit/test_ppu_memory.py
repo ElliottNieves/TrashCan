@@ -4,18 +4,86 @@ Check generator guards in every checkout. With a completed build, also
 exercise the exact reviewed functions without touching the build tree.
 """
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+CXX = ROOT/".tools/mingw/bin/clang++.exe"
 with patch.object(sys, "path", [str(ROOT/"src"), *sys.path]):
     import ppu_bitmap
     import ppu_fill
+    import ppu_halfword
 
 
 class MemoryHooks(unittest.TestCase):
+    @unittest.skipUnless(CXX.is_file(), "Requires the kit compiler")
+    def test_halfword_register_results(self):
+        # Exercise both operations without a local game or generated files.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/"test.cpp"
+            exe = Path(tmp)/"test.exe"
+            source.write_text(r"""
+#include "ppu_halfword.h"
+#include <cstdint>
+using u16 = uint16_t;
+static u16 next() {
+    static uint32_t state = 72;
+    state = state * 1664525u + 1013904223u;
+    return state >> 16;
+}
+template<bool sub> bool check() {
+    for (int i = 0; i < 4096; ++i) {
+        u16 x[8], a[8], b[8], e[8], m[8], s[8], v[8];
+        for (int j = 0; j < 8; ++j) {
+            v[j] = x[j] = i < 2 ? (i ? 65535 : 0) : next();
+            a[j] = j == 0 ? x[j] : next();
+            b[j] = j == 1 ? x[j] : next();
+            e[j] = j < 3 ? 65535 : next();
+        }
+        tp_half::adjust<sub>(v,m,s,a,b,e);
+        for (int j = 0; j < 8; ++j) {
+            auto be = [](u16 w) { return u16(w << 8 | w >> 8); };
+            int first = be(x[j]) > be(a[j]);
+            int second = be(x[j]) > be(b[j]);
+            u16 delta = (-first - second) & be(e[j]);
+            u16 value = be(x[j]) + (sub ? -delta : delta);
+            if (v[j] != be(value) || m[j] != be(delta) || s[j] != u16(-second)) return false;
+        }
+    }
+    return true;
+}
+int main() { return !(check<true>() && check<false>()); }
+""", encoding="utf-8")
+            subprocess.run([CXX, "-std=c++20", "-O2", "-msse4.1", "-I", ROOT/"src",
+                            source, "-o", exe], check=True)
+            subprocess.run([exe], check=True)
+
+    def test_unknown_halfword_sequences_stay_intact(self):
+        for count in (0, 7, 8, 9):
+            source = "vmx_vcmpgtuh(a,b);\n" * count
+            self.assertEqual(ppu_halfword.transform(source), source)
+
+    def test_halfword_sequences_match_as_a_set(self):
+        units = list((ROOT/".local").glob("NP*/generated/ppu_recomp_042.cpp"))
+        if not units:
+            self.skipTest("No local translation")
+        for unit in units:
+            with self.subTest(base=unit.parents[1].name):
+                code = unit.read_text(encoding="utf-8")
+                changed = ppu_halfword.transform(code)
+                self.assertEqual(changed.count("tp_half::adjust<true>"), 2)
+                self.assertEqual(changed.count("tp_half::adjust<false>"), 2)
+                self.assertNotIn("vmx_vcmpgtuh(", changed)
+                self.assertEqual(ppu_halfword.transform(changed), changed)
+                for match in re.finditer(r"vmx_vcmpgtuh\(", code):
+                    pos = match.start()
+                    edited = code[:pos] + "/* changed */ " + code[pos:]
+                    self.assertEqual(ppu_halfword.transform(edited), edited)
+
     def test_unrecognized_inputs_stay_intact(self):
         code = "void func_000789F8(ppu_context* ctx) {\n}\n"
         for hook in (ppu_bitmap, ppu_fill):
