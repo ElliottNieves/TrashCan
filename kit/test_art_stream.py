@@ -32,6 +32,13 @@ class ManualStream(unittest.TestCase):
             pixels=b"\xa4"*256
             (work/"raw").write_bytes(struct.pack("<8sII",b"TPRGBA1",8,8)+pixels)
             (work/"compressed").write_bytes(struct.pack("<8sII",b"TPRGBA2",8,8)+zlib.compress(pixels))
+            rows = []
+            for i in range(52):
+                data = struct.pack("<8sII", b"TPRGBA2", 8, 8) + zlib.compress(bytes([i])*256)
+                (work/f"{i:064x}.tprgba").write_bytes(data[:-2] if i == 7 else data)
+                rows.append(f"{i:064x}\thud/item{i}\t8x8\t8x8\t{len(data)}\n")
+            rows.insert(11,rows[4])
+            (work/"ready.tsv").write_text("".join(rows),encoding="ascii")
             subprocess.run([exe],cwd=work,check=True,timeout=15)
 
 
@@ -42,13 +49,36 @@ FIXTURE = r"""
 #include <stdint.h>
 typedef uint32_t u32;
 typedef uint8_t u8;
+typedef uint64_t u64;
 #include "art_storage.h"
 typedef struct {char id[65]; u8 *base, *pixels; unsigned w,h;} tp_art_item;
-static struct {wchar_t pack[MAX_PATH]; int timing; unsigned cached;} tp_art;
+static struct {
+    wchar_t pack[MAX_PATH]; int timing,staging,page_stage; unsigned cached,splash_count;
+    char splash[64][65];tp_art_item *manual_first[2],*boot_first[2];
+} tp_art;
 static void tp_art_path(wchar_t *out,const wchar_t *dir,const char *id) {
     assert(swprintf(out,MAX_PATH,L"%ls\\%hs.tprgba",dir,id)>0);
 }
 #include "manual_pages.inc"
+enum { TP_ART_RECORDS=2048 };
+static tp_art_item items[TP_ART_RECORDS];
+static tp_art_item *tp_art_find(const char *id,unsigned bucket){
+    for(unsigned i=0;i<TP_ART_RECORDS;i++){
+        tp_art_item *item=&items[(bucket+i)%TP_ART_RECORDS];
+        if(!item->id[0] || !strcmp(id,item->id))return item;
+    }
+    return NULL;
+}
+static void tp_menu_register(tp_art_item *item,const char *label){
+    unsigned value;
+    assert(sscanf(label,"hud/item%u",&value)==1);
+    assert(item->w==8 && item->h==8 && item->base[255]==value);
+}
+static int memory_status(MEMORYSTATUSEX *m){
+    m->ullAvailPhys=3ull<<30;return 1;
+}
+#define GlobalMemoryStatusEx memory_status
+#include "art_prime.inc"
 
 int main(void) {
     tp_art_codec_open();
@@ -59,6 +89,15 @@ int main(void) {
     assert(!tp_art_load_exact(L"compressed",packed,4,16));
     assert(!tp_art_load_exact(L"missing",packed,8,8));
     wcscpy(tp_art.pack,L".");
+    tp_art.staging=1;
+    tp_art_prime();
+    // All synthetic keys collide. Reject the truncated stream and register
+    // the repeated row only once, in exact manifest order across batches.
+    for(int i=0;i<51;i++){
+        assert(items[i].base && items[i].base[0]==i+(i>=7));
+        free(items[i].base);
+    }
+    assert(!items[51].id[0]);
     tp_art_item first={0},next={0},bad={0},other={0};
     memset(first.id,'a',64);
     memset(next.id,'b',64);

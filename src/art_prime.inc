@@ -1,3 +1,90 @@
+// Keep the manifest, budget and registration on the renderer. Each work
+// item has a separate validated file handle and decompressor. Workers are
+// joined before any image can be used or the codec can be unloaded.
+enum { TP_PRIME_BATCH=24 };
+typedef struct {
+    HANDLE file;
+    DWORD stored,bytes;
+    tp_art_header head;
+    u32 bucket;
+    char id[65],label[448];
+    u8 *pixels;
+} tp_prime_input;
+typedef struct {
+    PTP_WORK work;
+    unsigned helpers,count,loaded;
+    volatile LONG cursor;
+    u64 bytes;
+    tp_prime_input entries[TP_PRIME_BATCH];
+} tp_prime_queue;
+
+static void tp_prime_process(tp_prime_queue *q){
+    for(;;){
+        unsigned i=(unsigned)InterlockedIncrement(&q->cursor)-1;
+        if(i>=q->count)return;
+        tp_prime_input *job=&q->entries[i];
+        u8 *data=(u8*)malloc(job->bytes);
+        if(data && !tp_art_read_pixels(job->file,job->stored,data,job->bytes)){
+            free(data);
+            data=NULL;
+        }
+        CloseHandle(job->file);
+        job->pixels=data;
+    }
+}
+static void CALLBACK tp_prime_worker(PTP_CALLBACK_INSTANCE instance,void *context,PTP_WORK work){
+    tp_prime_process((tp_prime_queue*)context);
+}
+static void tp_prime_start(tp_prime_queue *q){
+    DWORD_PTR mask=0,system=0;
+    if(getenv("TP_ART_SERIAL") ||
+       !GetProcessAffinityMask(GetCurrentProcess(),&mask,&system))return;
+    unsigned cpus=0;
+    for(;mask;mask&=mask-1)++cpus;
+    if(cpus<4)return;
+    q->work=CreateThreadpoolWork(tp_prime_worker,q,NULL);
+    if(q->work)q->helpers=cpus>=8?3:cpus>=6?2:1;
+}
+
+static void tp_prime_flush(tp_prime_queue *q){
+    if(!q->count)return;
+    q->cursor=0;
+    const unsigned workers=q->helpers<q->count?q->helpers:q->count-1;
+    for(unsigned i=0;i<workers;i++)SubmitThreadpoolWork(q->work);
+    tp_prime_process(q);
+    if(workers)WaitForThreadpoolWorkCallbacks(q->work,TRUE);
+    // Registration order controls the preferred variant when multiple
+    // images share a label. It must not depend on worker completion order.
+    for(unsigned i=0;i<q->count;i++){
+        tp_prime_input *job=&q->entries[i];
+        tp_art_item *item=tp_art_find(job->id,job->bucket);
+        if(!job->pixels || !item || item->id[0]){
+            free(job->pixels);
+            q->bytes-=job->bytes;
+            continue;
+        }
+        memcpy(item->id,job->id,65);
+        item->base=job->pixels;
+        item->w=job->head.w;
+        item->h=job->head.h;
+        q->loaded++;
+        const char *label=job->label;
+        if(tp_art.staging)tp_menu_register(item,label);
+        if(tp_art.page_stage && item->w==4096 && item->h==4096){
+            const size_t len=strcspn(label,"\t\r\n");
+            if(len==20 && !memcmp(label,"splash/KIDOU_LOGO_00",20))
+                tp_art.boot_first[0]=item;
+            if(len==13 && !memcmp(label,"splash/kiyaku",13))
+                tp_art.boot_first[1]=item;
+            if(len==17 && !memcmp(label,"menu/SLIDE_HAIKEI",17))
+                tp_art.manual_first[0]=item;
+            if(!strncmp(label,"manual/Manual_",14))
+                tp_art.manual_first[1]=item;
+        }
+    }
+    q->count=0;
+}
+
 /* Load display assets before the first visible frame. Limit the amount
  * retained on small systems. Missing assets, partial overrides and loose
  * packs without a manifest still use the ordinary on-demand path.
@@ -16,8 +103,8 @@ static void tp_art_prime(void){
     FILE *list=_wfopen(path,L"rb");
     if(!list)return;
     char line[512];
-    u64 used=0;
-    u32 loaded=0;
+    tp_prime_queue queue={0};
+    if(limit)tp_prime_start(&queue);
     ULONGLONG when=GetTickCount64();
     const char *skip=getenv("TP_SKIP_SPLASH");
     const int quick=skip && !strcmp(skip,"1");
@@ -37,7 +124,8 @@ static void tp_art_prime(void){
             if(first_manual || strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;
             first_manual=1;
         }
-        if(loaded>=512 || used>=limit)continue;
+        if(queue.loaded+queue.count>=512 || queue.bytes>=limit)tp_prime_flush(&queue);
+        if(queue.loaded>=512 || queue.bytes>=limit)continue;
         /* The first logo is bound during boot before the timed-card skip. */
         if(quick && strncmp(label,"splash/KIDOU_LOGO_00",20) &&
            (!strncmp(label,"splash/KIDOU_LOGO_",18) ||
@@ -55,33 +143,26 @@ static void tp_art_prime(void){
         tp_art_header head;
         if(tp_art_read_header(file,&head,&stored) && head.h<=4096){
             const DWORD bytes=head.w*head.h*4;
-            if(used+bytes<=limit){
-                u8 *p=(u8*)malloc(bytes);
-                if(p && tp_art_read_pixels(file,stored,p,bytes)){
-                    memcpy(item->id,line,65);
-                    item->base=p;
-                    item->w=head.w;
-                    item->h=head.h;
-                    if(tp_art.staging)tp_menu_register(item,label);
-                    if(tp_art.page_stage && head.w==4096 && head.h==4096){
-                        const size_t len=strcspn(label,"\t\r\n");
-                        if(len==20 && !memcmp(label,"splash/KIDOU_LOGO_00",20))
-                            tp_art.boot_first[0]=item;
-                        if(len==13 && !memcmp(label,"splash/kiyaku",13))
-                            tp_art.boot_first[1]=item;
-                        if(!strncmp(label,"menu/SLIDE_HAIKEI",17) && strcspn(label,"\t\r\n")==17)
-                            tp_art.manual_first[0]=item;
-                        if(!strncmp(label,"manual/Manual_",14))
-                            tp_art.manual_first[1]=item;
-                    }
-                    used+=bytes;
-                    loaded++;
-                }else free(p);
+            if(queue.bytes+bytes>limit)tp_prime_flush(&queue);
+            if(queue.bytes+bytes<=limit){
+                tp_prime_input *job=&queue.entries[queue.count++];
+                job->file=file;
+                job->stored=stored;
+                job->bytes=bytes;
+                job->bucket=a+256*b;
+                job->head=head;
+                memcpy(job->id,line,65);
+                memcpy(job->label,label,strlen(label)+1);
+                queue.bytes+=bytes;
+                if(!queue.work || queue.count==TP_PRIME_BATCH)tp_prime_flush(&queue);
+                continue;
             }
         }
         CloseHandle(file);
     }
     fclose(list);
-    fprintf(stderr,"[tp-art-prime] loaded=%u bytes=%llu ms=%llu\n",loaded,
-            (unsigned long long)used,(unsigned long long)(GetTickCount64()-when));
+    tp_prime_flush(&queue);
+    if(queue.work)CloseThreadpoolWork(queue.work);
+    fprintf(stderr,"[tp-art-prime] loaded=%u bytes=%llu ms=%llu helpers=%u\n",queue.loaded,
+            (unsigned long long)queue.bytes,(unsigned long long)(GetTickCount64()-when),queue.helpers);
 }
