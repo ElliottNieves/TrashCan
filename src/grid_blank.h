@@ -3,6 +3,26 @@
 #include <stdint.h>
 #include <string.h>
 
+// Check all stored bits, including signs of zero, without any FP conversions.
+static inline __m128i tp_row_union(const uint8_t *p,unsigned cells){
+    unsigned i=0;
+#if defined(__AVX2__) && !defined(TP_SSE_GRID)
+    __m256i acc=_mm256_setzero_si256();
+    for(;i+1<cells;i+=2)
+        acc=_mm256_or_si256(acc,_mm256_loadu_si256((const __m256i*)(p+16*i)));
+    __m128i bits=_mm_or_si128(_mm256_castsi256_si128(acc),_mm256_extracti128_si256(acc,1));
+#else
+    __m128i bits=_mm_setzero_si128();
+#endif
+    for(;i<cells;++i)
+        bits=_mm_or_si128(bits,_mm_loadu_si128((const __m128i*)(p+16*i)));
+    return bits;
+}
+static inline int tp_row_clear_bits(const uint8_t *p,unsigned cells){
+    __m128i bits=tp_row_union(p,cells);
+    return _mm_testz_si128(bits,bits);
+}
+
 // Only for the checked 255-cell prefix with private local storage.
 // With |vx|,|vy| <= 3/8 and the fixed multiplier (-2.304), both coordinates
 // are in (9,11) after adding ten. Each cell can read only [i-1,i+1] on

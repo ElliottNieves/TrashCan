@@ -4,12 +4,12 @@
 
 // Only private, disjoint 256-cell rows. The lifted final four iterations
 // overwrite all scratch registers before the next branch.
-static inline int tp_field_safe(const uint8_t *ls,unsigned src,unsigned dst,unsigned count){
+static inline int tp_field_layout(unsigned src,unsigned dst,unsigned count){
     static __declspec(thread) int enabled=-1;
     if(enabled<0)enabled=!getenv("TP_LEGACY_GRID_FIELDS");
     return enabled && count==255 && !((src|dst)&15u) &&
            src>=0x1020 && src<=SPU_LS_SIZE-0x2020 && dst<=SPU_LS_SIZE-0x1000 &&
-           (src+0x2020<=dst || dst+0x1000<=src-0x1020) && tp_stencil_bounded(ls,src);
+           (src+0x2020<=dst || dst+0x1000<=src-0x1020);
 }
 
 static inline void tp_field_store(uint8_t *ls,unsigned dst,__m128 v){
@@ -22,7 +22,12 @@ static inline void tp_field_store(uint8_t *ls,unsigned dst,__m128 v){
 // All factors are < 1, so even the unscaled sum is below 2^23.
 static inline int tp_grid_smooth(uint8_t *ls,unsigned src,unsigned dst,unsigned count,u128 limit){
     if(spu__dw_get(limit,0)!=0x3f8000003f800000ull ||
-       spu__dw_get(limit,1)!=0x3f8000003f800000ull || !tp_field_safe(ls,src,dst,count))return 0;
+       spu__dw_get(limit,1)!=0x3f8000003f800000ull || !tp_field_layout(src,dst,count))return 0;
+    if(dst<=TP_GRID_TAIL-252*16 && tp_empty_stencil(ls,src,0)){
+        tp_clear_prefix(ls,dst,252);
+        return 1;
+    }
+    if(!tp_stencil_bounded(ls,src))return 0;
     __m128 center=tp_ps(spu_splat_u32(0x3dcccccc)),scale=tp_ps(spu_splat_u32(0x3e79c18f));
     unsigned old=tp_begin_rz();
     for(unsigned off=0;off<252*16;off+=16){
@@ -52,7 +57,16 @@ static inline tp_field_vectors tp_field_read4(const uint8_t *p){
 // and the refined reciprocal stays below 2^92. Preserve raw Z and form
 // negative Y by flipping the sign *after* the positive-zero fixup.
 static inline int tp_grid_divergence(uint8_t *ls,unsigned src,unsigned dst,unsigned count,unsigned sp){
-    if((sp&15u) || !tp_field_safe(ls,src,dst,count))return 0;
+    if((sp&15u) || !tp_field_layout(src,dst,count))return 0;
+    if(dst<=TP_GRID_TAIL-252*16 && tp_empty_stencil(ls,src,0)){
+        // Even on an empty field, the sign flip and fourth word survive.
+        const __m128i empty=tp_swap(_mm_castps_si128(_mm_setr_ps(0.f,-0.f,0.f,1.f)));
+        tp_grid_mark(dst+251*16);
+        for(unsigned i=0;i<252;i++)
+            _mm_storeu_si128((__m128i_u*)(ls+dst+16*i),empty);
+        return 1;
+    }
+    if(!tp_stencil_bounded(ls,src))return 0;
     u128 step=spu_splat_u32(0x3c23d70a);
     __m128 inv=tp_ps(spu_fi(step,spu_frest(step)));
     __m128 sign=_mm_set1_ps(-0.f),minus_step=_mm_xor_ps(tp_ps(step),sign);

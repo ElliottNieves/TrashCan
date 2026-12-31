@@ -6,6 +6,7 @@
 // of 0x878. The generator checks the whole block before selecting a layout.
 // Preserve the last 0x878 inputs in case later writes overlap its source.
 #include "grid_advect_fast.h"
+#include "grid_blank.h"
 #include <stdio.h>
 
 static __declspec(thread) int tp_interior_mode=-1;
@@ -67,20 +68,6 @@ static inline int tp_interior_sample(const uint8_t *ls,unsigned addr,u128 center
 // In the title and menu jobs the five input rows are often completely
 // empty. Prove all bits are zero, including the two horizontal neighbours
 // at either end, before replacing the wall loop with a single clear.
-static inline int tp_row_clear_bits(const uint8_t *p,unsigned cells){
-    unsigned i=0;
-#if defined(__AVX2__) && !defined(TP_SSE_GRID)
-    __m256i acc=_mm256_setzero_si256();
-    for(;i+1<cells;i+=2)
-        acc=_mm256_or_si256(acc,_mm256_loadu_si256((const __m256i*)(p+16*i)));
-    __m128i bits=_mm_or_si128(_mm256_castsi256_si128(acc),_mm256_extracti128_si256(acc,1));
-#else
-    __m128i bits=_mm_setzero_si128();
-#endif
-    for(;i<cells;++i)
-        bits=_mm_or_si128(bits,_mm_loadu_si128((const __m128i*)(p+16*i)));
-    return _mm_testz_si128(bits,bits);
-}
 static inline int tp_empty_wall_row(const uint8_t *ls,unsigned addr,unsigned dst,unsigned cells){
     enum { count=255, size=count*16, pitch=0x1140 };
     if(cells!=count || addr<2*pitch || addr>SPU_LS_SIZE-2*pitch-size ||

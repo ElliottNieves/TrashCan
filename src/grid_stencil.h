@@ -41,6 +41,10 @@ static inline int tp_grid_stencil(uint8_t *ls,unsigned src,unsigned count,unsign
         if(n>=1024 && !(n&(n-1)))
             fprintf(stderr,"[tp-grid-stencil] bin=679a80 rows=%llu on this thread\n",n);
     }
+    if(dst<=TP_GRID_TAIL-254*16 && tp_empty_stencil(ls,src,0)){
+        tp_clear_prefix(ls,dst,254);
+        return 1;
+    }
     u128 mul=spu_splat_u32(0x411425ecu),scale=spu_splat_u32(0x3d9a7546u);
     u128 low=spu_splat_u32(lo._u32[0]),high=spu_splat_u32(hi._u32[0]);
     unsigned old=tp_begin_rz();

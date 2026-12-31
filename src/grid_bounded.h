@@ -1,4 +1,21 @@
 #pragma once
+#include "grid_blank.h"
+
+// Call only after validating the three-row source and disjoint destination.
+// Pressure ignores W, which is commonly 1.0. Allow only the bits of 1.0 in
+// that lane so the whole input is still within the bounded path's domain.
+static inline int tp_empty_stencil(const uint8_t *ls,unsigned src,int pressure){
+    __m128i allowed=pressure?_mm_setr_epi32(0,0,0,0x803f):_mm_setzero_si128();
+    __m128i first=_mm_loadu_si128((const __m128i_u*)(ls+src));
+    if(!_mm_testc_si128(allowed,first))return 0;
+    __m128i all=tp_row_union(ls+src-0x1020,0x3020/16);
+    return _mm_testc_si128(allowed,all);
+}
+static inline void tp_clear_prefix(uint8_t *ls,unsigned dst,unsigned cells){
+    // The caller checks the last address is below the high descriptor.
+    tp_grid_mark(dst+(cells-1)*16);
+    memset(ls+dst,0,cells*16);
+}
 // For the checked grid prefixes only. Every caller saves the host
 // rounding state and enters the SPU truncation mode before arithmetic.
 static inline int tp_grid_bounded(const uint8_t *first,unsigned bytes){

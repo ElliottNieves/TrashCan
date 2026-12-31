@@ -28,6 +28,11 @@ static inline int tp_grid_pressure(uint8_t *ls,unsigned src,unsigned dst,unsigne
        (spu__dw_get(lo,1)|spu__dw_get(hi,1)))return 0;
     u128 put_x=spu_cwd(spu_zero(),0),put_y=spu_cwd(spu_zero(),4),put_z=spu_cwd(spu_zero(),8);
     if(memcmp(&x,&put_x,16) || memcmp(&y,&put_y,16) || memcmp(&z,&put_z,16))return 0;
+    if(dst<=TP_GRID_TAIL-254*16 && tp_empty_stencil(ls,src,1) && tp_row_clear_bits(ls+vel,254)){
+        // Zero gradients and velocity. Z is zero and the final store clears W.
+        tp_clear_prefix(ls,dst,254);
+        return 1;
+    }
     // Bound both the source and the incoming velocity before any writes.
     // With |input| <= 2^20 and |factor| < 1 the weighted difference is
     // below 2^61. The reciprocal is below 2^8 and |step| < 2^-7, so

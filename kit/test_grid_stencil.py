@@ -67,7 +67,7 @@ int main(void){
     typedef void (*run)(spu_context *);
     run control[]={control_stencil,control_pressure,control_smooth,control_divergence};
     run candidate[]={fast_stencil,fast_pressure,fast_smooth,fast_divergence};
-    for(unsigned trial=0;trial<512;trial++){
+    for(unsigned trial=0;trial<768;trial++){
         const unsigned job=(trial>>6)&3;
         for(unsigned i=0;i<128;i++)
             for(unsigned j=0;j<4;j++)ref.gpr[i]._u32[j]=word();
@@ -109,6 +109,23 @@ int main(void){
             ref.gpr[16]._u32[0]=src;
             ref.gpr[17]._u32[0]=ref.gpr[20]._u32[0];
             ref.gpr[18]._u32[0]=255;
+        }
+        if(trial>=512){
+            unsigned kind=(trial>>1)&7;
+            memset(ref.ls+src-0x1020,0,0x3020);
+            if(job==1){
+                unsigned vel=ref.gpr[18]._u32[0];
+                memset(ref.ls+vel,0,0x1000);
+                if(kind!=0)for(unsigned p=src-0x1020;p<src+0x2000;p+=16)
+                    spu_ls_write32(&ref,p+12,0x3f800000);
+                if(kind==2)spu_ls_write32(&ref,vel+253*16,0x3f800000);
+            }
+            assert(tp_empty_stencil(ref.ls,src,job==1));
+            if(kind>=3){
+                static const int offsets[]={-0x1020,0x1ffc,0x1020,125*16+8,252*16};
+                spu_ls_write32(&ref,src+offsets[kind-3],0x40000000);
+                assert(!tp_empty_stencil(ref.ls,src,job==1));
+            }
         }
         fast=ref;fast.ls=fast.ls_store;
         tp_private_job=trial&1;
