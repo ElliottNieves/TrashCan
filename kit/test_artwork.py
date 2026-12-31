@@ -103,7 +103,7 @@ class ArtworkTest(unittest.TestCase):
                 self.assertTrue(ui_catalog.intact(cache,cache/"ready.tsv"))
 
     def test_first_draw_order(self):
-        for language,(_,_,manual) in artwork.presentation.LANGUAGES.items():
+        for language,(code,_,manual) in artwork.presentation.LANGUAGES.items():
             with self.subTest(language=language):
                 first="manual/Manual_"+manual+"_00"
                 second="manual/Manual_"+manual+"_01"
@@ -117,6 +117,12 @@ class ArtworkTest(unittest.TestCase):
                 self.assertEqual(set(by_name[:4]),
                                  {first,"menu/SLIDE_HAIKEI","menu/Tuika_tex","results/GAMEOVER"})
                 self.assertLess(by_name.index("hud/icon"),by_name.index(second))
+                for name in ("next","hold","tmp"):
+                    stem="hud/"+name
+                    preferred=stem+("_"+code if code else "")
+                    candidates=[stem+"_vs",stem+("_us" if not code else ""),preferred]
+                    rows=[f"{i:064x}\t{label}\t4x4\t8x8\t20\n" for i,label in enumerate(candidates)]
+                    self.assertEqual(artwork.preload_order(rows,language)[0],rows[-1])
 
     def test_existing_manifest_upgrades_without_regenerating_art(self):
         with tempfile.TemporaryDirectory() as folder:

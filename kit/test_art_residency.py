@@ -41,7 +41,7 @@ typedef uint64_t u64;
 typedef struct { u32 w,h; const void *data; u32 pitch,rows; } tex_level_t;
 typedef struct { u32 w,h,seen; void *staged; const void *base; char id[65]; } tp_art_item;
 static struct {u32 upload_used,n_retired_textures;} g;
-static struct {tp_art_item *cards[10]; u32 next_card,staged_bytes,staging,timing;} tp_art;
+static struct {tp_art_item *cards[16]; u32 next_card,staged_bytes,staging,timing;} tp_art;
 static u32 g_ld_frames;
 enum { UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8, DXGI_FORMAT_R8G8B8A8_UNORM=28 };
 static int budget,creates,drops;
@@ -59,6 +59,10 @@ int main(void){
     assert(tp_menu_slot("menu/st5\n")==9);
     assert(tp_menu_slot("menu/st10_en")==-1);
     assert(tp_menu_slot("manual/manual_en_00")==-1);
+    assert(tp_menu_slot("hud/hold_us\t1024")==11);
+    assert(tp_menu_slot("hud/number")==15);
+    assert(tp_menu_slot("hud/next_item")==-1);
+    assert(tp_menu_slot("hud/next_vs")==-1);
     tp_menu_register(a,"menu/ma_us\t");
     tp_menu_register(a+1,"menu/ma_jp\t");
     assert(tp_art.cards[2]==a);
@@ -71,11 +75,16 @@ int main(void){
     a[0].seen=1;
     for(int i=0;i<20;i++){tp_menu_stage();g_ld_frames+=4;}
     assert(!a[0].staged && creates==5 && tp_art.staged_bytes==80u<<20);
-    a[1].staged=NULL;
+    tp_menu_register(a+10,"hud/hold_us\t");
+    g_ld_frames=264;
+    tp_menu_stage();assert(!a[10].staged);
+    for(int i=1;i<=4;i++)a[i].staged=NULL;
+    tp_art.staged_bytes=16u<<20;
+    tp_menu_stage();assert(a[10].staged && creates==6 && tp_art.staged_bytes==32u<<20);
     g_ld_frames=1800;g.n_retired_textures=MAX_RETIRED_TEXTURES;
     tp_menu_stage();assert(!drops);
     g.n_retired_textures=0;
-    tp_menu_stage();tp_menu_stage();assert(drops==4 && !tp_art.staging);
+    tp_menu_stage();tp_menu_stage();assert(drops==2 && !tp_art.staging);
 }
 """
 

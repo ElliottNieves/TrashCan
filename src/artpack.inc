@@ -23,7 +23,7 @@ static struct {
     BCRYPT_ALG_HANDLE alg;
     u32 dumped, bytes, cached, replaced, rejected, count;
     u32 splash_count;
-    tp_art_item *cards[10],*manual_first[2];
+    tp_art_item *cards[16],*manual_first[2];
     u32 next_card,staged_bytes,staging,page_stage;
     char splash[64][65];
     tp_art_item item[TP_ART_RECORDS];
@@ -417,6 +417,7 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     if(!tex && count==1 && item->staged){
         tex=item->staged;
         item->staged=NULL; /* ownership passes to the ordinary texture cache */
+        tp_art.staged_bytes-=item->w*item->h*4;
         if(tp_art.timing)fprintf(stderr,"[tp-menu-use] frame=%u id=%.12s\n",g_ld_frames,item->id);
     }else if(!tex)tex=tp_art_upload(levels,count,end);
     if (!(tex && count==1 && tp_manual_after_upload(item,data)) &&

@@ -310,6 +310,9 @@ def preload_order(rows, language):
                   "menu/info_name","menu/net_ranking","menu/net_ranking"+suffix))
     if language in ("ko","zh-t"):
         cards.add("menu/ma_"+manual)
+    # A pack can contain both the original Japanese HUD and a localized
+    # set, plus the two-player version. Stage the active single-player set.
+    hud = {"hud/"+name+suffix for name in ("next","hold","tmp")}
 
     def priority(row):
         label = row.split("\t",2)[1].lower()
@@ -320,6 +323,8 @@ def preload_order(rows, language):
         if label in ("splash/kidou_logo_00","splash/kidou_logo_00_en","splash/kiyaku"):
             return 2
         if label in ("menu/slide_haikei","manual/manual_"+manual+"_00"):
+            return 2
+        if label in hud:
             return 2
         if label.startswith("hud/"):
             return 3
