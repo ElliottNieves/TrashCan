@@ -41,7 +41,7 @@ typedef uint64_t u64;
 typedef struct { u32 w,h; const void *data; u32 pitch,rows; } tex_level_t;
 typedef struct { u32 w,h,seen; void *staged; const void *base; char id[65]; } tp_art_item;
 static struct {u32 upload_used,n_retired_textures;} g;
-static struct {tp_art_item *cards[16]; u32 next_card,staged_bytes,staging,timing;} tp_art;
+static struct {tp_art_item *cards[24],*outlamp; u32 next_card,staged_bytes,staging,timing;} tp_art;
 static u32 g_ld_frames;
 enum { UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8, DXGI_FORMAT_R8G8B8A8_UNORM=28 };
 static int budget,creates,drops;
@@ -53,14 +53,16 @@ static void *create_texture_mipped(int fmt,const tex_level_t *t,int n){
 static void retire_texture(void *p){assert(p==&creates);++drops;}
 #include "menu_art.inc"
 int main(void){
-    tp_art_item a[11]={0};
-    for(int i=0;i<11;i++){a[i].w=a[i].h=2048;a[i].base=a;}
+    tp_art_item a[20]={0};
+    for(int i=0;i<20;i++){a[i].w=a[i].h=2048;a[i].base=a;}
     assert(tp_menu_slot("menu/st1_en\t512")==5);
     assert(tp_menu_slot("menu/st5\n")==9);
     assert(tp_menu_slot("menu/st10_en")==-1);
     assert(tp_menu_slot("manual/manual_en_00")==-1);
-    assert(tp_menu_slot("hud/hold_us\t1024")==11);
-    assert(tp_menu_slot("hud/number")==15);
+    assert(tp_menu_slot("menu/MainDish_babo_us\t512")==10);
+    assert(tp_menu_slot("menu/SSP_Bonus03")==17);
+    assert(tp_menu_slot("hud/hold_us\t1024")==19);
+    assert(tp_menu_slot("hud/number")==23);
     assert(tp_menu_slot("hud/next_item")==-1);
     assert(tp_menu_slot("hud/next_vs")==-1);
     tp_menu_register(a,"menu/ma_us\t");
@@ -78,13 +80,18 @@ int main(void){
     tp_menu_register(a+10,"hud/hold_us\t");
     g_ld_frames=264;
     tp_menu_stage();assert(!a[10].staged);
-    for(int i=1;i<=4;i++)a[i].staged=NULL;
+    for(int i=1;i<=5;i++)a[i].staged=NULL;
+    tp_art.staged_bytes=0;
+    for(int i=0;i<8;i++)tp_art.cards[10+i]=a+11+i;
+    for(int i=0;i<10;i++){tp_menu_stage();g_ld_frames+=4;}
+    assert(!a[10].staged && creates==13 && tp_art.staged_bytes==128u<<20);
+    for(int i=11;i<18;i++)a[i].staged=NULL;
     tp_art.staged_bytes=16u<<20;
-    tp_menu_stage();assert(a[10].staged && creates==6 && tp_art.staged_bytes==32u<<20);
-    g_ld_frames=1800;g.n_retired_textures=MAX_RETIRED_TEXTURES;
+    tp_menu_stage();assert(a[10].staged && creates==14 && tp_art.staged_bytes==32u<<20);
+    tp_art.outlamp=a+19;tp_art.outlamp->seen=1;g.n_retired_textures=MAX_RETIRED_TEXTURES;
     tp_menu_stage();assert(!drops);
     g.n_retired_textures=0;
-    tp_menu_stage();tp_menu_stage();assert(drops==2 && !tp_art.staging);
+    tp_menu_stage();tp_menu_stage();assert(drops==2 && !tp_art.staging && !tp_art.staged_bytes);
 }
 """
 
