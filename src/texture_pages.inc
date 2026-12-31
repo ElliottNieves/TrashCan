@@ -40,7 +40,11 @@ static int tp_tex_page_next(void){
 }
 
 static ID3D12Resource *tp_tex_place(const D3D12_RESOURCE_DESC *rd){
-    if(tp_tex_pages.disabled || rd->Width>512 || rd->Height>512)return NULL;
+    if(tp_tex_pages.disabled)return NULL;
+    /* A compressed atlas can fit in less memory than a 512px RGBA map.
+     * Always check its actual footprint including the entire mip chain. */
+    if((rd->Width>512 || rd->Height>512) && rd->Format!=DXGI_FORMAT_BC1_UNORM &&
+       rd->Format!=DXGI_FORMAT_BC2_UNORM && rd->Format!=DXGI_FORMAT_BC3_UNORM)return NULL;
     D3D12_RESOURCE_ALLOCATION_INFO info;
     g.dev->lpVtbl->GetResourceAllocationInfo(g.dev,&info,0,1,rd);
     if(!info.SizeInBytes || info.SizeInBytes>(2u<<20) ||

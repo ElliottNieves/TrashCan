@@ -38,7 +38,8 @@ enum { D3D12_HEAP_TYPE_DEFAULT=1, D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES=
        D3D12_RESOURCE_STATE_COPY_DEST=3, D3D12_RESOURCE_BARRIER_TYPE_ALIASING=4,
        D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT=65536 };
 typedef struct {u32 SizeInBytes; struct {int Type;} Properties; int Flags;} D3D12_HEAP_DESC;
-typedef struct {u32 Width,Height;} D3D12_RESOURCE_DESC;
+enum {DXGI_FORMAT_BC1_UNORM=71,DXGI_FORMAT_BC2_UNORM=74,DXGI_FORMAT_BC3_UNORM=77};
+typedef struct {u32 Width,Height,Format;} D3D12_RESOURCE_DESC;
 typedef struct {uint64_t SizeInBytes,Alignment;} D3D12_RESOURCE_ALLOCATION_INFO;
 typedef struct object Obj,ID3D12Heap,ID3D12Resource,IUnknown;
 typedef struct {int Type; struct {Obj *pResourceBefore,*pResourceAfter;} Aliasing;} D3D12_RESOURCE_BARRIER;
@@ -104,10 +105,11 @@ static void barrier(Obj *l,int n,D3D12_RESOURCE_BARRIER *b){
 static const struct methods methods={release,heap,allocation,place,attach,barrier};
 
 int main(void){
-    D3D12_RESOURCE_DESC rd={512,512};
+    D3D12_RESOURCE_DESC rd={512,512,0};
     assert(!tp_tex_place(&rd) && !pages && !tp_tex_pages.disabled);
     budget=1;
-    assert(!tp_tex_place(&(D3D12_RESOURCE_DESC){513,1}));
+    assert(!tp_tex_place(&(D3D12_RESOURCE_DESC){513,1,0}));
+    rd=(D3D12_RESOURCE_DESC){2048,2048,DXGI_FORMAT_BC1_UNORM};
     info.Alignment=4096;
     assert(!tp_tex_place(&rd));
     info.Alignment=65536;
