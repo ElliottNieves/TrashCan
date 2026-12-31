@@ -4,8 +4,9 @@
  * The same guest-byte key and scale checks apply at draw time. */
 static void tp_art_prime(void){
     MEMORYSTATUSEX memory={.dwLength=sizeof(MEMORYSTATUSEX)};
-    if(!GlobalMemoryStatusEx(&memory) || memory.ullAvailPhys<((u64)2<<30))return;
-    const u64 limit=memory.ullAvailPhys>=((u64)24<<30) ? ((u64)2048<<20):
+    /* Even without room to preload, keep the small list of residency hints. */
+    const u64 limit=!GlobalMemoryStatusEx(&memory) || memory.ullAvailPhys<((u64)2<<30) ? 0:
+        memory.ullAvailPhys>=((u64)24<<30) ? ((u64)2048<<20):
         memory.ullAvailPhys>=((u64)10<<30) ? ((u64)1152<<20):
         memory.ullAvailPhys>=((u64)5<<30) ? ((u64)576<<20) : ((u64)192<<20);
     wchar_t path[MAX_PATH];
@@ -29,6 +30,8 @@ static void tp_art_prime(void){
         if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t')continue;
         line[64]=0;
         const char *label=line+65;
+        if(!strncmp(label,"splash/",7) && tp_art.splash_count<64)
+            memcpy(tp_art.splash[tp_art.splash_count++],line,65);
         if(!strncmp(label,"manual/",7)){
             tp_manual_register(line,label);
             if(strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;

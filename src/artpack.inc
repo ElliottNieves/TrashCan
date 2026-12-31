@@ -21,6 +21,8 @@ static struct {
     wchar_t dump[MAX_PATH], pack[MAX_PATH], prompts[MAX_PATH];
     BCRYPT_ALG_HANDLE alg;
     u32 dumped, bytes, cached, replaced, rejected, count;
+    u32 splash_count;
+    char splash[64][65];
     tp_art_item item[TP_ART_RECORDS];
 } tp_art;
 
@@ -146,6 +148,7 @@ static void tp_art_path(wchar_t out[MAX_PATH],const wchar_t *dir,const char *id)
     memcpy(out+n,L".tprgba",sizeof(L".tprgba"));
 }
 #include "manual_pages.inc"
+#include "art_residency.inc"
 #include "art_prime.inc"
 static void tp_art_dump(tp_art_item *item,const rsx_dsp_texture *t,u32 fmt,u32 remap,
                         const u8 *src,u32 texel,u32 block) {
@@ -391,7 +394,7 @@ static ID3D12Resource *tp_art_caption(const rsx_dsp_texture *t,u32 remap,const u
 }
 #include "prompt_art.inc"
 static ID3D12Resource *tp_art_texture(const rsx_dsp_texture *t,u32 remap,
-                                     const u8 *snapshot,u64 original_hash,u32 *tag) {
+                                     const u8 *snapshot,u64 original_hash,u32 *tag,u32 *kind) {
     *tag=0;
     if(!tp_art.pack[0] && !tp_art.dump[0] && !tp_prompt_size(t))return NULL;
     if((t->format&255)==0xa5){
@@ -455,5 +458,8 @@ static ID3D12Resource *tp_art_texture(const rsx_dsp_texture *t,u32 remap,
     }
     free(owned);
     if(custom)return custom;
-    return item && tp_art.pack[0]?tp_art_replace(item,t,mips):NULL;
+    if(!item || !tp_art.pack[0])return NULL;
+    custom=tp_art_replace(item,t,mips);
+    if(custom && kind && !*tag)*kind=tp_art_residency_kind(item,mips);
+    return custom;
 }

@@ -53,6 +53,7 @@ static void transition(List* list,Tex* tex,D3D12_RESOURCE_STATES before,D3D12_RE
 #include "pose_recover_split.h"
 #include "view_schedule.h"
 #include "present_wait.h"
+#include "present_health.h"
 static unsigned plannedViews=1;
 struct Snapshot {
     ComPtr<Tex> tex,pose[TP_VIEW_LIMIT-1];
@@ -127,6 +128,8 @@ struct Pacer {
     bool recoverSplit=false;
     Tick maxWake=0;
     PresentWait presentWait;
+    PresentHealth health;
+    ComPtr<IDXGIAdapter3> memoryAdapter;
     ~Pacer(){
         for(auto h:{changed,done,timer,thread})if(h)CloseHandle(h);
     }
@@ -200,6 +203,11 @@ struct Pacer {
         // Start interactive geometry playback roughly a refresh earlier.
         // Retain the historical reserve for automated and 30 Hz playback.
         liveInput=poses && (bench ? std::getenv("TP_BENCH_LIVE_RESERVE") : std::getenv("TP_INTERACTIVE"));
+        if(overlay.available){
+            ComPtr<IDXGIFactory4> factory;
+            if(SUCCEEDED(swap->GetParent(IID_PPV_ARGS(&factory))))
+                factory->EnumAdapterByLuid(dev->GetAdapterLuid(),IID_PPV_ARGS(&memoryAdapter));
+        }
         waitBudget=hz*(liveInput?22:poses?38:32)/1000;
         if(bench && poses && recoverSplit)std::fprintf(stderr,"[tp-recover-split] enabled=1\n");
         thread=CreateThread(nullptr,0,[](void *arg)->DWORD{
@@ -300,7 +308,7 @@ struct Pacer {
     bool refreshQueries=true;
     unsigned missingStats=0, slowDisplays=0;
     bool present(int index,Tick due,bool mid,bool split=false,UINT interval=1,unsigned bank=1){
-        const Tick started=bench?now():0;
+        const Tick started=bench || overlay.available ? now():0;
         auto& s=frames[index];
         if(FAILED(allocator->Reset()) || FAILED(list->Reset(allocator.Get(),nullptr)))return false;
         auto bb=back[swap->GetCurrentBackBufferIndex()].Get();
@@ -351,6 +359,23 @@ struct Pacer {
             limit={};roomLimit.store(0,std::memory_order_relaxed);
         }
         overlay.completed(s.id,returned,hz,hr);
+        if(overlay.available){
+            if(hr!=S_OK || !s.hasPose || s.order.rate<0)health.previous=0;
+            else if(health.observe(s.id,s.order.rate,hz,s.ready,due,started,prepared,submitted,returned)){
+                // Query memory only on a sustained slowdown. Copy includes
+                // the display queue fence. Neither interval measures GPU time.
+                DXGI_QUERY_VIDEO_MEMORY_INFO mem{};
+                if(memoryAdapter)memoryAdapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&mem);
+                const auto& m=health.sample;
+                const auto& live=tp_live::state();
+                std::fprintf(stderr,"[tp-slow] id=%u stage=%u menu_hz=%d settings=%d aa=%d target=%d "
+                    "fps=%.2f source_hz=%.2f peak_ms=%.2f late_source=%u/%u "
+                    "display_work_ms=%.2f present_ms=%.2f vram_mib=%llu budget_mib=%llu\n",
+                    s.id,s.stage,s.menuHz,int(live.open.load()),live.aa.load(),s.order.rate,
+                    m.fps,m.sourceHz,m.peakMs,m.late,m.frames,m.copyMs,m.presentMs,
+                    mem.CurrentUsage>>20,mem.Budget>>20);
+            }
+        }
         if(bench && lastBenchInterval!=interval){
             std::fprintf(stderr,"[tp-sync] %u %d %u\n",s.id,int(mid),interval);
             lastBenchInterval=interval;
