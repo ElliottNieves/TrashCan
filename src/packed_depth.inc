@@ -29,23 +29,7 @@ static int tp_build_depth_alias(void) {
 }
 static int tp_alias_view(const rsx_dsp_texture* t, u32 current, int self_read) {
     if(!tp_alias_pso || t->location!=0 || t->format!=0xa5 || t->remap!=0xaae4)return -1;
-    /* Only the matching depth surfaces in the US 01.00 draw captures.
-       These use R and A from the depth plane. No stencil sampling. */
-    switch(t->offset){
-    case 0x06a59000: case 0x08d39000:
-        if(t->width!=960 || t->height!=540)return -1;break;
-    case 0x08019000: case 0x08799000: case 0x083d9000: case 0x08b59000:
-        if(t->width!=640 || t->height!=360)return -1;break;
-    case 0x07439000:
-        if(t->width!=1024 || t->height!=1024)return -1;break;
-    case 0x08f59000:
-        if(t->width!=256 || t->height!=256)return -1;break;
-    case 0x07339000:
-        if(t->width!=512 || t->height!=512)return -1;break;
-    case 0x08f99000: case 0x08fa9000:
-        if(t->width!=16 || t->height!=16)return -1;break;
-    default:return -1;
-    }
+    if(!tp_depth_shape(t->offset,t->width,t->height))return -1;
     for(u32 i=0;i<g.n_zdepths;i++){
         const zdepth_t* src=&g.zdepths[i];
         if(src->location!=t->location || src->offset!=t->offset || !src->tex ||

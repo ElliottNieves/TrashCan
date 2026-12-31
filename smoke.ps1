@@ -222,7 +222,12 @@ $env:TP_LIVE_ENGINE=if($LiveEngine){'1'}else{$null}
 # DXGI receives the requested output size separately, including ultrawide.
 if(!$Width){$Width=[int][Math]::Round($Height*16.0/9.0)}
 if($Width -lt 960){throw 'The output width must be at least 960 pixels.'}
-$scale=if($Width -le 960 -or $Height -le 540){1}elseif($Width -le 1920 -or $Height -le 1080){2}else{4}
+# A 2560x1440 canvas fits inside a 3x scene, including on a wider display.
+# Compare the limiting edge so the unused bars never increase render cost.
+$scale=if($Width -le 960 -or $Height -le 540){1}
+       elseif($Width -le 1920 -or $Height -le 1080){2}
+       elseif($Width -le 2880 -or $Height -le 1620){3}
+       else{4}
 if(($Width -ne 960*$scale -or $Height -ne 540*$scale) -and !$env:TP_PACE30){
     throw 'Nonstandard output sizes require paced live rendering.'
 }

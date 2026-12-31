@@ -43,7 +43,7 @@ static int hk_edge_target(const rsx_dsp_surface *dst,const rsx_dsp_texture t[4],
  * derivatives are dominated by a sharp discontinuity. */
 static int hk_edge_source(char *out,size_t cap,const char *src,unsigned scale)
 {
-    if(!src || strlen(src)!=HK_EDGE_LENGTH || (scale!=2 && scale!=4))return 0;
+    if(!src || strlen(src)!=HK_EDGE_LENGTH || scale<2 || scale>4)return 0;
     const char *clip=strstr(src,"    if (any(cc0.xyzw");
     const char *end=strstr(src,"    return _out;");
     if(!clip || !end || end<=clip || strstr(end+1,"    return _out;"))return 0;

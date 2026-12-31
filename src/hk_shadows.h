@@ -75,8 +75,7 @@ static hk_shadow_kernel hk_shadow_weights(unsigned axis,unsigned scale)
 
 static int hk_shadow_source(char *src,size_t capacity,unsigned axis,unsigned scale)
 {
-    if((axis!=HK_SHADOW_X && axis!=HK_SHADOW_Y) ||
-       (scale!=1 && scale!=2 && scale!=4))return 0;
+    if((axis!=HK_SHADOW_X && axis!=HK_SHADOW_Y) || scale<1 || scale>4)return 0;
     const hk_shadow_kernel k=hk_shadow_weights(axis,scale);
     /* Use the game's sampler (including address mode), at mip zero on
        single-level moment targets. Keep the VS varying slots unchanged.

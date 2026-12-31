@@ -15,7 +15,7 @@ static inline float hk_water_project(const float *m,float x,float y){
 }
 static int hk_water_project_line(hk_waterline *dest,const void *data,
                                  const float *camera,unsigned scale){
-    if(!data || !camera || (scale!=4 && scale!=2))return 0;
+    if(!data || !camera || scale<2 || scale>4)return 0;
     const unsigned char *bytes=data;
     tp_water_vertex mid;
     memcpy(&mid,bytes+433*sizeof(mid),sizeof(mid));

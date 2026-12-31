@@ -6,7 +6,7 @@ tp_edit("static u32 g_ld_frames = 0;" "static u32 g_ld_frames = 0;\nstatic u32 t
 tp_edit("g.width = width; g.height = height;" [=[
     g.width = width; g.height = height;
     const char *scale_str = getenv("TP_RENDER_SCALE");
-    if (scale_str && (atoi(scale_str)==2 || atoi(scale_str)==4))
+    if (scale_str && atoi(scale_str)>=2 && atoi(scale_str)<=4)
         tp_scale = (u32)atoi(scale_str);
     fprintf(stderr,"[resolution] guest=%ux%u render=%ux%u scale=%u\n",
         width,height,width*tp_scale,height*tp_scale,tp_scale);
@@ -107,6 +107,8 @@ tp_edit("        g_ld_stats.group_drop_primitive++;" [=[
 include("${CMAKE_CURRENT_LIST_DIR}/pacing.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/packed_depth.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/pose.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/lazy_depth.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/depth_extent.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/srv_reuse.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/bind_reuse.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vertex_remap.cmake")

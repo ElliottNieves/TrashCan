@@ -146,7 +146,7 @@ extern "C" int tp_backend_init(uint32_t w,uint32_t h,const char* title) {
     constexpr uint32_t sw=960,sh=540;
     const char* choice=std::getenv("TP_RENDER_SCALE");
     int scale=choice ? std::atoi(choice) : 1;
-    if(scale!=2 && scale!=4) scale=1;
+    if(scale<1 || scale>4) scale=1;
     unsigned outW=sw*scale,outH=sh*scale;
     tp_output_extent(&outW,&outH);
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

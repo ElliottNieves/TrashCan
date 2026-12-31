@@ -39,6 +39,9 @@ typedef struct { int radius,a,b,norm; } hk_drops_kernel;
 static hk_drops_kernel hk_drops_weights(unsigned scale)
 {
     if(scale==2)return (hk_drops_kernel){3,200,17,3728};
+    /* At 3x the 89 taps with x*x+y*y <= 26 solve
+       sum((2*x*x-9)*(A-B*(x*x+y*y))) = 0 at A/B = 12416/459. */
+    if(scale==3)return (hk_drops_kernel){5,12416,459,526684};
     if(scale==4)return (hk_drops_kernel){6,4081,85,307845};
     return (hk_drops_kernel){0};
 }
