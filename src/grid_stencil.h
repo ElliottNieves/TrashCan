@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "grid_stencil_fast.h"
 typedef struct {u128 xy,zz;} tp_stencil_pair;
 static inline tp_stencil_pair tp_stencil_pack(u128 a,u128 b){
     tp_stencil_pair p;
@@ -44,6 +45,11 @@ static inline int tp_grid_stencil(uint8_t *ls,unsigned src,unsigned count,unsign
     u128 low=spu_splat_u32(lo._u32[0]),high=spu_splat_u32(hi._u32[0]);
     unsigned old=tp_begin_rz();
     // Leave the final two cells to the generated loop for exact live-outs.
+    if(tp_stencil_bounded(ls,src)){
+        tp_stencil_fast(ls,src,dst,tp_ps(mul),tp_ps(scale));
+        _mm_setcsr(old);
+        return 1;
+    }
     for(unsigned off=0;off<254*16;off+=32){
         unsigned p=src+off;
         u128 a=tp_load(ls,p),b=tp_load(ls,p+16);

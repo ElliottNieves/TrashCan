@@ -1,0 +1,101 @@
+"""Exercise a locally generated stencil against the unmodified lifted loop."""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = ROOT/".tools/mingw/bin/clang.exe"
+FIXTURES = ROOT/"build-probe/tp_grid"
+
+CHECK = r"""
+#include "spu_context.h"
+#include "spu_helpers.h"
+#include "grid_math.h"
+#include "grid_reset.h"
+#include "grid_stencil.h"
+#include <assert.h>
+
+__declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
+#define test_stencil tp_grid_stencil
+static void test_stencil_store(uint8_t *ls,unsigned addr,u128 val){
+    tp_grid_mark(addr);
+    tp_store(ls,addr,val);
+}
+static u128 test_load(spu_context *ctx,unsigned addr){
+    u128 value;
+    for(int i=0;i<4;i++)value._u32[i]=spu_ls_read32(ctx,(addr&0x3fff0)+4*i);
+    return value;
+}
+static void test_store(spu_context *ctx,unsigned addr,u128 value){
+    for(int i=0;i<4;i++)spu_ls_write32(ctx,(addr&0x3fff0)+4*i,value._u32[i]);
+}
+#include "test_stencil.inc"
+static uint32_t word(void){
+    static uint32_t state=18347;
+    state^=state<<13;
+    state^=state>>17;
+    state^=state<<5;
+    return state;
+}
+int main(void){
+    static spu_context ref, fast;
+    const unsigned src=0x5000;
+    spu_context_init(&ref,0);
+    g_spu_ls_rdiag=g_spu_ls_wdiag=0;
+    for(unsigned trial=0;trial<128;trial++){
+        for(unsigned i=0;i<128;i++)
+            for(unsigned j=0;j<4;j++)ref.gpr[i]._u32[j]=word();
+        for(unsigned p=src-0x1020;p<src+0x2020;p+=4){
+            uint32_t w=word();
+            if(trial%4==0)w=(w&0x807fffff)|((word()%146)<<23);
+            if(trial%4==1)w=(w&0x807fffff)|((108+word()%29)<<23);
+            if(trial%4==2)w&=0x807fffff;
+            spu_ls_write32(&ref,p,w);
+        }
+        assert(tp_stencil_bounded(ref.ls,src)==(trial%4!=3));
+        ref.gpr[18]._u32[0]=src;
+        ref.gpr[19]._u32[0]=255;
+        ref.gpr[20]._u32[0]=(trial&4)?0x24000:0x3f000;
+        ref.gpr[21]=ref.gpr[22]=spu_zero();
+        for(unsigned j=0;j<2;j++){
+            ref.gpr[21]._u32[j]=0xc1100000;
+            ref.gpr[22]._u32[j]=0x41100000;
+        }
+        for(unsigned j=0;j<3;j++)ref.gpr[23+j]=spu_cwd(spu_zero(),8-4*j);
+        fast=ref;fast.ls=fast.ls_store;
+        tp_private_job=trial&1;
+        tp_edge_simd=!tp_private_job;
+        unsigned env=_mm_getcsr();
+        control_stencil(&ref);
+        _mm_setcsr(env);
+        tp_grid_state=TP_TRACKED;
+        fast_stencil(&fast);
+        assert(_mm_getcsr()==env);
+        assert(!memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
+        assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
+    }
+}
+"""
+
+
+@unittest.skipUnless(CC.is_file() and (FIXTURES/"test_stencil.inc").is_file(),
+                     "Requires local SPU translation fixtures")
+class Stencil(unittest.TestCase):
+    def test_registers_storage_and_rounding(self):
+        variants = [["-msse4.1", "-DTP_SSE_GRID"]]
+        if os.environ.get("TP_TEST_AVX2") == "1":
+            variants.append(["-mavx2", "-mfma"])
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp)/"check.c"
+            exe = Path(temp)/"check.exe"
+            source.write_text(CHECK, encoding="utf-8")
+            for flags in variants:
+                with self.subTest(flags=flags):
+                    subprocess.run([CC, "-O2", "-fms-extensions", "-ffp-model=strict",
+                                    "-ffp-contract=off", "-fno-strict-aliasing", "-fwrapv", *flags,
+                                    "-I", ROOT/"src", "-I", FIXTURES,
+                                    "-I", ROOT/"ps3recomp/runtime/spu", "-I", ROOT/"ps3recomp/include",
+                                    source, "-o", exe], check=True)
+                    subprocess.run([exe], check=True)
