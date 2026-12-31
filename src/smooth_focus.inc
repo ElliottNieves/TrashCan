@@ -94,7 +94,14 @@ static void tp_prepare_focus(void) {
         const int n=snprintf(src,sizeof(tp_focus_src[0]),shader,pass,tp_scale);
         if (n<=0 || (size_t)n>=sizeof(tp_focus_src[0])) return;
         const u64 hash=fnv1a(src,(u32)n,1469598103934665603ull);
-        ID3DBlob *code=shader_disk_cache_load('P',src,(u32)n,hash);
+        /* The launcher's warm bank can already contain these exact passes.
+           Keep a unique entry so pipeline replay can resolve its source key. */
+        ID3DBlob *code=shader_blob_cache_find(&g.ps_blobs,src,(u32)n,hash,NULL,NULL);
+        if (code) {
+            code->lpVtbl->Release(code);
+            continue;
+        }
+        code=shader_disk_cache_load('P',src,(u32)n,hash);
         if (!code) {
             ID3DBlob *errors=NULL;
             HRESULT hr=D3DCompile(src,n,"tp_focus",NULL,NULL,"main","ps_5_0",
