@@ -64,6 +64,11 @@ static void tp_art_prime(void){
                     item->h=head.h;
                     if(tp_art.staging)tp_menu_register(item,label);
                     if(tp_art.page_stage && head.w==4096 && head.h==4096){
+                        const size_t len=strcspn(label,"\t\r\n");
+                        if(len==20 && !memcmp(label,"splash/KIDOU_LOGO_00",20))
+                            tp_art.boot_first[0]=item;
+                        if(len==13 && !memcmp(label,"splash/kiyaku",13))
+                            tp_art.boot_first[1]=item;
                         if(!strncmp(label,"menu/SLIDE_HAIKEI",17) && strcspn(label,"\t\r\n")==17)
                             tp_art.manual_first[0]=item;
                         if(!strncmp(label,"manual/Manual_",14))

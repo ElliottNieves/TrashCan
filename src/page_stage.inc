@@ -8,7 +8,9 @@ typedef struct {
     u32 row,started,retry;
     char id[65];
 } tp_page_transfer;
-static tp_page_transfer tp_pages[3]; /* background, cover, one forward read */
+/* Reuse the two startup slots for the manual after the title transition.
+ * The third slot serves one forward read. */
+static tp_page_transfer tp_pages[3];
 
 static void tp_page_close(void){
     for(int i=0;i<3;i++){
@@ -79,16 +81,37 @@ static void tp_page_copy(tp_page_transfer *p,const u8 *pixels,u32 start){
     }
 }
 
+// A page turn can catch the upload mid-way. Use the remaining space in
+// the current ring if possible. No partial texture may reach a descriptor.
+static ID3D12Resource *tp_page_finish(const char *id,const u8 *pixels){
+    for(int i=0;i<3;i++){
+        tp_page_transfer *p=&tp_pages[i];
+        if(!p->tex || memcmp(id,p->id,65))continue;
+        if(p->row<TP_PAGE_ROWS){
+            const u32 start=(g.upload_used+511u)&~511u;
+            if((u64)start+(TP_PAGE_ROWS-p->row)*TP_PAGE_PITCH+(64u<<20)>UPLOAD_SIZE)
+                return NULL;
+            if(tp_art.timing)fprintf(stderr,"[tp-page-tail] frame=%u id=%.12s rows=%u\n",
+                                      g_ld_frames,id,TP_PAGE_ROWS-p->row);
+            while(p->row<TP_PAGE_ROWS)
+                tp_page_copy(p,pixels,(g.upload_used+511u)&~511u);
+        }
+        return tp_page_consume(id);
+    }
+    return NULL;
+}
+
 static void tp_page_stage(void){
     tp_manual_pump();
-    if(!tp_art.page_stage || g_ld_frames<250)return;
+    if(!tp_art.page_stage)return;
+    const int startup=g_ld_frames<70;
     for(int i=0;i<3;i++){
         tp_page_transfer *p=&tp_pages[i];
         const u8 *pixels=NULL;
         const char *id=NULL;
         if(i<2){
-            tp_art_item *item=tp_art.manual_first[i];
-            if(item && !item->seen && g_ld_frames<1800){
+            tp_art_item *item=startup?tp_art.boot_first[i]:tp_art.manual_first[i];
+            if(item && !item->seen && (startup || (g_ld_frames>=250 && g_ld_frames<1800))){
                 pixels=item->base;
                 id=item->id;
             }

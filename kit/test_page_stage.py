@@ -32,7 +32,7 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef struct {char id[65];u8 *base;int seen;} tp_art_item;
-static struct {tp_art_item *manual_first[2];int page_stage,timing;} tp_art;
+static struct {tp_art_item *manual_first[2],*boot_first[2];int page_stage,timing;} tp_art;
 static struct {tp_art_item *pending,*desired;volatile LONG status;u8 *pixels;} tp_manual;
 static void tp_manual_pump(void){}
 static struct {
@@ -60,8 +60,8 @@ static void STDMETHODCALLTYPE copy(ID3D12GraphicsCommandList *list,
         const D3D12_TEXTURE_COPY_LOCATION *src,const D3D12_BOX *box){
     const D3D12_PLACED_SUBRESOURCE_FOOTPRINT *f=&src->PlacedFootprint;
     assert(!box && !x && !z && dst->pResource==&texture && y==copies*256);
-    assert(f->Offset==512 && f->Footprint.Width==4096 && f->Footprint.Height==256);
-    assert(f->Footprint.RowPitch==16384 && g.upload_mapped[512]==copies+1);
+    assert(f->Offset==((g.upload_used+511u)&~511u) && f->Footprint.Width==4096 && f->Footprint.Height==256);
+    assert(f->Footprint.RowPitch==16384 && g.upload_mapped[f->Offset]==copies+1);
     ++copies;
 }
 static void STDMETHODCALLTYPE barrier(ID3D12GraphicsCommandList *list,UINT n,
@@ -77,7 +77,7 @@ int main(void){
     ID3D12GraphicsCommandListVtbl lv={.CopyTextureRegion=copy,.ResourceBarrier=barrier};
     ID3D12Device dev={&dv};
     ID3D12GraphicsCommandList list={&lv};
-    g.dev=&dev;g.list=&list;g.upload_mapped=malloc((4u<<20)+512);
+    g.dev=&dev;g.list=&list;g.upload_mapped=malloc((12u<<20)+512);
     tp_art_item first={"a",calloc(1,64u<<20),0},next={"b",NULL,0};
     assert(first.base && g.upload_mapped);
     for(int i=0;i<16;++i)first.base[i*(4u<<20)]=i+1;
@@ -100,6 +100,16 @@ int main(void){
     assert(allocated==2);
     advance();assert(allocated==3 && copies==1);
     tp_manual.pending=NULL;advance();assert(retired==2);
+    g_ld_frames=1;copies=0;first.seen=0;
+    tp_art.boot_first[0]=&first;
+    for(int i=0;i<14;i++)advance();
+    assert(copies==14 && ready==1 && !tp_page_finish(next.id,first.base));
+    g.upload_used=UPLOAD_SIZE-(64u<<20);
+    assert(!tp_page_finish(first.id,first.base) && copies==14);
+    g.upload_used=4;
+    assert(tp_page_finish(first.id,first.base)==&texture && copies==16 && ready==2);
+    assert(!tp_page_finish(first.id,first.base));
+    g_ld_frames=71;advance();assert(allocated==4);
     tp_page_close();free(g.upload_mapped);free(first.base);
 }
 """
