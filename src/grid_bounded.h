@@ -28,6 +28,26 @@ static inline int tp_stencil_bounded(const uint8_t *ls,unsigned src){
     return tp_grid_bounded(ls+src-0x1020,0x3020);
 }
 
+static inline __m128 tp_stencil_add_ps(__m128 a,__m128 b){
+#ifdef TP_SSE_GRID
+    return tp_sse_add(a,b);
+#else
+    __m128 result;
+    __asm__ volatile("vaddps %2,%1,%0":"=x"(result):"x"(a),"x"(b));
+    return result;
+#endif
+}
+
+static inline __m128 tp_stencil_sub_ps(__m128 a,__m128 b){
+#ifdef TP_SSE_GRID
+    return tp_sse_sub(a,b);
+#else
+    __m128 result;
+    __asm__ volatile("vsubps %2,%1,%0":"=x"(result):"x"(a),"x"(b));
+    return result;
+#endif
+}
+
 static inline __m128 tp_stencil_mul(__m128 x,__m128 weight){
 #ifdef TP_SSE_GRID
     return tp_sse_mul(x,weight);

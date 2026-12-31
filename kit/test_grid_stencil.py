@@ -1,4 +1,4 @@
-"""Compare both locally generated stencils with their original lifted loops."""
+"""Compare the locally generated grid stencils with their original lifted loops."""
 from pathlib import Path
 import os
 import subprocess
@@ -16,11 +16,14 @@ CHECK = r"""
 #include "grid_reset.h"
 #include "grid_stencil.h"
 #include "grid_pressure.h"
+#include "grid_fields.h"
 #include <assert.h>
 
 __declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
 #define test_stencil tp_grid_stencil
 #define test_pressure tp_grid_pressure
+#define test_smooth tp_grid_smooth
+#define test_divergence tp_grid_divergence
 static void test_stencil_store(uint8_t *ls,unsigned addr,u128 val){
     tp_grid_mark(addr);
     tp_store(ls,addr,val);
@@ -35,6 +38,8 @@ static void test_store(spu_context *ctx,unsigned addr,u128 value){
 }
 #include "test_stencil.inc"
 #include "test_pressure.inc"
+#include "test_smooth.inc"
+#include "test_divergence.inc"
 static uint32_t word(void){
     static uint32_t state=18347;
     state^=state<<13;
@@ -47,8 +52,11 @@ int main(void){
     const unsigned src=0x5000;
     spu_context_init(&ref,0);
     g_spu_ls_rdiag=g_spu_ls_wdiag=0;
-    for(unsigned trial=0;trial<256;trial++){
-        const int pressure=trial&4;
+    typedef void (*run)(spu_context *);
+    run control[]={control_stencil,control_pressure,control_smooth,control_divergence};
+    run candidate[]={fast_stencil,fast_pressure,fast_smooth,fast_divergence};
+    for(unsigned trial=0;trial<512;trial++){
+        const unsigned job=(trial>>6)&3;
         for(unsigned i=0;i<128;i++)
             for(unsigned j=0;j<4;j++)ref.gpr[i]._u32[j]=word();
         for(unsigned p=src-0x1020;p<src+0x2020;p+=4){
@@ -68,7 +76,7 @@ int main(void){
             ref.gpr[22]._u32[j]=0x41100000;
         }
         for(unsigned j=0;j<3;j++)ref.gpr[23+j]=spu_cwd(spu_zero(),8-4*j);
-        if(pressure){
+        if(job==1){
             const unsigned vel=(trial&16)?0x24000:0x30000;
             ref.gpr[15]._u32[0]=src;
             ref.gpr[16]._u32[0]=ref.gpr[20]._u32[0];
@@ -78,17 +86,26 @@ int main(void){
             for(unsigned p=vel;p<vel+0x1000;p+=4)
                 spu_ls_write32(&ref,p,(word()&0x807fffff)|((word()%146)<<23));
             if(trial&32)spu_ls_write32(&ref,vel+0xfdc,0xff800001u);
+        }else if(job==2){
+            ref.gpr[9]._u32[0]=src;
+            ref.gpr[10]._u32[0]=255;
+            ref.gpr[11]._u32[0]=ref.gpr[20]._u32[0];
+            ref.gpr[12]=spu_ilhu(0x3f80);
+            if(trial&32)ref.gpr[12]._u32[3]^=1;
+        }else if(job==3){
+            ref.gpr[1]._u32[0]=0xb200+(trial&32?4:0);
+            ref.gpr[16]._u32[0]=src;
+            ref.gpr[17]._u32[0]=ref.gpr[20]._u32[0];
+            ref.gpr[18]._u32[0]=255;
         }
         fast=ref;fast.ls=fast.ls_store;
         tp_private_job=trial&1;
         tp_edge_simd=!tp_private_job;
         unsigned env=_mm_getcsr();
-        if(pressure)control_pressure(&ref);
-        else control_stencil(&ref);
+        control[job](&ref);
         _mm_setcsr(env);
         tp_grid_state=TP_TRACKED;
-        if(pressure)fast_pressure(&fast);
-        else fast_stencil(&fast);
+        candidate[job](&fast);
         assert(_mm_getcsr()==env);
         assert(!memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
         assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
@@ -97,8 +114,8 @@ int main(void){
 """
 
 
-@unittest.skipUnless(CC.is_file() and (FIXTURES/"test_stencil.inc").is_file()
-                     and (FIXTURES/"test_pressure.inc").is_file(),
+@unittest.skipUnless(CC.is_file() and all((FIXTURES/f"test_{job}.inc").is_file()
+                     for job in ("stencil", "pressure", "smooth", "divergence")),
                      "Requires local SPU translation fixtures")
 class Stencil(unittest.TestCase):
     def test_registers_storage_and_rounding(self):

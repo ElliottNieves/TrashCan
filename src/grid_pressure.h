@@ -52,13 +52,7 @@ static inline int tp_grid_pressure(uint8_t *ls,unsigned src,unsigned dst,unsigne
         __m128 correction=tp_stencil_madd(weighted,q,minus_step);
         __m128 change=tp_stencil_madd(q,correction,inv);
         __m128 motion=_mm_movelh_ps(tp_stencil_read(ls+vel+off),tp_stencil_read(ls+vel+off+16));
-        __m128 v;
-#ifdef TP_SSE_GRID
-        v=tp_sse_add(motion,change);
-#else
-        __asm__ volatile("vaddps %2,%1,%0":"=x"(v):"x"(motion),"x"(change));
-#endif
-        v=tp_grid_limit(v);
+        __m128 v=tp_grid_limit(tp_stencil_add_ps(motion,change));
         tp_grid_mark(dst+off);
         tp_stencil_write(ls+dst+off,_mm_blend_ps(v,a,4));
         tp_grid_mark(dst+off+16);
