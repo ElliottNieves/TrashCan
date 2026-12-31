@@ -93,6 +93,13 @@ if(NOT TP_EASTERN_RELEASE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/voice_wait.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/voice_defer.cmake")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${CMAKE_CURRENT_LIST_DIR}/ppu_bitmap.py" "${RECOMP_DIR}/ppu_recomp.h")
+    execute_process(COMMAND python -B "${CMAKE_CURRENT_LIST_DIR}/ppu_bitmap.py"
+                    "${CMAKE_CURRENT_BINARY_DIR}/tp_clock_ppu.cpp" "${RECOMP_DIR}/ppu_recomp.h"
+                    COMMAND_ERROR_IS_FATAL ANY)
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/water_ppu.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/hot_stage.cmake")
 if(NOT TP_EASTERN_RELEASE)
