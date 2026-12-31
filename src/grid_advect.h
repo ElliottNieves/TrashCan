@@ -33,7 +33,9 @@ static inline int tp_grid_advect(uint8_t *ls,unsigned base,unsigned count,unsign
     // Private scratch has no observers during this loop. The entire range
     // must be below the descriptor so its last store marks the high water
     // exactly as the 255 separate stores would. Keep the lifted final cell.
-    if(fast && tp_private_job && variant<2 && dst<=TP_GRID_TAIL-255*16 &&
+    // Variant 2 derives its gain from the product of all four taps.
+    // The same all-bits-zero proof covers that product and the sample.
+    if(fast && tp_private_job && dst<=TP_GRID_TAIL-255*16 &&
        tp_blank_row(ls,base,dst,velocity)){
         tp_grid_mark(dst+254*16);
         start=255*16;
