@@ -10,7 +10,7 @@ static struct {
     PTP_WORK work;
     wchar_t path[MAX_PATH];
     u8 *pixels;
-    int ready;
+    volatile LONG status; /* 0 reading, 1 complete, -1 failed */
 } tp_manual;
 
 static void tp_manual_register(const char *id,const char *label) {
@@ -27,35 +27,50 @@ static void tp_manual_register(const char *id,const char *label) {
 
 static void CALLBACK tp_manual_read(PTP_CALLBACK_INSTANCE instance,void *context,PTP_WORK work) {
     (void)instance;(void)context;(void)work;
-    tp_manual.ready=tp_art_load_exact(tp_manual.path,tp_manual.pixels,4096,4096);
+    const int ok=tp_art_load_exact(tp_manual.path,tp_manual.pixels,4096,4096);
+    InterlockedExchange(&tp_manual.status,ok?1:-1);
 }
 
-static void tp_manual_after_upload(tp_art_item *item) {
-    if(tp_manual.pending || !item->base || item->w!=4096 || item->h!=4096)return;
+/* Return true only if the worker took ownership. The allocation may be
+ * the warm page, a cached page, or a first on-demand decode. */
+static int tp_manual_after_upload(tp_art_item *item,u8 *data) {
+    if(!data || item->w!=4096 || item->h!=4096)return 0;
     for(unsigned i=0;i<tp_manual.count;i++){
         const tp_manual_page *p=tp_manual.pages+i;
         if(memcmp(item->id,p->id,65))continue;
         for(unsigned j=0;j<tp_manual.count;j++){
             const tp_manual_page *next=tp_manual.pages+j;
             if(next->number!=p->number+1 || memcmp(next->locale,p->locale,2))continue;
+            if(tp_manual.pending){
+                /* A skipped page or language switch must not disable later
+                 * reads. Never block a turn to throw away an in-flight job. */
+                if(next==tp_manual.pending || !InterlockedCompareExchange(&tp_manual.status,0,0))return 0;
+                WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
+                free(tp_manual.pixels);
+            }
             if(!tp_manual.work)tp_manual.work=CreateThreadpoolWork(tp_manual_read,NULL,NULL);
-            if(!tp_manual.work)return;
+            if(!tp_manual.work)return 0;
             tp_art_path(tp_manual.path,tp_art.pack,next->id);
             tp_manual.pending=next;
-            tp_manual.ready=0;
-            tp_manual.pixels=item->base;
-            item->base=NULL;
+            InterlockedExchange(&tp_manual.status,0);
+            tp_manual.pixels=data;
+            if(data==item->base)item->base=NULL;
+            if(data==item->pixels){
+                item->pixels=NULL;
+                tp_art.cached-=4096u*4096u*4u;
+            }
             SubmitThreadpoolWork(tp_manual.work);
-            return;
+            return 1;
         }
-        return;
+        return 0;
     }
+    return 0;
 }
 
 static void tp_manual_take(tp_art_item *item) {
     if(!tp_manual.pending || memcmp(item->id,tp_manual.pending->id,65))return;
     WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
-    if(tp_manual.ready && !item->base && !item->pixels){
+    if(tp_manual.status>0 && !item->base && !item->pixels){
         item->base=tp_manual.pixels;
         item->w=item->h=4096;
         if(tp_art.timing)fprintf(stderr,"[tp-manual] ready page=%u\n",tp_manual.pending->number);

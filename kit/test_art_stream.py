@@ -44,7 +44,7 @@ typedef uint32_t u32;
 typedef uint8_t u8;
 #include "art_storage.h"
 typedef struct {char id[65]; u8 *base, *pixels; unsigned w,h;} tp_art_item;
-static struct {wchar_t pack[MAX_PATH]; int timing;} tp_art;
+static struct {wchar_t pack[MAX_PATH]; int timing; unsigned cached;} tp_art;
 static void tp_art_path(wchar_t *out,const wchar_t *dir,const char *id) {
     assert(swprintf(out,MAX_PATH,L"%ls\\%hs.tprgba",dir,id)>0);
 }
@@ -73,19 +73,35 @@ int main(void) {
     first.w=first.h=4096;
     u8 *pixels=first.base=malloc(64u<<20);
     assert(pixels);
-    tp_manual_after_upload(&first);
+    assert(tp_manual_after_upload(&first,first.base));
     assert(!first.base && tp_manual.pending);
     tp_manual_take(&other);
     assert(!other.base && tp_manual.pending);
     tp_manual_take(&next);
     assert(!tp_manual.pending && next.base==pixels && next.w==4096 && next.h==4096);
     assert(next.base[0]==0x5a && next.base[(64u<<20)-1]==0x5a);
-    tp_manual_after_upload(&next);
+    assert(tp_manual_after_upload(&next,next.base));
     tp_manual_take(&bad);
     assert(!bad.base && !tp_manual.pending && !tp_manual.pixels);
+    /* No space to prime page zero. Use the one-off allocation instead. */
+    pixels=malloc(64u<<20);
+    assert(pixels && tp_manual_after_upload(&first,pixels));
+    tp_manual_take(&next);
+    assert(next.base==pixels && !tp_manual.pending);
+    /* The successor is corrupt and never visited. A later turn replaces it. */
+    assert(tp_manual_after_upload(&next,next.base));
+    WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
+    tp_art.cached=64u<<20;
+    first.pixels=malloc(tp_art.cached);
+    assert(first.pixels && tp_manual_after_upload(&first,first.pixels));
+    assert(!first.pixels && !tp_art.cached);
+    tp_manual_take(&next);
+    assert(next.base && next.base[0]==0x5a);
+    free(next.base);
+    next.base=NULL;
     first.base=malloc(64u<<20);
     assert(first.base);
-    tp_manual_after_upload(&first);
+    assert(tp_manual_after_upload(&first,first.base));
     assert(!first.base && tp_manual.pending);
     tp_manual_close();
     assert(!tp_manual.pixels && !tp_manual.pending && !tp_manual.work);

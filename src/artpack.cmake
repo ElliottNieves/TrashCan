@@ -1,6 +1,16 @@
-# Include after texture.cmake and the pose hooks. Only intervene on new
-# cache entries. A subsequent guest mutation always resumes native decoding.
+# Include after texture.cmake and the pose hooks. Revalidate a reused
+# manual or splash address with the same full key used on the first draw.
 target_link_libraries(${PORT_TARGET} PRIVATE bcrypt)
+# Avoid thousands of short row copies for tightly packed uploads. Padded
+# D3D12 footprints still need the original row-by-row placement.
+tp_edit([=[        for (u32 y = 0; y < lv[m].rows; y++)
+            memcpy(g.upload_mapped + start + (size_t)y * pitch,
+                   lv[m].data + (size_t)y * lv[m].row_bytes, lv[m].row_bytes);]=]
+        [=[        if (pitch == lv[m].row_bytes)
+            memcpy(g.upload_mapped + start,lv[m].data,(size_t)pitch * lv[m].rows);
+        else for (u32 y = 0; y < lv[m].rows; y++)
+            memcpy(g.upload_mapped + start + (size_t)y * pitch,
+                   lv[m].data + (size_t)y * lv[m].row_bytes, lv[m].row_bytes);]=])
 # The first splash and menu each upload many textures at once. Compressed
 # originals fit the normal heap. Reserve more space only with a pack.
 tp_edit("#define UPLOAD_SIZE      (64u * 1024 * 1024)" [=[static u32 tp_upload_capacity=64u<<20;
@@ -27,7 +37,7 @@ tp_edit("static void write_texture_srv("
 tp_edit("} else if (compressed && entry->remap != 0xAAE4) {"
         "} else if (compressed && !entry->tp_art_rgba && entry->remap != 0xAAE4) {")
 tp_edit("                    entry->tex = replacement;\n                    entry->content_hash = hash;"
-        "                    entry->tex = replacement;\n                    entry->tp_art_rgba = tp_custom;\n                    entry->tp_art_kind = 0;\n                    entry->tp_prompt = tp_tag;\n                    entry->content_hash = hash;")
+        "                    entry->tex = replacement;\n                    entry->tp_art_rgba = tp_custom;\n                    entry->tp_art_kind = tp_kind;\n                    entry->tp_prompt = tp_tag;\n                    entry->content_hash = hash;")
 tp_edit("        replacement.tex = decode_guest_texture_profiled(t, remap, initial_src);" [=[
         if (tp_art.enabled && readable)
             replacement.tex = tp_art_texture(t, remap, initial_src, replacement.content_hash,
@@ -49,11 +59,15 @@ tp_edit("        if (refresh_enabled && entry->tex &&" [=[
 tp_edit("    replacement.last_hash_frame = g_ld_frames;" "    replacement.tp_region=tp_prompt_region;\n    replacement.last_hash_frame = g_ld_frames;")
 # A rotating caption may reuse the same texture address. Revalidate on
 # each real byte change and keep the normal decode on any mismatch.
-tp_edit("                ID3D12Resource* replacement =\n                    decode_guest_texture_profiled(t, remap, upload_src);" [=[                u32 tp_tag=0;
+tp_edit("                ID3D12Resource* replacement =\n                    decode_guest_texture_profiled(t, remap, upload_src);" [=[                u32 tp_tag=0,tp_kind=0;
                 ID3D12Resource* replacement = NULL;
                 if(tp_art.enabled){
-                    if(tp_prompt_size(t))
-                        replacement=tp_art_texture(t,remap,upload_src,hash,&tp_tag,NULL);
+                    if(tp_prompt_size(t) || entry->tp_art_kind ||
+                       (t->width==1024 && t->height==1024 && t->location==0 && t->mipmaps<=1 &&
+                        ((t->format&TEX_FMT_BASE_MASK)==TEX_FMT_DXT1 ||
+                         (t->format&TEX_FMT_BASE_MASK)==TEX_FMT_DXT23 ||
+                         (t->format&TEX_FMT_BASE_MASK)==TEX_FMT_DXT45)))
+                        replacement=tp_art_texture(t,remap,upload_src,hash,&tp_tag,&tp_kind);
                     else replacement=tp_art_caption(t,remap,upload_src);
                 }
                 u32 tp_custom=replacement!=NULL;

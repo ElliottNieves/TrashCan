@@ -25,7 +25,7 @@ static void tp_art_prime(void){
      * groups that appear together. Scan to the end for manual page IDs
      * even when the preload budget is full. Only validated file headers
      * govern allocation. Never turn a label into a filesystem path. */
-    unsigned lines=0;
+    unsigned lines=0,first_manual=0;
     while(++lines<=TP_ART_RECORDS && fgets(line,sizeof(line),list)){
         if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t')continue;
         line[64]=0;
@@ -34,7 +34,8 @@ static void tp_art_prime(void){
             memcpy(tp_art.splash[tp_art.splash_count++],line,65);
         if(!strncmp(label,"manual/",7)){
             tp_manual_register(line,label);
-            if(strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;
+            if(first_manual || strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;
+            first_manual=1;
         }
         if(loaded>=512 || used>=limit)continue;
         /* The first logo is bound during boot before the timed-card skip. */

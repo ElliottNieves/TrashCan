@@ -355,8 +355,8 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
         item->staged=NULL; /* ownership passes to the ordinary texture cache */
         if(tp_art.timing)fprintf(stderr,"[tp-menu-use] frame=%u id=%.12s\n",g_ld_frames,item->id);
     }else tex=tp_art_upload(levels,count,end);
-    if (data!=item->pixels && data!=item->base) free(data);
-    if(tex && count==1)tp_manual_after_upload(item);
+    if (!(tex && count==1 && tp_manual_after_upload(item,data)) &&
+        data!=item->pixels && data!=item->base) free(data);
     if(tex && count==1 && tp_art_residency_kind(item,mips)==TP_ART_SPLASH){
         /* Upload copied the pixels into the fenced ring. A later re-entry
            can read the same file again after the GPU entry is evicted. */
@@ -405,11 +405,15 @@ static ID3D12Resource *tp_art_caption(const rsx_dsp_texture *t,u32 remap,const u
     if(!mask)return NULL;
     u8 *dest=(u8*)malloc((size_t)bytes);
     if(!dest){free(mask);return NULL;}
-    for(unsigned i=0;i<16*w*h;i++){
-        u8 c=white?255:mask[i];
-        const u8 guest[4]={mask[i],c,c,c};
-        decode_texel(TEX_FMT_A8R8G8B8,guest,remap,dest+4*i);
+    /* Every channel comes from one byte of coverage. Decode the palette
+       once with the real RSX remap, including constants and swizzles. */
+    u32 colour[256];
+    for(unsigned i=0;i<256;i++){
+        u8 c=white?255:(u8)i;
+        const u8 guest[4]={(u8)i,c,c,c};
+        decode_texel(TEX_FMT_A8R8G8B8,guest,remap,(u8*)&colour[i]);
     }
+    for(unsigned i=0;i<16*w*h;i++)((u32*)dest)[i]=colour[mask[i]];
     tex_level_t level={4*w,4*h,dest,16*w,4*h};
     ID3D12Resource *result=tp_art_upload(&level,1,end);
     static unsigned reports;
