@@ -229,11 +229,6 @@ tp_edit([=[    int v = s_flip_pending;
 tp_edit("    s_flip_req_seq++;\n    FLIP_UNLOCK();" "    s_flip_req_seq++;\n    tp_request_time(s_flip_req_seq); tp_record(tp_stamp(),10,s_flip_req_seq,0,0);\n    FLIP_UNLOCK();")
 tp_edit("    if (waiting) GCM_PENDING_SET(2);" "    if (waiting) { GCM_PENDING_SET(2); tp_report_latch(cellGcm_flip_request_count()); }")
 tp_edit("if (waiting) { s_flip_tick_seq = s_flip_req_seq;" "if (waiting) { tp_latch_time(s_flip_req_seq); tp_record(tp_stamp(),11,s_flip_req_seq,0,0); s_flip_tick_seq = s_flip_req_seq;")
-tp_edit("if (s_flip_tick_seq == s_flip_req_seq)\n            s_flip_status = CELL_GCM_FLIP_STATUS_DONE;" [=[
-if (s_flip_tick_seq == s_flip_req_seq) {
-            s_flip_status = CELL_GCM_FLIP_STATUS_DONE;
-            tp_record(tp_stamp(),12,s_flip_req_seq,0,0);
-        }]=])
 tp_edit("void cellGcmSetWaitFlip(void)\n{" [=[
 static volatile LONG tp_flip_signal;
 void cellGcmSetWaitFlip(void)
@@ -254,10 +249,21 @@ void cellGcmSetWaitFlip(void)
         return;
     }
 ]=])
-tp_edit("            tp_record(tp_stamp(),12,s_flip_req_seq,0,0);" [=[
+tp_edit([=[        FLIP_LOCK();
+        if (s_flip_tick_seq == s_flip_req_seq)
+            s_flip_status = CELL_GCM_FLIP_STATUS_DONE;
+        FLIP_UNLOCK();]=] [=[        // A woken waiter immediately tries to acquire this same lock.
+        // Publish DONE only for the matching request, then release the lock
+        // before waking it. The waiter always rechecks the current status.
+        FLIP_LOCK();
+        const int tp_completed = s_flip_tick_seq == s_flip_req_seq;
+        if (tp_completed) {
+            s_flip_status = CELL_GCM_FLIP_STATUS_DONE;
             tp_record(tp_stamp(),12,s_flip_req_seq,0,0);
-            if(InterlockedCompareExchange(&tp_flip_signal,0,0))WakeByAddressAll(&s_flip_status);
-]=])
+        }
+        FLIP_UNLOCK();
+        if(tp_completed && InterlockedCompareExchange(&tp_flip_signal,0,0))
+            WakeByAddressAll(&s_flip_status);]=])
 target_link_libraries(${PORT_TARGET} PRIVATE synchronization)
 tp_edit("static void gcm_rsx_process_fifo_unlocked(void)\n{"
         "#include \"${CMAKE_CURRENT_LIST_DIR}/rsx_upload.inc\"\nstatic void gcm_rsx_process_fifo_unlocked(void)\n{")
