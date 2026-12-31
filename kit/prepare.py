@@ -28,10 +28,10 @@ def materialise(root, local, title=regions.US):
         if not item.is_file():
             continue
         path = root/"probe"/item.relative_to(root/"src")
-        if title!=regions.US and item.name in ("hk_name_call.py","hk_name_test.inc"):
+        if title!=regions.US and item.name=="hk_name_test.inc":
             continue
         if layout.profile.get("eastern") and item.name in (
-                "hk_name.cmake","hk_blocks.cmake","gate_patch.cmake"):
+                "hk_blocks.cmake","gate_patch.cmake"):
             continue
         data = layout.apply(item.name,item.read_bytes())
         if b"@@LOCAL(" in data:
@@ -79,7 +79,7 @@ def build(root,local,elf,jobs,run,title=regions.US):
           "-DPORT_EXTENSIONS="+(root/"probe/probe.cmake").as_posix()]
     if regions.PROFILES[title].get("eastern"):
         args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=ON"])
-    args.append("-DTP_DIRECT_NAME="+("ON" if title==regions.US else "OFF"))
+    args.append("-DTP_DIRECT_NAME=ON")
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)
     run(*args)

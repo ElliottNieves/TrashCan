@@ -17,9 +17,33 @@ with patch.object(sys, "path", [str(ROOT/"src"), *sys.path]):
     import ppu_bitmap
     import ppu_fill
     import ppu_halfword
+    import hk_name_call
 
 
 class MemoryHooks(unittest.TestCase):
+    def test_name_lookup_without_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(hk_name_call.lookup(Path(tmp)))
+
+    def test_lookup_preserves_dispatch_and_rejects_changed_inputs(self):
+        folders = list((ROOT/".local").glob("NP*/generated"))
+        if not folders:
+            self.skipTest("No local translation")
+        for folder in folders:
+            with self.subTest(base=folder.parent.name):
+                index, result = hk_name_call.lookup(folder)
+                path = folder/f"ppu_recomp_{index:03}.cpp"
+                source = path.read_text(encoding="utf-8")
+                self.assertEqual(result.count("DRAIN_TRAMPOLINE(ctx)"),
+                                 source.count("DRAIN_TRAMPOLINE(ctx)"))
+                self.assertIn(result.count("tp_name_hot(ctx);"), (2, 3))
+                self.assertEqual(result.count("tp_name_word_equal:"), 1)
+                self.assertGreater(result.count("tp_name_call(ctx);"), 20)
+                with patch.object(ppu_fill, "digest", return_value="unknown"):
+                    self.assertIsNone(hk_name_call.lookup(folder))
+                with patch.object(ppu_fill, "HEADER", "unknown"):
+                    self.assertIsNone(hk_name_call.lookup(folder))
+
     @unittest.skipUnless(CXX.is_file(), "Requires the kit compiler")
     def test_halfword_register_results(self):
         # Exercise both operations without a local game or generated files.

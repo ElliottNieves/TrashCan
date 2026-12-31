@@ -71,8 +71,10 @@ def compare_names(body):
                 goto tp_name_word_equal;
             }
             for(unsigned i=0;i!=4;i++){
-                x=vm_read8(a+i);
-                y=vm_read8(b+i);
+                // Both four-byte ranges have already passed vm_mm_ok.
+                // Preserve even the repeated reads after the word loads.
+                x=__atomic_load_n(&_mm.vb[uint32_t(a+i)],__ATOMIC_RELAXED);
+                y=__atomic_load_n(&_mm.vb[uint32_t(b+i)],__ATOMIC_RELAXED);
                 if(x!=y || !x || i==3){
                     ctx->gpr[0]=x;ctx->gpr[9]=y;
                     ctx->gpr[4]=b+i;
