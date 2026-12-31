@@ -102,7 +102,7 @@ int main(void){
     tp_manual.pending=NULL;advance();assert(retired==2);
     g_ld_frames=1;copies=0;first.seen=0;
     tp_art.boot_first[0]=&first;
-    for(int i=0;i<14;i++)advance();
+    for(int i=0;i<7;i++)advance();
     assert(copies==14 && ready==1 && !tp_page_finish(next.id,first.base));
     g.upload_used=UPLOAD_SIZE-(64u<<20);
     assert(!tp_page_finish(first.id,first.base) && copies==14);

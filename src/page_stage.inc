@@ -1,5 +1,6 @@
-/* A manual spread is two 64 MiB RGBA images. Record at most one 4 MiB
- * copy in a light frame. Keep the texture private in COPY_DEST until all
+/* A manual spread is two 64 MiB RGBA images. Record one 4 MiB copy in a
+ * light frame, or two before the title on an otherwise empty list.
+ * Keep the texture private in COPY_DEST until all
  * rows have been copied. An early turn takes the ordinary upload path.
  * All state here belongs to the renderer, never the decompression worker. */
 enum { TP_PAGE_ROWS=4096, TP_PAGE_STRIP=256, TP_PAGE_PITCH=4096*4 };
@@ -146,7 +147,11 @@ static void tp_page_stage(void){
             }
             p->retry=0;
         }
+        const int extra=startup && !playing && i<2 && start<=(1u<<20) &&
+                        (u64)start+2*TP_PAGE_STRIP*TP_PAGE_PITCH+(64u<<20)<=UPLOAD_SIZE;
         tp_page_copy(p,pixels,start);
+        if(extra && p->row<TP_PAGE_ROWS)
+            tp_page_copy(p,pixels,(g.upload_used+511u)&~511u);
         return;
     }
 }
