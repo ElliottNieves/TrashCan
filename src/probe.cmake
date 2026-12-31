@@ -99,6 +99,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     execute_process(COMMAND python -B "${CMAKE_CURRENT_LIST_DIR}/ppu_bitmap.py"
                     "${CMAKE_CURRENT_BINARY_DIR}/tp_clock_ppu.cpp" "${RECOMP_DIR}/ppu_recomp.h"
                     COMMAND_ERROR_IS_FATAL ANY)
+    include("${CMAKE_CURRENT_LIST_DIR}/ppu_fill.cmake")
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/water_ppu.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/hot_stage.cmake")

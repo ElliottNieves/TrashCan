@@ -95,12 +95,14 @@ def insert_loop(body, occupied):
         }}"""
     for key, value in state.items():
         loop = loop.replace(key, value)
-    guard = f"""    if (const uint32_t cap_ea = uint32_t({limit});
+    guard = f"""#ifndef PPU_NO_INLINE_LOADS
+    if (const uint32_t cap_ea = uint32_t({limit});
         vm_mm_ok(&_mm, cap_ea, 4) && cap_ea != _mm.poll && !(cap_ea & 3u) &&
         !(ctx->gpr[5] & 3u)) {{
 {init}
 {loop.replace("@save", save)}
-    }}"""
+    }}
+#endif"""
     return "\n".join(lines[:51] + [guard] + lines[51:61] + ["tp_bitmap_free:"] + lines[61:])
 
 
