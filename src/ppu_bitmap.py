@@ -73,25 +73,36 @@ def insert_loop(body, occupied):
 @save
                 break;
             }}
-            ctx->gpr[0] = load32(uint32_t(ctx->gpr[9]));
-{lines[58]}
-            if (!ctx->gpr[9]) {{
-{compare_mask}
-                if (stepped) {compare_limit}
+            // The two-bit field moves within one checked word for up to
+            // sixteen slots. Only its address is invariant. Re-read the
+            // bitmap and capacity on every step, in guest order.
+            const uint32_t word = uint32_t(ctx->gpr[9]);
+            unsigned left = 16 - unsigned(ctx->gpr[10] & 15u);
+            #pragma clang loop unroll_count(16)
+            for (;;) {{
+                ctx->gpr[0] = load32(word);
+                {lines[58].strip()}
+                if (!ctx->gpr[9]) {{
+                    {compare_mask.strip()}
+                    if (stepped) {compare_limit.strip()}
 @save
-                goto tp_bitmap_free;
-            }}
-{advance}
-{increment}
-            ctx->gpr[6] = load32(cap_ea);
-            if (uint32_t(ctx->gpr[6]) <= uint32_t(ctx->gpr[4])) {{
-{compare_mask}
-{compare_limit}
+                    goto tp_bitmap_free;
+                }}
+                {advance.strip()}
+                {increment.strip()}
+                ctx->gpr[6] = load32(cap_ea);
+                if (uint32_t(ctx->gpr[6]) <= uint32_t(ctx->gpr[4])) {{
+                    {compare_mask.strip()}
+                    {compare_limit.strip()}
 @save
-                goto {done};
+                    goto {done};
+                }}
+                last_mask = ctx->gpr[9];
+                stepped = true;
+                if (!--left) break;
+                ctx->gpr[10] = ctx->gpr[4] + ctx->gpr[30];
+                ctx->gpr[11] = uint32_t(ctx->gpr[11] << 2);
             }}
-            last_mask = ctx->gpr[9];
-            stepped = true;
         }}"""
     for key, value in state.items():
         loop = loop.replace(key, value)
