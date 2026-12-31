@@ -1,5 +1,5 @@
 # Developer release command. End users open the included TrashCanLauncher.exe.
-param([switch]$Package,[string]$Version='0.6.1')
+param([switch]$Package,[string]$Version='0.6.2')
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if($Version -notmatch '^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$'){throw 'Invalid version'}

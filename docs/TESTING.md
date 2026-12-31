@@ -4,6 +4,19 @@
 
 A **lookup** checks data or import names. A **launch** confirms a screen or a save operation. **Gameplay** covers only the route and interval listed. No full playthrough or independent certification is documented here.
 
+## 0.6.2 checks
+
+Short US development runs used an i9-12900KF and RTX 5090 at 3840 × 2160 with a 60 FPS target, enhanced artwork, soft shadows and 4× MSAA. Each run used a separate save, muted audio and no vibration. The test triggered three spills through the game’s drop handler to reach Game Over. The timings measure the application’s Present calls. They don’t establish how many unique images a monitor displayed.
+
+| CPU configuration | Main menu | Stage 1 | Game Over | Game Over 99th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| Eight physical cores, AVX2 + FMA | 60.00 FPS | 59.99 FPS | 60.00 FPS | 16.91 ms |
+| Four physical cores, one thread per core, SSE4.1 | 60.00 FPS | 59.55 FPS | 60.00 FPS | 16.88 ms |
+
+These are steady sections of two warm-cache runs. On eight cores the route averaged 59.37 FPS including transitions. Six of 2,321 intervals reached 25 ms. The longest was about 167 ms while loading Stage 1. The trace showed no shader compilation after startup on that route. Other stages and first runs can still hitch.
+
+The eight-core run used [3c12e2a](https://github.com/elliottn73/TrashCan/commit/3c12e2a6b82b3bf6fd3a5f163d70662de364420c, and the four-core run used [16c7ae2](https://github.com/elliottn73/TrashCan/commit/16c7ae214c1ad5dd3341a90451d2b6e12ff6654d. The last two CPU changes were checked separately. These results don’t verify performance on older processors or reproduce the reported Ryzen 7 5800X slowdown. The [frame report tool](../kit/frame_report.py) can summarise a diagnostic trace locally.
+
 ## 0.6.1 checks
 
 See the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.1) for checks on the published ZIP. The display tests cover 56 output choices and the 16:9 fit. A physical ultrawide or 4:3 monitor has yet to be checked.

@@ -2,9 +2,11 @@
 
 TrashCan is an unofficial **static recompilation** of **Trash Panic** (ゴミ箱 / Gomibako) built on [ps3recomp](https://github.com/sp00nznet/ps3recomp/tree/e85647a33ce5f9391788f0e3f52ab395a7fe6a89). The launcher currently builds the game on Windows.
 
-**[Download TrashCan 0.6.1 for Windows x64](https://github.com/elliottn73/TrashCan/releases/download/v0.6.1/TrashCan-0.6.1-win64.zip)** · [SHA-256](https://github.com/elliottn73/TrashCan/releases/download/v0.6.1/TrashCan-0.6.1-win64.zip.sha256) · [Release notes and source](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.1)
+**[Download TrashCan 0.6.2 for Windows x64](https://github.com/elliottn73/TrashCan/releases/download/v0.6.2/TrashCan-0.6.2-win64.zip)** · [SHA-256](https://github.com/elliottn73/TrashCan/releases/download/v0.6.2/TrashCan-0.6.2-win64.zip.sha256) · [Release notes and source](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.2)
 
 **TrashCan is still a work in progress.** Performance can be hit or miss depending on your PC. On some systems even opening a menu or getting to the Game Over screen can tank the framerate.
+
+**Already on 0.6.1?** [Back up your saves and follow the update instructions](docs/SETUP.md#updating). You’ll need to rebuild the game with the new launcher. You can use the copy you’ve already imported.
 
 All four retail variants of the game work, but the main build is based on the US/English version (which is almost identical to the Europe / Australia version). One build is made from whichever base game you have, and additional regional variants can be added to provide more language and asset options. Online services are unavailable. [Test results and known issues](docs/TESTING.md)
 

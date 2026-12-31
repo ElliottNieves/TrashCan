@@ -2,6 +2,22 @@
 
 [Windows downloads](https://github.com/elliottn73/TrashCan/releases) · [Updating an installation](docs/SETUP.md#updating) · [Test results](docs/TESTING.md)
 
+## 0.6.2 · Windows preview
+
+[Download 0.6.2](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.2)
+
+This update is mostly about performance, particularly when opening menus, turning through the instruction pages and getting to the Game Over screen.
+
+- The game loads more of the menu, HUD and Game Over artwork ahead of time. The Settings menu now redraws just the parts that change.
+- Setup prepares shaders from your copy of the game. The game compiles more of them at startup to reduce hitches the first time an effect appears.
+- At 1440p the game now renders internally at 2880 × 1620 instead of 4K. The image still fits the same 16:9 frame. 4K output is unchanged.
+- The CPU does less work on repeated draws, texture uploads and physics calculations. The original 30 Hz simulation and game rules are unchanged.
+- There are also fixes for audio device resets between menus and for turning through instruction pages quickly.
+
+**Updating from 0.6.1** requires a rebuild. [Back up your saves](docs/SETUP.md#updating), extract the ZIP over your existing installation and build again with the same base region.
+
+**Still a work in progress.** Loading a stage can still cause a noticeable pause. The menu and Game Over changes haven’t been checked on the Ryzen 7 5800X that had the original slowdown. [Test results and known issues](docs/TESTING.md#062-checks)
+
 ## 0.6.1 · Windows preview
 
 [Download 0.6.1](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.1)
