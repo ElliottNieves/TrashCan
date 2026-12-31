@@ -128,6 +128,23 @@ class ArtworkTest(unittest.TestCase):
                           for i,tail in enumerate(("", "_"+code))]
                     self.assertEqual(artwork.preload_order(rows,language)[0],rows[-1])
 
+    def test_pause_and_play_before_unused_translations(self):
+        for language,(code,_,manual) in artwork.presentation.LANGUAGES.items():
+            with self.subTest(language=language):
+                suffix="_"+code if code else ""
+                other="_fr" if code!="fr" else "_us"
+                wanted=["hud/Outlamp","hud/score_11","hud/number","hud/Good"+suffix,
+                        "menu/PAUSETEX"+suffix,"menu/PauseRelease"+suffix,"menu/RETRY"+suffix,
+                        "menu/Returntomenu"+suffix,"menu/MainDish_babo"+suffix,
+                        "menu/SSP_Bonus00"+suffix,"manual/Manual_"+manual+"_00"]
+                extra=["menu/PAUSETEX"+other,"hud/Good"+other,"menu/ma"+other,"hud/next_vs",
+                       "menu/StaffRoll_1","splash/KIDOU_US_03"]
+                rows=[f"{i:064x}\t{name}\t4x4\t8x8\t20\n" for i,name in enumerate(extra+wanted)]
+                ordered=artwork.preload_order(rows,language)
+                self.assertCountEqual(ordered,rows)
+                self.assertCountEqual(ordered[:len(wanted)],rows[len(extra):])
+                self.assertEqual(artwork.preload_order(ordered,language),ordered)
+
     def test_existing_manifest_upgrades_without_regenerating_art(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)

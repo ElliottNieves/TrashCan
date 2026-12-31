@@ -313,6 +313,25 @@ def preload_order(rows, language):
     # A pack can contain both the original Japanese HUD and a localized
     # set, plus the two-player version. Stage the active single-player set.
     hud = {"hud/"+name+suffix for name in ("next","hold","tmp")}
+    common = {"hud/"+name for name in ("outlamp","info","number","head","score_x","line5")}
+    common.update("hud/score_%02d"%i for i in range(16))
+    pause = {"menu/"+name+suffix for name in
+             ("pausetex","pauserelease","retry","returntomenu","giveup","continue")}
+    pause.update(("menu/pausemenuicon","menu/pause_tex"))
+    # These appear together when the difficulty selector opens. In a
+    # multilingual pack, loading the unselected versions first used up
+    # the budget before even the pause menu had been read.
+    difficulty = {"menu/"+name+suffix for name in
+                  ("box_change","mode_select_tateyoko","next","select","hell_babo",
+                   "maindish_babo","training_babo","endless_babo",
+                   "ssp_bonus00","ssp_bonus01","ssp_bonus02","ssp_bonus03")}
+    difficulty.update(("menu/none_babo","menu/sikaku_button","menu/sankaku_button",
+                       "menu/info_black","menu/info_gomi3","title/tmsan"))
+    active = {"hud/stage%d_start%s"%(i,suffix) for i in range(1,7)}
+    active.update(("hud/yajirushi","hud/icon","hud/warning","hud/mottainai"))
+    active.update("hud/"+name+suffix for name in
+                  ("smash_info","good","great","excellent","boss","boss_info"))
+    locales = {"_"+s for s,_,_ in presentation.LANGUAGES.values() if s}
 
     def priority(row):
         label = row.split("\t",2)[1].lower()
@@ -322,23 +341,32 @@ def preload_order(rows, language):
             return 0
         if label in cards:
             return 1
-        if label in ("splash/kidou_logo_00","splash/kidou_logo_00_en","splash/kiyaku"):
+        if label in hud or label in common:
             return 2
-        if label in ("menu/slide_haikei","manual/manual_"+manual+"_00"):
-            return 2
-        if label in hud:
-            return 2
-        if label.startswith("hud/"):
+        if label in pause:
             return 3
-        if label.startswith(("title/","splash/")):
+        if label in ("splash/kidou_logo_00","splash/kiyaku"):
             return 4
-        if label in ("menu/pausetex"+suffix,"menu/pause_tex","results/clearclean"+suffix):
+        if label in ("menu/slide_haikei","manual/manual_"+manual+"_00"):
             return 5
-        if label.startswith("menu/"):
+        if label in difficulty or label in active:
             return 6
-        if label.startswith("results/"):
+        if label in ("splash/kidou_logo_00_en","splash/kidou_logo_01"+suffix,
+                     "splash/kidou_logo_02","splash/kidou_logo_03","splash/kidou_tenkan"+suffix):
             return 7
-        return 8
+        if label=="results/clearclean"+suffix:
+            return 8
+        if label[-3:] in locales and label[-3:]!=suffix:
+            return 14
+        if label.startswith("hud/"):
+            return 9
+        if label.startswith(("title/","splash/")):
+            return 10
+        if label.startswith("menu/"):
+            return 11
+        if label.startswith("results/"):
+            return 12
+        return 13
 
     return sorted(rows,key=priority)
 
