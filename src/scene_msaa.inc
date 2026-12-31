@@ -2,6 +2,7 @@
 static int tp_samples;
 static D3D12_CPU_DESCRIPTOR_HANDLE tp_scene_rtv,tp_scene_dsv;
 extern int tp_ms_start(void);
+extern void tp_ms_prepare(ID3D12Device*,unsigned,unsigned,unsigned);
 extern void tp_ms_stop(void);
 extern void tp_ms_read(ID3D12GraphicsCommandList*,ID3D12Resource*);
 extern void tp_ms_color_clear(void);

@@ -1,5 +1,7 @@
 # Only the live renderer. Leave the standalone shader builder unchanged.
 tp_edit("    tp_pso_start();" "    tp_samples=tp_ms_start();\n    tp_pso_start();")
+tp_edit("    if(tp_banks<2)tp_pose_on=0;" [=[    if(tp_banks<2)tp_pose_on=0;
+    if(tp_samples)tp_ms_prepare(g.dev,width*tp_scale,height*tp_scale,tp_pose_on?tp_banks:1);]=])
 tp_edit("    HRESULT hr = tp_pso_create(&pd, &pso, rs, vs_hash, ps_hash, vs_length, ps_length);"
         "    HRESULT hr = tp_pso_create(&pd, &pso, rs, vs_hash, ps_hash, vs_length, ps_length);\n    if(tp_samples && SUCCEEDED(hr))tp_ms_compile(g.dev,g.n_psos,pso,&pd);")
 tp_edit("    tp_pose_rtv(g.dev, s->tex," [=[    if(tp_samples && s->offset==0x06839000 && !s->location)

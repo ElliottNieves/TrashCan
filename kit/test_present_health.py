@@ -28,6 +28,17 @@ FIXTURE = r"""
 int main(){
     const uint64_t mib=1ull<<20;
     using tp_rates::fitViews;
+    using tp_rates::canStageSamples;
+    const uint64_t room=1024*mib+2*tp_rates::viewBytes(3840,2160,4);
+    assert(canStageSamples(2,3840,2160,4,room));
+    assert(!canStageSamples(2,3840,2160,4,room-1));
+    assert(!canStageSamples(4,3840,2160,4,room));
+    assert(!canStageSamples(1,1920,1080,2,0));
+    assert(!canStageSamples(1,1920,1080,0,room));
+    assert(!canStageSamples(0,1920,1080,2,room));
+    assert(!canStageSamples(2,0,1080,4,room));
+    assert(!canStageSamples(2,65535,65535,4,~uint64_t(0)));
+    assert(canStageSamples(4,3840,2160,4,12288*mib));
     assert(fitViews(4,3840,2160,4,3250*mib)==2);
     assert(fitViews(4,3840,2160,4,7168*mib)==4);
     assert(fitViews(4,1920,1080,4,2048*mib)==4);

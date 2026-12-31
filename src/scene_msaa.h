@@ -6,7 +6,7 @@
 extern "C" HRESULT tp_ms_create_pipeline(ID3D12Device*,const D3D12_GRAPHICS_PIPELINE_STATE_DESC*,
                                          ID3D12PipelineState**);
 struct SceneSamples {
-    unsigned samples=0,count=0;
+    unsigned samples=0,count=0,prepared=0;
     bool cleanDepth=false,needsSeed=true,dirty=false,disabled=false,enabled=true;
     float depth=1;
     unsigned char stencil=0;
@@ -41,8 +41,16 @@ struct SceneSamples {
         b.Transition={tex,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,from,to};
         return b;
     }
-    bool allocate(ID3D12Device *dev,Tex **base,unsigned n){
-        auto d=base[0]->GetDesc();
+    // Only before the first MSAA command. No descriptors or textures
+    // from a failed or mismatched attempt have been bound to a list.
+    void discard(){
+        for(auto& v:view)v={};
+        seed={};
+        prepared=0;
+        fmt=DXGI_FORMAT_UNKNOWN;
+    }
+    bool prepare(ID3D12Device *dev,D3D12_RESOURCE_DESC d,unsigned n){
+        if(!n || n>TP_VIEW_LIMIT)return false;
         fmt=d.Format;
         if(!supported(dev,fmt) || !supported(dev,DXGI_FORMAT_D32_FLOAT_S8X24_UINT) ||
            !seed.init(dev,nullptr,UINT(d.Width),d.Height,samples,fmt))return false;
@@ -51,7 +59,6 @@ struct SceneSamples {
         heap.CreationNodeMask=heap.VisibleNodeMask=1;
         for(unsigned j=0;j<n;j++){
             auto& v=view[j];
-            v.source=base[j];
             D3D12_DESCRIPTOR_HEAP_DESC h{};
             h.NumDescriptors=1;h.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
             if(FAILED(dev->CreateDescriptorHeap(&h,IID_PPV_ARGS(&v.rtv))))return false;
@@ -69,6 +76,22 @@ struct SceneSamples {
                          nullptr,IID_PPV_ARGS(&v.z))))return false;
             dev->CreateRenderTargetView(v.color.Get(),nullptr,v.colorView);
             dev->CreateDepthStencilView(v.z.Get(),nullptr,v.depthView);
+        }
+        prepared=n;
+        return true;
+    }
+    bool allocate(ID3D12Device *dev,Tex **base,unsigned n){
+        const auto d=base[0]->GetDesc();
+        const bool prebuilt=prepared && n==prepared && d.Width==seed.width &&
+            d.Height==seed.height && d.Format==fmt && d.Dimension==D3D12_RESOURCE_DIMENSION_TEXTURE2D &&
+            d.DepthOrArraySize==1 && d.Layout==D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        if(!prebuilt){
+            if(prepared)discard();
+            if(!prepare(dev,d,n))return false;
+        }
+        for(unsigned j=0;j<n;j++){
+            auto &v=view[j];
+            v.source=base[j];
             dev->CreateShaderResourceView(base[j],nullptr,v.input->GetCPUDescriptorHandleForHeapStart());
             constexpr auto rt=D3D12_RESOURCE_STATE_RENDER_TARGET;
             constexpr auto src=D3D12_RESOURCE_STATE_RESOLVE_SOURCE;
@@ -82,6 +105,8 @@ struct SceneSamples {
             seedOut[j]=barrier(base[j],ps,rt);
         }
         count=n;
+        if(prebuilt && std::getenv("TP_SHADER_TIMING"))
+            std::fprintf(stderr,"[tp-msaa] reused startup attachments\n");
         std::fprintf(stderr,"[tp-msaa] scene %ux%u samples=%u banks=%u\n",seed.width,seed.height,samples,n);
         return true;
     }
@@ -126,6 +151,28 @@ extern "C" int tp_ms_start(){
     return count;
 }
 extern "C" void tp_ms_stop(){ms.reset();}
+extern "C" void tp_ms_prepare(ID3D12Device *dev,unsigned w,unsigned h,unsigned n){
+    if(!ms || ms->disabled || ms->count || ms->prepared || !output ||
+       !output->memoryAdapter || std::getenv("TP_MSAA_LAZY"))return;
+    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+    if(FAILED(output->memoryAdapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&info)) ||
+       info.CurrentUsage>=info.Budget ||
+       !tp_rates::canStageSamples(n,w,h,ms->samples,info.Budget-info.CurrentUsage))return;
+    // This is only a prediction. Bind the real scene SRVs and construct
+    // transitions on the first eligible draw after checking the target.
+    D3D12_RESOURCE_DESC d{};
+    d.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    d.Width=w;d.Height=h;d.DepthOrArraySize=d.MipLevels=d.SampleDesc.Count=1;
+    d.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    LARGE_INTEGER a,b,hz;QueryPerformanceCounter(&a);
+    const bool ready=ms->prepare(dev,d,n);
+    if(!ready)ms->discard();
+    if(std::getenv("TP_SHADER_TIMING")){
+        QueryPerformanceCounter(&b);QueryPerformanceFrequency(&hz);
+        std::fprintf(stderr,"[tp-msaa] startup %s banks=%u ms=%.3f\n",ready?"ready":"deferred",
+                     n,1000.0*(b.QuadPart-a.QuadPart)/hz.QuadPart);
+    }
+}
 extern "C" void tp_ms_compile(ID3D12Device *dev,unsigned index,ID3D12PipelineState *base,
                              const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc){
     if(!ms || ms->disabled || !base || desc->NumRenderTargets!=1 ||
@@ -191,8 +238,7 @@ extern "C" int tp_ms_choose(ID3D12Device *dev,List *list,Tex **source,unsigned n
         if(!ms->allocate(dev,source,n)){
             // No MSAA commands were recorded yet. Release every partial
             // attachment, including its descriptor heaps and base reference.
-            for(auto &attachment:ms->view)attachment={};
-            ms->seed={};
+            ms->discard();
             std::fprintf(stderr,"[tp-msaa] resources unavailable, retaining single sample scene\n");
             return tp_ms_disable();
         }

@@ -20,9 +20,22 @@ namespace tp_rates {
 // optional MSAA colour and depth. Keep two views even on a small budget.
 // Four views cover 90/120 Hz. Require their actual estimated footprint
 // to fit, reserving the additional 25% margin only for larger banks.
+inline uint64_t viewBytes(unsigned width,unsigned height,unsigned samples){
+    return uint64_t(width)*height*(160u+12u*samples)+(48ull<<20);
+}
+inline bool canStageSamples(unsigned n,unsigned width,unsigned height,unsigned samples,
+                            uint64_t freeBytes){
+    // Never speculate on a tight budget. Account for all estimated views
+    // even though some surfaces already exist, then leave 1 GiB for other
+    // textures, subsequent scene changes and the desktop.
+    constexpr uint64_t slack=1ull<<30;
+    return n && n<=TP_VIEW_LIMIT && width && height && width<=16384 && height<=16384 &&
+           (samples==2 || samples==4) && freeBytes>slack &&
+           (freeBytes-slack)/viewBytes(width,height,samples)>=n;
+}
 inline unsigned fitViews(unsigned want,unsigned width,unsigned height,unsigned samples,
                          uint64_t freeBytes){
-    const uint64_t bytes=uint64_t(width)*height*(160u+12u*samples)+(48ull<<20);
+    const uint64_t bytes=viewBytes(width,height,samples);
     if(want<=2 || freeBytes/bytes<4)return 2;
     const uint64_t extra=(freeBytes-freeBytes/4)/bytes;
     if(extra>=want)return want;
