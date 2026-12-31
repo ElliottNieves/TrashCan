@@ -4,6 +4,17 @@
 // thread across an allocation, logging call or another suspension.
 #include <tlhelp32.h>
 namespace tp_profile_cpu {
+// Permit a short, isolated profile of the intro or loading transitions.
+// These switches are read only by the non-interactive diagnostic path.
+static unsigned boundary(const char *name,unsigned fallback){
+    const char *s=std::getenv(name);
+    if(!s || !*s)return fallback;
+    char *end=nullptr;
+    unsigned long n=std::strtoul(s,&end,10);
+    return end && !*end && n>=1 && n<=12000 ? unsigned(n):fallback;
+}
+static unsigned first(){static const unsigned n=boundary("TP_SCHEDULE_FIRST",810);return n;}
+static unsigned last(){static const unsigned n=boundary("TP_SCHEDULE_END",1961);return n;}
 struct Thread {
     HANDLE h;
     DWORD tid;
@@ -22,11 +33,12 @@ static DWORD WINAPI run(void *){
     for(;;){
         Sleep(2);
         const auto flip=cellGcm_flip_request_count();
-        if(flip>=1961)break;
+        if(flip>=last())break;
         if(!(round++%160)){
             HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
             if(snap!=INVALID_HANDLE_VALUE){
-                THREADENTRY32 te{sizeof(te)};
+                THREADENTRY32 te{};
+                te.dwSize=sizeof(te);
                 if(Thread32First(snap,&te))do{
                     if(te.th32OwnerProcessID!=pid || te.th32ThreadID==self || count>=256)continue;
                     unsigned j=0;
@@ -35,7 +47,7 @@ static DWORD WINAPI run(void *){
                     HANDLE h=OpenThread(THREAD_QUERY_LIMITED_INFORMATION|THREAD_GET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,te.th32ThreadID);
                     if(!h)continue;
                     auto &t=threads[count++];
-                    t={h,te.th32ThreadID};
+                    t={h,te.th32ThreadID,0,0};
                     QueryThreadCycleTime(h,&t.start);
                 }while(Thread32Next(snap,&te));
                 CloseHandle(snap);
@@ -69,7 +81,8 @@ static DWORD WINAPI run(void *){
 }
 static void start(){
     static std::atomic<bool> started{};
-    if(started.load(std::memory_order_relaxed)||cellGcm_flip_request_count()<810||started.exchange(true))return;
+    const auto flip=cellGcm_flip_request_count();
+    if(started.load(std::memory_order_relaxed)||flip<first()||flip>=last()||started.exchange(true))return;
     HANDLE h=CreateThread(nullptr,0,run,nullptr,0,nullptr);
     if(h)CloseHandle(h);
 }
