@@ -663,16 +663,17 @@ extern "C" unsigned tp_choose_views(void *factory,void *device,unsigned w,unsign
     // spare slots on intervals containing neither of those timestamps.
     const unsigned want=rate?std::max(2u,2u*((unsigned(rate)+59u)/60u)+(rate%30?2u:0u)):TP_VIEW_LIMIT;
     plannedViews=want;
-    if(want>4){
+    if(want>2){
         ComPtr<IDXGIAdapter3> adapter;
         DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
         const LUID id=static_cast<ID3D12Device*>(device)->GetAdapterLuid();
         if(SUCCEEDED(static_cast<IDXGIFactory4*>(factory)->EnumAdapterByLuid(id,IID_PPV_ARGS(&adapter))) &&
            SUCCEEDED(adapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory)) && memory.Budget){
             const uint64_t freeBytes=memory.Budget>memory.CurrentUsage?memory.Budget-memory.CurrentUsage:0;
-            const uint64_t cost=uint64_t(w)*h*(160u+12u*tp_live::msaa())+(48ull<<20);
-            unsigned affordable=unsigned(std::min<uint64_t>(TP_VIEW_LIMIT,(freeBytes*3/4)/cost));
-            plannedViews=std::min(want,std::max(4u,affordable&~1u));
+            plannedViews=tp_rates::fitViews(want,w,h,tp_live::msaa(),freeBytes);
+            if(plannedViews<want)
+                std::fprintf(stderr,"[tp-display] local memory available=%llu MiB at %ux%u\n",
+                             (unsigned long long)(freeBytes>>20),w,h);
         }else plannedViews=std::min(want,8u);
     }
     std::fprintf(stderr,"[tp-display] request=%d views=%u requested_views=%u\n",

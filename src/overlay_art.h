@@ -136,7 +136,8 @@ struct OverlayArt {
         const wchar_t *help[Bind]={
             L"Detailed shows average frame time and source FPS.",rateHelp,
             L"Enable VRR on the display and in the driver first.",L"F11 switches between fullscreen and windowed.",
-            s.aa==3?L"SMAA 1× smooths edges in the final image.":L"Choose the MSAA sample count in the launcher.",
+            s.msaaFailed?L"MSAA unavailable this session. Try SMAA or FXAA.":
+              s.aa==3?L"SMAA 1× smooths edges in the final image.":L"Choose the MSAA sample count in the launcher.",
             L"Smooths shadow edges above the native resolution.",L"Keep the original depth of field or turn blur off.",
             L"Select to rebind. Tap Select / View to open Settings.",
             L"Each player has their own controller, icons and buttons.",

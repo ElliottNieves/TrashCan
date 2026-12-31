@@ -14,7 +14,20 @@ static inline float tp_pose_ratio(unsigned bank,unsigned n){
 }
 #ifdef __cplusplus
 #include <cstdlib>
+#include <cstdint>
 namespace tp_rates {
+// Estimate includes the scene targets, six output slots per view, and
+// optional MSAA colour and depth. Keep two views even on a small budget.
+// Four views cover 90/120 Hz. Require their actual estimated footprint
+// to fit, reserving the additional 25% margin only for larger banks.
+inline unsigned fitViews(unsigned want,unsigned width,unsigned height,unsigned samples,
+                         uint64_t freeBytes){
+    const uint64_t bytes=uint64_t(width)*height*(160u+12u*samples)+(48ull<<20);
+    if(want<=2 || freeBytes/bytes<4)return 2;
+    const uint64_t extra=(freeBytes-freeBytes/4)/bytes;
+    if(extra>=want)return want;
+    return extra<4?4u:(unsigned(extra)&~1u);
+}
 constexpr int presets[]={
 #include "display_rates.inc"
 };

@@ -108,6 +108,17 @@ struct SceneSamples {
     }
 };
 static std::unique_ptr<SceneSamples> ms;
+// A permanent single-sample fallback must also be visible to Settings.
+// Keep the launcher's requested quality for the next launch.
+static int tp_ms_disable(){
+    ms->disabled=true;
+    auto &live=tp_live::state();
+    live.msaaFailed=true;
+    int expected=live.multisample;
+    if(expected)live.aa.compare_exchange_strong(expected,0);
+    ++live.revision;
+    return -1;
+}
 extern "C" int tp_ms_start(){
     auto aa=std::getenv("TP_AA");
     unsigned count=!aa?0:!_stricmp(aa,"MSAA2x")?2:!_stricmp(aa,"MSAA4x")?4:0;
@@ -117,7 +128,7 @@ extern "C" int tp_ms_start(){
 extern "C" void tp_ms_stop(){ms.reset();}
 extern "C" void tp_ms_compile(ID3D12Device *dev,unsigned index,ID3D12PipelineState *base,
                              const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc){
-    if(!ms || !base || desc->NumRenderTargets!=1 ||
+    if(!ms || ms->disabled || !base || desc->NumRenderTargets!=1 ||
        desc->DSVFormat!=DXGI_FORMAT_D32_FLOAT_S8X24_UINT)return;
     // Startup recipes can alias one live PSO. Use the same exact-match
     // decision as the normal renderer, retaining the variant with a ComPtr.
@@ -165,7 +176,7 @@ extern "C" void tp_ms_depth_clear(List *list,unsigned flags,float depth,unsigned
 // of its attachments requires a fresh seed or a fresh depth clear.
 extern "C" int tp_ms_choose(ID3D12Device *dev,List *list,Tex **source,unsigned n,
                             unsigned index,ID3D12PipelineState *base,int writesColor,int usesDepth,void (*drain)()){
-    if(!ms || ms->disabled)return 0;
+    if(!ms || ms->disabled)return -1;
     ms->pass=nullptr;
     if(!ms->enabled || (!writesColor && !usesDepth))return 0;
     if(!source || !ms->cleanDepth || index>=8192 || ms->variants[index].base!=base ||
@@ -178,9 +189,12 @@ extern "C" int tp_ms_choose(ID3D12Device *dev,List *list,Tex **source,unsigned n
     }
     if(!ms->count){
         if(!ms->allocate(dev,source,n)){
-            ms->disabled=true;
+            // No MSAA commands were recorded yet. Release every partial
+            // attachment, including its descriptor heaps and base reference.
+            for(auto &attachment:ms->view)attachment={};
+            ms->seed={};
             std::fprintf(stderr,"[tp-msaa] resources unavailable, retaining single sample scene\n");
-            return 0;
+            return tp_ms_disable();
         }
         for(unsigned j=0;j<n;j++)
             list->ClearDepthStencilView(ms->view[j].depthView,
@@ -190,9 +204,8 @@ extern "C" int tp_ms_choose(ID3D12Device *dev,List *list,Tex **source,unsigned n
         drain();
         ms->resolve(list);
         // The seed descriptors are immutable through all outstanding lists.
-        ms->disabled=true;
         std::fprintf(stderr,"[tp-msaa] scene attachments changed, reverting to original draws\n");
-        return 0;
+        return tp_ms_disable();
     }
     ms->pass=ms->variants[index].ms.Get();
     if(ms->needsSeed){drain();ms->seedBackground(list);return 2;}

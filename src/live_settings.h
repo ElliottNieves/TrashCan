@@ -37,6 +37,7 @@ struct State {
     std::atomic<int> rateEntry{-1}; // -1 when no keyboard edit is pending
     std::atomic<bool> vrr{option("TP_VRR")};
     std::atomic<int> aa{msaa()};
+    std::atomic<bool> msaaFailed{false};
     std::atomic<int> lens{tp_controls::envInt("TP_LENS_FOCUS",0,2,0)==2?2:0};
     const bool smoothFocus=option("TP_SMOOTH_FOCUS");
     std::atomic<bool> shadows{option("TP_HIGH_SHADOWS")},motors{option("TP_RUMBLE")};
@@ -119,9 +120,10 @@ inline void change(HWND window,int dir,bool activate){
         case Sync:s.vrr=!s.vrr;break;
         case Fullscreen:tp_fullscreen(window);break;
         case AA:{
-            int v=s.aa,m=s.multisample;
+            int v=s.aa,m=s.msaaFailed?0:s.multisample;
             // Keep the allocated MSAA count available for switching back.
             s.aa=dir>0?(v==0?1:v==1?3:v==3?m:0):(v==0?(m?m:3):v==1?0:v==3?1:3);
+            if(m && s.msaaFailed)s.aa.compare_exchange_strong(m,0);
             break;
         }
         case Lens:s.lens=s.lens==2?0:2;break;

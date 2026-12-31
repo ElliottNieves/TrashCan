@@ -24,5 +24,10 @@ static int tp_ms_select(u32 target,u32 zslot,u32 mrt,u32 slot,ID3D12PipelineStat
             if(!sources[tp_bank])valid=0;
         }
     }
-    return tp_ms_choose(g.dev,g.list,valid?sources:NULL,tp_pose_on?tp_banks:1,slot,pipeline,scene,z,tp_emit_poses);
+    int selected=tp_ms_choose(g.dev,g.list,valid?sources:NULL,tp_pose_on?tp_banks:1,
+                              slot,pipeline,scene,z,tp_emit_poses);
+    // Stop resolving mirrored targets and creating variants after a
+    // permanent fallback. Resources already in use stay until shutdown.
+    if(selected<0)tp_samples=0;
+    return selected;
 }

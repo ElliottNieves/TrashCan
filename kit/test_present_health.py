@@ -24,7 +24,24 @@ class PresentHealth(unittest.TestCase):
 FIXTURE = r"""
 #include <cassert>
 #include "present_health.h"
+#include "frame_rate.h"
 int main(){
+    const uint64_t mib=1ull<<20;
+    using tp_rates::fitViews;
+    assert(fitViews(4,3840,2160,4,3250*mib)==2);
+    assert(fitViews(4,3840,2160,4,7168*mib)==4);
+    assert(fitViews(4,1920,1080,4,2048*mib)==4);
+    assert(fitViews(TP_VIEW_LIMIT,3840,2160,4,0)==2);
+    assert(fitViews(TP_VIEW_LIMIT,3840,2160,4,8192*mib)==4);
+    for(unsigned n=2;n<=TP_VIEW_LIMIT;n+=2){
+        unsigned previous=0;
+        for(unsigned mb=0;mb<32000;mb+=64){
+            unsigned views=fitViews(n,3840,2160,4,mb*mib);
+            assert(views>=previous && views>=2 && !(views&1) && views<=n);
+            assert(fitViews(n,3840,2160,0,mb*mib)>=views);
+            previous=views;
+        }
+    }
     PresentHealth h;
     int t=0;
     auto run=[&](int target,int fps,int seconds){
