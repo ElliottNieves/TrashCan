@@ -6,9 +6,29 @@
 // nonzero term in this sequence. Normalize zeros before storing X/Y.
 // Z is the original unmodified word. The fourth word is always +0.
 #include "grid_bounded.h"
-static inline __m128 tp_stencil_accum(__m128 sum,__m128 a,__m128 b){
+static inline __m128 tp_stencil_accum(__m128 sum,__m128 a,__m128 b,int unit){
+    // With exact unit weights the fused operation is a single addition.
+    // This avoids two double-precision expansions per tap on SSE4.1.
+    if(unit)return tp_stencil_add_ps(sum,_mm_movelh_ps(a,b));
     return tp_stencil_madd(sum,_mm_movelh_ps(a,b),_mm_shuffle_ps(a,b,0xaa));
 }
+
+#ifdef TP_SSE_GRID
+static inline int tp_stencil_unit(const uint8_t *p){
+    // The third word is big endian. Include all four neighbours at the
+    // edges. A single different bit requires the ordinary weighted loop.
+    uint32_t center;
+    memcpy(&center,p+0x1020+8,sizeof center);
+    if(center!=0x803f)return 0;
+    const __m128i one=_mm_set1_epi32(0x803f);
+    __m128i diff=_mm_setzero_si128();
+    for(unsigned off=0;off<0x3020;off+=16){
+        __m128i v=_mm_loadu_si128((const __m128i_u*)(p+off));
+        diff=_mm_or_si128(diff,_mm_xor_si128(v,one));
+    }
+    return _mm_extract_epi32(diff,2)==0;
+}
+#endif
 
 #ifndef TP_SSE_GRID
 // Each 128-bit half processes two cells of the same parity.
@@ -56,7 +76,8 @@ static inline void tp_stencil_four(uint8_t *ls,unsigned src,unsigned dst,__m128 
 }
 #endif
 
-static inline void tp_stencil_fast(uint8_t *ls,unsigned src,unsigned dst,__m128 mul,__m128 scale){
+static inline __attribute__((always_inline)) void tp_stencil_fast(
+        uint8_t *ls,unsigned src,unsigned dst,__m128 mul,__m128 scale,int unit){
     unsigned off=0;
 #ifndef TP_SSE_GRID
     tp_stencil_four(ls,src,dst,mul,scale);
@@ -65,12 +86,13 @@ static inline void tp_stencil_fast(uint8_t *ls,unsigned src,unsigned dst,__m128 
     for(;off<254*16;off+=32){
         const uint8_t *p=ls+src+off;
         __m128 a=tp_stencil_read(p),b=tp_stencil_read(p+16);
-        __m128 v=tp_stencil_mul(_mm_movelh_ps(a,b),_mm_shuffle_ps(a,b,0xaa));
+        __m128 v=_mm_movelh_ps(a,b);
+        if(!unit)v=tp_stencil_mul(v,_mm_shuffle_ps(a,b,0xaa));
         v=tp_stencil_mul(v,mul);
-        v=tp_stencil_accum(v,tp_stencil_read(p-16),a);
-        v=tp_stencil_accum(v,b,tp_stencil_read(p+32));
-        v=tp_stencil_accum(v,tp_stencil_read(p-0x1020),tp_stencil_read(p-0x1010));
-        v=tp_stencil_accum(v,tp_stencil_read(p+0x1020),tp_stencil_read(p+0x1030));
+        v=tp_stencil_accum(v,tp_stencil_read(p-16),a,unit);
+        v=tp_stencil_accum(v,b,tp_stencil_read(p+32),unit);
+        v=tp_stencil_accum(v,tp_stencil_read(p-0x1020),tp_stencil_read(p-0x1010),unit);
+        v=tp_stencil_accum(v,tp_stencil_read(p+0x1020),tp_stencil_read(p+0x1030),unit);
         v=tp_stencil_mul(v,scale);
         v=tp_grid_limit(v);
         tp_grid_mark(dst+off);

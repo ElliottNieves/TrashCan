@@ -110,6 +110,17 @@ int main(void){
             ref.gpr[17]._u32[0]=ref.gpr[20]._u32[0];
             ref.gpr[18]._u32[0]=255;
         }
+        if(job==0 && trial>=256 && trial<320 && trial%4!=3){
+            for(unsigned p=src-0x1020;p<src+0x2000;p+=16){
+                spu_ls_write32(&ref,p+8,0x3f800000);
+                if((p&127)==0)spu_ls_write32(&ref,p,0x80000000);
+                if((p&127)==16)spu_ls_write32(&ref,p+4,0x00800000);
+            }
+            if(trial&32)spu_ls_write32(&ref,src+(trial&16?0x1ff8:-0x1018),0x3f800001);
+#ifdef TP_SSE_GRID
+            assert(tp_stencil_unit(ref.ls+src-0x1020)==!(trial&32));
+#endif
+        }
         if(trial>=512){
             unsigned kind=(trial>>1)&7;
             memset(ref.ls+src-0x1020,0,0x3020);

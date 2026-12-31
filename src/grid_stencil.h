@@ -50,7 +50,12 @@ static inline int tp_grid_stencil(uint8_t *ls,unsigned src,unsigned count,unsign
     unsigned old=tp_begin_rz();
     // Leave the final two cells to the generated loop for exact live-outs.
     if(tp_stencil_bounded(ls,src)){
-        tp_stencil_fast(ls,src,dst,tp_ps(mul),tp_ps(scale));
+#ifdef TP_SSE_GRID
+        if(tp_stencil_unit(ls+src-0x1020))
+            tp_stencil_fast(ls,src,dst,tp_ps(mul),tp_ps(scale),1);
+        else
+#endif
+            tp_stencil_fast(ls,src,dst,tp_ps(mul),tp_ps(scale),0);
         _mm_setcsr(old);
         return 1;
     }
