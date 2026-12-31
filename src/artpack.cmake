@@ -1,5 +1,11 @@
 # Include after texture.cmake and the pose hooks. Revalidate a reused
 # manual or splash address with the same full key used on the first draw.
+tp_edit("static ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n)"
+        "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_pages.inc\"\nstatic ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n)")
+tp_edit([=[    ID3D12Resource* tex = NULL;
+    if (FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,]=]
+        [=[    ID3D12Resource* tex = tp_tex_place(&rd);
+    if (!tex && FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,]=])
 target_link_libraries(${PORT_TARGET} PRIVATE bcrypt)
 # Avoid thousands of short row copies for tightly packed uploads. Padded
 # D3D12 footprints still need the original row-by-row placement.
@@ -95,4 +101,4 @@ tp_edit([=[        if (evicted)
             retire_texture(evicted);]=])
 tp_edit("    tp_gpu_start();" "    tp_art_init();\n    tp_gpu_start();")
 tp_edit("    ld_flush(LD_FLUSH_PRESENT);" "    tp_menu_stage();\n    tp_page_stage();\n    ld_flush(LD_FLUSH_PRESENT);")
-tp_edit("    tp_release_textures();" "    tp_art_close();\n    tp_release_textures();")
+tp_edit("    tp_release_textures();" "    tp_art_close();\n    tp_release_textures();\n    tp_tex_pages_close();")
