@@ -1,4 +1,4 @@
-"""Exercise a locally generated stencil against the unmodified lifted loop."""
+"""Compare both locally generated stencils with their original lifted loops."""
 from pathlib import Path
 import os
 import subprocess
@@ -15,10 +15,12 @@ CHECK = r"""
 #include "grid_math.h"
 #include "grid_reset.h"
 #include "grid_stencil.h"
+#include "grid_pressure.h"
 #include <assert.h>
 
 __declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
 #define test_stencil tp_grid_stencil
+#define test_pressure tp_grid_pressure
 static void test_stencil_store(uint8_t *ls,unsigned addr,u128 val){
     tp_grid_mark(addr);
     tp_store(ls,addr,val);
@@ -32,6 +34,7 @@ static void test_store(spu_context *ctx,unsigned addr,u128 value){
     for(int i=0;i<4;i++)spu_ls_write32(ctx,(addr&0x3fff0)+4*i,value._u32[i]);
 }
 #include "test_stencil.inc"
+#include "test_pressure.inc"
 static uint32_t word(void){
     static uint32_t state=18347;
     state^=state<<13;
@@ -44,7 +47,8 @@ int main(void){
     const unsigned src=0x5000;
     spu_context_init(&ref,0);
     g_spu_ls_rdiag=g_spu_ls_wdiag=0;
-    for(unsigned trial=0;trial<128;trial++){
+    for(unsigned trial=0;trial<256;trial++){
+        const int pressure=trial&4;
         for(unsigned i=0;i<128;i++)
             for(unsigned j=0;j<4;j++)ref.gpr[i]._u32[j]=word();
         for(unsigned p=src-0x1020;p<src+0x2020;p+=4){
@@ -57,21 +61,34 @@ int main(void){
         assert(tp_stencil_bounded(ref.ls,src)==(trial%4!=3));
         ref.gpr[18]._u32[0]=src;
         ref.gpr[19]._u32[0]=255;
-        ref.gpr[20]._u32[0]=(trial&4)?0x24000:0x3f000;
+        ref.gpr[20]._u32[0]=(trial&8)?0x24000:0x3f000;
         ref.gpr[21]=ref.gpr[22]=spu_zero();
         for(unsigned j=0;j<2;j++){
             ref.gpr[21]._u32[j]=0xc1100000;
             ref.gpr[22]._u32[j]=0x41100000;
         }
         for(unsigned j=0;j<3;j++)ref.gpr[23+j]=spu_cwd(spu_zero(),8-4*j);
+        if(pressure){
+            const unsigned vel=(trial&16)?0x24000:0x30000;
+            ref.gpr[15]._u32[0]=src;
+            ref.gpr[16]._u32[0]=ref.gpr[20]._u32[0];
+            ref.gpr[17]._u32[0]=255;
+            ref.gpr[18]._u32[0]=vel;
+            for(unsigned j=0;j<5;j++)ref.gpr[19+j]=ref.gpr[21+j];
+            for(unsigned p=vel;p<vel+0x1000;p+=4)
+                spu_ls_write32(&ref,p,(word()&0x807fffff)|((word()%146)<<23));
+            if(trial&32)spu_ls_write32(&ref,vel+0xfdc,0xff800001u);
+        }
         fast=ref;fast.ls=fast.ls_store;
         tp_private_job=trial&1;
         tp_edge_simd=!tp_private_job;
         unsigned env=_mm_getcsr();
-        control_stencil(&ref);
+        if(pressure)control_pressure(&ref);
+        else control_stencil(&ref);
         _mm_setcsr(env);
         tp_grid_state=TP_TRACKED;
-        fast_stencil(&fast);
+        if(pressure)fast_pressure(&fast);
+        else fast_stencil(&fast);
         assert(_mm_getcsr()==env);
         assert(!memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
         assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
@@ -80,7 +97,8 @@ int main(void){
 """
 
 
-@unittest.skipUnless(CC.is_file() and (FIXTURES/"test_stencil.inc").is_file(),
+@unittest.skipUnless(CC.is_file() and (FIXTURES/"test_stencil.inc").is_file()
+                     and (FIXTURES/"test_pressure.inc").is_file(),
                      "Requires local SPU translation fixtures")
 class Stencil(unittest.TestCase):
     def test_registers_storage_and_rounding(self):

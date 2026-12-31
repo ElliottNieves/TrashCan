@@ -5,57 +5,9 @@
 // No extended exponent is possible. A signed zero cannot affect a
 // nonzero term in this sequence. Normalize zeros before storing X/Y.
 // Z is the original unmodified word. The fourth word is always +0.
-static inline int tp_stencil_bounded(const uint8_t *ls,unsigned src){
-    // In big-endian storage the first byte holds the sign and the
-    // high seven exponent bits. Reject 0x49 and above conservatively.
-    const uint8_t *first=ls+src-0x1020;
-#ifdef TP_SSE_GRID
-    __m128i maximum=_mm_setzero_si128();
-    for(unsigned i=0;i<0x3020;i+=16){
-        __m128i raw=_mm_loadu_si128((const __m128i_u *)(first+i));
-        maximum=_mm_max_epu8(maximum,_mm_and_si128(raw,_mm_set1_epi32(0x7f)));
-    }
-    const __m128i bad=_mm_cmpgt_epi8(maximum,_mm_set1_epi8(0x48));
-    return _mm_testz_si128(bad,bad);
-#else
-    __m256i maximum=_mm256_setzero_si256();
-    for(unsigned i=0;i<0x3020;i+=32){
-        __m256i raw=_mm256_loadu_si256((const __m256i_u *)(first+i));
-        maximum=_mm256_max_epu8(maximum,_mm256_and_si256(raw,_mm256_set1_epi32(0x7f)));
-    }
-    const __m256i bad=_mm256_cmpgt_epi8(maximum,_mm256_set1_epi8(0x48));
-    return _mm256_testz_si256(bad,bad);
-#endif
-}
-
-static inline __m128 tp_stencil_mul(__m128 x,__m128 weight){
-#ifdef TP_SSE_GRID
-    return tp_sse_mul(x,weight);
-#else
-    __m128 result;
-    __asm__ volatile("vmulps %2,%1,%0":"=x"(result):"x"(x),"x"(weight));
-    return result;
-#endif
-}
-
+#include "grid_bounded.h"
 static inline __m128 tp_stencil_accum(__m128 sum,__m128 a,__m128 b){
-    __m128 xy=_mm_movelh_ps(a,b);
-    __m128 weight=_mm_shuffle_ps(a,b,0xaa);
-#ifdef TP_SSE_GRID
-    return tp_sse_madd(xy,weight,sum);
-#else
-    __asm__ volatile("vfmadd231ps %2,%1,%0":"+x"(sum):"x"(xy),"x"(weight));
-    return sum;
-#endif
-}
-
-static inline __m128 tp_stencil_read(const uint8_t *p){
-    return _mm_castsi128_ps(tp_swap(_mm_loadu_si128((const __m128i_u *)p)));
-}
-
-static inline void tp_stencil_write(uint8_t *p,__m128 value){
-    __m128i bits=tp_swap(_mm_castps_si128(value));
-    _mm_storeu_si128((__m128i_u *)p,_mm_blend_epi16(bits,_mm_setzero_si128(),0xc0));
+    return tp_stencil_madd(sum,_mm_movelh_ps(a,b),_mm_shuffle_ps(a,b,0xaa));
 }
 
 #ifndef TP_SSE_GRID
@@ -120,8 +72,7 @@ static inline void tp_stencil_fast(uint8_t *ls,unsigned src,unsigned dst,__m128 
         v=tp_stencil_accum(v,tp_stencil_read(p-0x1020),tp_stencil_read(p-0x1010));
         v=tp_stencil_accum(v,tp_stencil_read(p+0x1020),tp_stencil_read(p+0x1030));
         v=tp_stencil_mul(v,scale);
-        v=_mm_max_ps(_mm_set1_ps(-9.f),_mm_min_ps(_mm_set1_ps(9.f),v));
-        v=_mm_andnot_ps(_mm_cmpeq_ps(v,_mm_setzero_ps()),v);
+        v=tp_grid_limit(v);
         tp_grid_mark(dst+off);
         tp_stencil_write(ls+dst+off,_mm_blend_ps(v,a,4));
         tp_grid_mark(dst+off+16);

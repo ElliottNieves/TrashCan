@@ -38,12 +38,14 @@ advection = {
 }
 row_digest="3856e257adf955ac7a1a10001e2ed0726c00d1f936a2b0742b84d20e929a5aac"
 stencil_digest="e829b4d1969b001dbf4a13871cefc60dd44aa92beb9519c943d1e4260a4d4643"
+pressure_digest="4b5e85376ef80c95a423d6ba031c635a2692cf47cc8ed342270971bf02c2829b"
 if options.eastern:
     # Same input registers and operations, different local temporaries.
     # The row constant also moved to LS 0xc30. Preserve each original
     # loop for the tail so every scratch register gets its own live-out.
     row_digest="afb80ffc04550d02f050120a13cf3a5b496a65d613aa056f9424956eb69b2b08"
     stencil_digest="9d2f1131e73f0b0eb61734ec5c75d987d87cb5e17317a8ba351f2f4b7865ded5"
+    pressure_digest="4a555775cd90291b3350727a87d5c0427a02f4a1012e5fd89c57b26a12553c4d"
     advection={
         "73dceea7ae804b43523d48ca1a585592a6b82b1de36bce00672292b728bf0740": (0,12,0x65b780),
         "6f75c87fd3de715990e3524e103307b30beccde2727e2ae7bfb9a7fe2578c9de": (1,12,0x684e80),
@@ -102,6 +104,16 @@ def local_loop(m):
                       "                tp_r19=spu_ai(tp_r19,-254);",
                       "                tp_r20=spu_a(tp_r20,spu_il(4064));",
                       "            }"])
+    pressure=digest==pressure_digest
+    if pressure:
+        if job_addr!=0x683180 or reads!={str(i) for i in range(15,24)}:
+            raise ValueError("Review the second grid stencil")
+        lines.extend(["            if(tp_grid_pressure(ctx->ls,tp_r15._u32[0],tp_r16._u32[0],tp_r17._u32[0],tp_r18._u32[0],tp_r19,tp_r20,tp_r21,tp_r22,tp_r23)) {",
+                      "                tp_r15=spu_a(tp_r15,spu_il(4064));",
+                      "                tp_r16=spu_a(tp_r16,spu_il(4064));",
+                      "                tp_r17=spu_ai(tp_r17,-254);",
+                      "                tp_r18=spu_a(tp_r18,spu_il(4064));",
+                      "            }"])
     variant=advection.get(digest)
     if variant:
         which, first, image = variant
@@ -136,15 +148,15 @@ def local_loop(m):
     for r in sorted(writes,key=int):
         lines.append(f"            ctx->gpr[{r}] = tp_r{r};")
     lines.extend(["        } else {",m[0],"        }"])
-    if variant or stencil:
+    if variant or stencil or pressure:
         candidate='\n'.join(lines)
-        baseline=re.sub(r'            if\(tp_grid_(?:advect|stencil)[\s\S]*?\n            \}', '', candidate, count=1)
+        baseline=re.sub(r'            if\(tp_grid_(?:advect|stencil|pressure)[\s\S]*?\n            \}', '', candidate, count=1)
         if baseline==candidate:
             raise ValueError('Missing grid fixture')
-        if stencil:
-            which='stencil'
-            dest=out/'test_stencil.inc'
-            candidate=candidate.replace('tp_grid_stencil(ctx->ls','test_stencil(ctx->ls')
+        if stencil or pressure:
+            which='stencil' if stencil else 'pressure'
+            dest=out/f'test_{which}.inc'
+            candidate=candidate.replace(f'tp_grid_{which}(ctx->ls',f'test_{which}(ctx->ls')
             candidate=candidate.replace('tp_store(ctx->ls,','test_stencil_store(ctx->ls,')
             baseline=baseline.replace('tp_store(ctx->ls,','test_stencil_store(ctx->ls,')
         else:
@@ -278,7 +290,7 @@ def track_grid(code,folder):
     if "spu_ls_write" in code or "tp_store(" in code or "MFC_Cmd" in code:
         raise ValueError("Untracked grid write in "+folder)
     for line in code.splitlines():
-        if "ctx->ls" in line and not any(op+"(ctx->ls," in line for op in ("tp_checked_store","tp_load","tp_row_prefix","tp_grid_advect","tp_grid_stencil")):
+        if "ctx->ls" in line and not any(op+"(ctx->ls," in line for op in ("tp_checked_store","tp_load","tp_row_prefix","tp_grid_advect","tp_grid_stencil","tp_grid_pressure")):
             raise ValueError("Untracked grid access in "+folder)
     return code.replace('#include "grid_math.h"', '#include "grid_math.h"\n#include "grid_writes.h"')
 
@@ -342,6 +354,8 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
             code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_div.h"\n#include "grid_cell.h"')
             import grid_interior
             code=grid_interior.prepare(source,code,folder,out)
+        if "tp_grid_pressure(" in code:
+            code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_pressure.h"')
         if addr==0x679a80:
             if code.count("tp_grid_stencil(")!=1:
                 raise ValueError("Review the 0x679a80 grid stencil before enabling")
