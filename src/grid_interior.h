@@ -64,6 +64,35 @@ static inline int tp_interior_sample(const uint8_t *ls,unsigned addr,u128 center
     _mm_storeu_si128((__m128i*)out,_mm_andnot_si128(mask,_mm_castps_si128(r)));
     return 1;
 }
+// In the title and menu jobs the five input rows are often completely
+// empty. Prove all bits are zero, including the two horizontal neighbours
+// at either end, before replacing the wall loop with a single clear.
+static inline int tp_row_clear_bits(const uint8_t *p,unsigned cells){
+    unsigned i=0;
+#if defined(__AVX2__) && !defined(TP_SSE_GRID)
+    __m256i acc=_mm256_setzero_si256();
+    for(;i+1<cells;i+=2)
+        acc=_mm256_or_si256(acc,_mm256_loadu_si256((const __m256i*)(p+16*i)));
+    __m128i bits=_mm_or_si128(_mm256_castsi256_si128(acc),_mm256_extracti128_si256(acc,1));
+#else
+    __m128i bits=_mm_setzero_si128();
+#endif
+    for(;i<cells;++i)
+        bits=_mm_or_si128(bits,_mm_loadu_si128((const __m128i*)(p+16*i)));
+    return _mm_testz_si128(bits,bits);
+}
+static inline int tp_empty_wall_row(const uint8_t *ls,unsigned addr,unsigned dst,unsigned cells){
+    enum { count=255, size=count*16, pitch=0x1140 };
+    if(cells!=count || addr<2*pitch || addr>SPU_LS_SIZE-2*pitch-size ||
+       dst>TP_GRID_TAIL-size || !(dst+size<=addr-2*pitch || dst>=addr+2*pitch+size))
+        return 0;
+    const uint8_t *p=ls+addr;
+    __m128i first=_mm_loadu_si128((const __m128i*)p);
+    return _mm_testz_si128(first,first) &&
+        tp_row_clear_bits(p-32,count+4) &&
+        tp_row_clear_bits(p-pitch,count) && tp_row_clear_bits(p+pitch,count) &&
+        tp_row_clear_bits(p-2*pitch,count) && tp_row_clear_bits(p+2*pitch,count);
+}
 static inline void tp_grid_interior(spu_context *ctx,int eastern){
     if(!tp_interior_enabled(ctx))return;
     u128 *g=ctx->gpr;
@@ -72,6 +101,14 @@ static inline void tp_grid_interior(spu_context *ctx,int eastern){
     unsigned cells=g[83]._u32[0],i=0,walls=0;
     u128 n,s,nn,ss,z;
     unsigned old=tp_begin_rz();
+    if(tp_empty_wall_row(ls,addr,dst,cells)){
+        // Contiguous, non-wrapping stores below the descriptor. Recording
+        // the highest address gives the same tracked range as every cell.
+        tp_grid_mark(dst+(cells-1)*16);
+        memset(ls+dst,0,cells*16);
+        n=s=nn=ss=z=spu_zero();
+        i=walls=cells;
+    }
     for(;i<cells;++i,addr+=16,dst+=16){
         u128 up=tp_load(ls,addr-0x1140),down=tp_load(ls,addr+0x1140);
         u128 far_up=tp_load(ls,addr-0x2280),far_down=tp_load(ls,addr+0x2280);

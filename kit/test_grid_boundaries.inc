@@ -17,7 +17,7 @@ static void check_grid_boundaries(spu_context *ref,spu_context *fast){
     const unsigned saved=_mm_getcsr();
     tp_interior_mode=tp_grid_div_mode=2;
     tp_grid_cell_mode=tp_private_job=1;
-    for(unsigned trial=0;trial<64;trial++){
+    for(unsigned trial=0;trial<80;trial++){
         spu_context_init(ref,0);
         ref->steps=1;
         for(unsigned i=0;i<128;i++)
@@ -35,6 +35,27 @@ static void check_grid_boundaries(spu_context *ref,spu_context *fast){
         ref->gpr[15]._u32[0]=start;
         ref->gpr[82]._u32[0]=(trial&4)?start+16:0x18000;
         ref->gpr[83]._u32[0]=255;
+        if(trial>=64){
+            const unsigned bytes=255*16;
+            const unsigned dst=trial==65?TP_GRID_WIDE-32:0x18fe0;
+            ref->gpr[82]._u32[0]=dst;
+            memset(ref->ls+start-0x2280,0,0x4500+bytes);
+            assert(tp_empty_wall_row(ref->ls,start,dst,255));
+            assert(!tp_empty_wall_row(ref->ls,start,start+16,255));
+            assert(!tp_empty_wall_row(ref->ls,start,TP_GRID_TAIL-32,255));
+            assert(!tp_empty_wall_row(ref->ls,0x2270,dst,255));
+            assert(!tp_empty_wall_row(ref->ls,SPU_LS_SIZE-0x2280,dst,255));
+            assert(!tp_empty_wall_row(ref->ls,start,dst,254));
+            if(trial>=66){
+                const int row=(int)((trial-66)%5)-2;
+                unsigned p=start+row*0x1140;
+                if(trial<71)p-=row?0:32;
+                else if(trial<76)p+=bytes-1+(row?0:32);
+                else p+=126*16+8;
+                ref->ls[p]=0x3f;
+                assert(!tp_empty_wall_row(ref->ls,start,dst,255));
+            }
+        }
         ref->gpr[85]=ref->gpr[86]=spu_zero();
         for(unsigned i=0;i<2;i++){
             ref->gpr[85]._u32[i]=0xc1100000;
@@ -42,9 +63,13 @@ static void check_grid_boundaries(spu_context *ref,spu_context *fast){
         }
         if(trial&8)ref->gpr[85]._u32[3]=1;
         *fast=*ref;fast->ls=fast->ls_store;
+        tp_grid_state=TP_TRACKED;
         const int exit=inside_ref(ref);
+        int state=tp_grid_state;
+        tp_grid_state=TP_TRACKED;
         _mm_setcsr(saved);
         assert(inside_fast(fast)==exit);
+        assert(tp_grid_state==state);
         assert(!memcmp(ref->gpr,fast->gpr,sizeof ref->gpr));
         assert(!memcmp(ref->ls,fast->ls,SPU_LS_SIZE));
         memcpy(ref->ls+0x22a0,borrow,sizeof borrow);
