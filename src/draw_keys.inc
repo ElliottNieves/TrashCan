@@ -7,7 +7,8 @@ static struct {
     u8 program[4096];
     render_state_t state;
     int have_state, check, disabled;
-    u64 calls, fragments, states, slot_hits;
+    u64 calls, fragments, states, slot_hits, hint_hits;
+    u32 hints[512];
 } tp_keys;
 
 static void tp_keys_begin(void) {
