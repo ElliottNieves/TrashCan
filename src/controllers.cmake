@@ -13,6 +13,10 @@ add_custom_command(TARGET ${PORT_TARGET} POST_BUILD
 # XInput internally, so the runtime must not enumerate those devices twice.
 set(paddir "${PS3RECOMP_DIR}/libs/input")
 file(READ "${paddir}/cellPad.c" src)
+# Keep L2 pressure independent of its digital threshold. Only synthesize
+# full pressure for a digital L2 press with no analog sample.
+tp_edit("data->button[pm[k].off] < 255"
+        "(pm[k].off != CELL_PAD_BTN_OFFSET_PRESS_L2 || !hs->trigger_l2) && data->button[pm[k].off] < 255")
 tp_edit("    pad_xinput_load();" [=[
     extern int tp_sdl_ready(void);
     extern DWORD WINAPI tp_sdl_read(DWORD,XINPUT_STATE*);
