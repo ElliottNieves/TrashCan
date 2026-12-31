@@ -63,6 +63,12 @@ static void tp_art_prime(void){
                     item->w=head.w;
                     item->h=head.h;
                     if(tp_art.staging)tp_menu_register(item,label);
+                    if(tp_art.page_stage && head.w==4096 && head.h==4096){
+                        if(!strncmp(label,"menu/SLIDE_HAIKEI",17) && strcspn(label,"\t\r\n")==17)
+                            tp_art.manual_first[0]=item;
+                        if(!strncmp(label,"manual/Manual_",14))
+                            tp_art.manual_first[1]=item;
+                    }
                     used+=bytes;
                     loaded++;
                 }else free(p);

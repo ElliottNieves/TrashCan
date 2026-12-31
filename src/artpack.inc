@@ -23,8 +23,8 @@ static struct {
     BCRYPT_ALG_HANDLE alg;
     u32 dumped, bytes, cached, replaced, rejected, count;
     u32 splash_count;
-    tp_art_item *cards[10];
-    u32 next_card,staged_bytes,staging;
+    tp_art_item *cards[10],*manual_first[2];
+    u32 next_card,staged_bytes,staging,page_stage;
     char splash[64][65];
     tp_art_item item[TP_ART_RECORDS];
 } tp_art;
@@ -46,6 +46,7 @@ static void tp_art_directory(wchar_t *out,const wchar_t *name,int create) {
 }
 static void tp_art_prime(void);
 static void tp_manual_close(void);
+static void tp_page_close(void);
 static void tp_art_init(void) {
     tp_art_directory(tp_art.pack,L"TP_ART_PACK",0);
     tp_art_directory(tp_art.dump,L"TP_ART_DUMP",1);
@@ -64,11 +65,13 @@ static void tp_art_init(void) {
     tp_art.timing=getenv("TP_ART_TIME")!=NULL;
     if(tp_art.pack[0] && getenv("TP_ART_PRIME")){
         tp_art.staging=!getenv("TP_NO_MENU_STAGE");
+        tp_art.page_stage=tp_art.staging && !getenv("TP_NO_PAGE_STAGE");
         tp_art_prime();
     }
     fprintf(stderr,"[tp-art] enabled dump=%d pack=%d\n",!!tp_art.dump[0],!!tp_art.pack[0]);
 }
 static void tp_art_close(void) {
+    tp_page_close();
     tp_manual_close();
     tp_art_codec_close();
     if (tp_art.enabled)
@@ -158,6 +161,7 @@ static void tp_art_path(wchar_t out[MAX_PATH],const wchar_t *dir,const char *id)
 #include "manual_pages.inc"
 #include "art_residency.inc"
 #include "menu_art.inc"
+#include "page_stage.inc"
 #include "art_prime.inc"
 static void tp_art_dump(tp_art_item *item,const rsx_dsp_texture *t,u32 fmt,u32 remap,
                         const u8 *src,u32 texel,u32 block) {
@@ -350,11 +354,13 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
     }
     if(tp_art.timing)QueryPerformanceCounter(&prepared);
     ID3D12Resource *tex=NULL;
-    if(count==1 && item->staged){
+    if(count==1 && item->w==4096 && item->h==4096)
+        tex=tp_page_consume(item->id);
+    if(!tex && count==1 && item->staged){
         tex=item->staged;
         item->staged=NULL; /* ownership passes to the ordinary texture cache */
         if(tp_art.timing)fprintf(stderr,"[tp-menu-use] frame=%u id=%.12s\n",g_ld_frames,item->id);
-    }else tex=tp_art_upload(levels,count,end);
+    }else if(!tex)tex=tp_art_upload(levels,count,end);
     if (!(tex && count==1 && tp_manual_after_upload(item,data)) &&
         data!=item->pixels && data!=item->base) free(data);
     if(tex && count==1 && tp_art_residency_kind(item,mips)==TP_ART_SPLASH){
