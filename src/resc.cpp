@@ -208,18 +208,18 @@ static void edge_push(ppu_context* c) {
         std::fprintf(stderr,"[edge] %08X -> %08X len=%u size=%u token=%08X event=%08X bits=%04X other=%04X %08X\n",
           src,dst,n,size,token,event,bits,vm_read16(d+26),vm_read32(d+28));
     if (!n || !size || n>65536 || size>65536 || !main_memory(src,n) || !main_memory(dst,size)
-        || !main_memory(count,4) || (count&3) || !main_memory(event,128) || !bits || !vm_read32(count)) return;
+        || !main_memory(count,4) || (count&3) || !main_memory(event,128) || !bits) return;
+    const auto remaining=vm_read32(count);
+    if(!remaining)return;
     char output[65536];
     static const bool trace=std::getenv("TP_TIMELINE")!=nullptr;
     LARGE_INTEGER begin;
     if(trace)QueryPerformanceCounter(&begin);
     if (token&1) {
-        int len=tp_inflate(output,size,(char*)vm_base+src,n);
-        if (len!=int(size)) {
-            std::fprintf(stderr,"[edge] inflate produced %d expected %u\n",len,size);
-            return;
-        }
-        std::memcpy(vm_base+dst,output,size);
+        const bool initial=remaining==uint32_t(c->gpr[22]) && dst==uint32_t(c->gpr[21]);
+        const char *result=tp_edge_decode(output,size,src,n,remaining,initial);
+        if(!result)return;
+        std::memcpy(vm_base+dst,result,size);
     } else {
         if (n!=size) return;
         std::memmove(vm_base+dst,vm_base+src,n);

@@ -4,6 +4,7 @@
 #endif
 #include <windows.h>
 #include <cwchar>
+#include <new>
 
 // Load only the packaged raw DEFLATE decoder next to the game executable.
 // Each submitting thread owns a decoder. Preserve synchronous dispatch,
@@ -15,6 +16,7 @@ struct EdgeDecoder {
     using Decode = int(*)(void*,const void*,size_t,void*,size_t,size_t*);
     HMODULE dll=nullptr;
     void* state=nullptr;
+    Alloc alloc=nullptr;
     Free release=nullptr;
     Decode decode=nullptr;
     bool check=false;
@@ -29,7 +31,7 @@ struct EdgeDecoder {
         std::wcscpy(name+1,L"libdeflate.dll");
         dll=LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
         if(!dll)return;
-        auto alloc=(Alloc)GetProcAddress(dll,"libdeflate_alloc_decompressor");
+        alloc=(Alloc)GetProcAddress(dll,"libdeflate_alloc_decompressor");
         release=(Free)GetProcAddress(dll,"libdeflate_free_decompressor");
         decode=(Decode)GetProcAddress(dll,"libdeflate_deflate_decompress");
         if(alloc && release && decode)state=alloc();
@@ -41,6 +43,10 @@ struct EdgeDecoder {
         size_t written=0;
         if(!state || decode(state,input,n,out,size,&written)!=0 || written!=size_t(size))
             return stbi_zlib_decode_noheader_buffer(out,size,input,n);
+        verify(out,size,input,n);
+        return size;
+    }
+    void verify(const char* out,int size,const char* input,int n){
         if(check){
             thread_local char reference[65536];
             int count=stbi_zlib_decode_noheader_buffer(reference,size,input,n);
@@ -51,11 +57,7 @@ struct EdgeDecoder {
             ++verified;
             if(!(verified & (verified-1)))std::fprintf(stderr,"[edge-decode] checked=%u\n",verified);
         }
-        return size;
     }
 };
-static int tp_inflate(char* out,int size,const char* input,int n){
-    static thread_local EdgeDecoder decoder;
-    return decoder.run(out,size,input,n);
-}
+#include "edge_batch.inc"
 }
