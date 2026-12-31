@@ -277,7 +277,7 @@ struct Pacer {
         writing=-1;
         return S_OK;
     }
-    void waitUntil(Tick target){
+    void waitUntil(Tick target,bool sleepOnly=false){
         // The menu has short CPU bursts at the same phase as the timer.
         // Keep only the end of the wait active. Never block a guest thread.
         const Tick guard=presentWait.guard;
@@ -295,18 +295,42 @@ struct Pacer {
                     continue;
                 }
             }
+            if(sleepOnly)return;
             YieldProcessor();
         }
     }
-    bool finish(){
+    bool finish(Tick target,Tick& slept){
         if(FAILED(list->Close()))return false;
         ID3D12CommandList* cmds[]={list.Get()};
         queue->ExecuteCommandLists(1,cmds);
         if(FAILED(queue->Signal(fence.Get(),++sequence)))return false;
-        if(fence->GetCompletedValue()<sequence &&
-           (FAILED(fence->SetEventOnCompletion(sequence,done)) || WaitForSingleObject(done,3000)!=WAIT_OBJECT_0))return false;
-        return fence->GetCompletedValue()==sequence;
+        // Most copies finish well inside the scheduled sleep. Let the GPU
+        // work during that sleep instead of requesting an extra wakeup.
+        // Still check the exact fence before Present, readback or reuse.
+        static const bool early=[] {
+            const char *s=std::getenv("TP_EARLY_DISPLAY_FENCE");
+            return s && std::strcmp(s,"1")==0;
+        }();
+        if(!unlimited && !early){
+            const Tick begin=now();
+            if(target-begin>presentWait.guard+hz/4000){
+                waitUntil(target,true);
+                slept=now()-begin;
+            }
+        }
+        const auto completed=fence->GetCompletedValue();
+        if(bench){
+            ++copies;
+            if(slept)++overlap;
+            if(completed<sequence)++copyWaits;
+            if(!(copies%240))
+                std::fprintf(stderr,"[tp-display-fences] copies=%u overlapped=%u waits=%u\n",copies,overlap,copyWaits);
+        }
+        if(completed>=sequence)return completed==sequence;
+        return SUCCEEDED(fence->SetEventOnCompletion(sequence,done)) &&
+               WaitForSingleObject(done,3000)==WAIT_OBJECT_0 && fence->GetCompletedValue()==sequence;
     }
+    unsigned copies=0,overlap=0,copyWaits=0;
     // Refresh statistics are an optional benchmark observation. Some
     // desktop states block in DXGI for hundreds of ms without returning
     // counts. Stop probing after a stall, leaving Present and fences intact.
@@ -338,11 +362,12 @@ struct Pacer {
         const bool inspect=pixels.want(s.id) && prior>=0;
         if(inspect)pixels.read(list.Get(),frames[prior].tex.Get(),s.tex.Get(),bb,src,canvas);
         const Tick recorded=bench?now():0;
-        if(!finish())return false;
+        Tick slept=0;
+        if(!finish(due,slept))return false;
         auto prepared=now();
-        if(bench && prepared-started>hz/40 && slowDisplays++<10)
+        if(bench && prepared-started-slept>hz/40 && slowDisplays++<10)
             std::fprintf(stderr,"[tp-display-delay] id=%u mid=%d record_us=%lld fence_submit_us=%lld\n",
-                s.id,int(mid),(recorded-started)*1000000/hz,(prepared-recorded)*1000000/hz);
+                s.id,int(mid),(recorded-started)*1000000/hz,(prepared-recorded-slept)*1000000/hz);
         if(!unlimited)waitUntil(due);
         if(stopping)return true;
         Tick submitted=now();
@@ -366,7 +391,7 @@ struct Pacer {
         overlay.completed(s.id,returned,hz,hr);
         if(overlay.available){
             if(hr!=S_OK || !s.hasPose || s.order.rate<0)health.previous=0;
-            else if(health.observe(s.id,s.order.rate,hz,s.ready,due,started,prepared,submitted,returned)){
+            else if(health.observe(s.id,s.order.rate,hz,s.ready,due,started+slept,prepared,submitted,returned)){
                 // Query memory only on a sustained slowdown. Copy includes
                 // the display queue fence. Neither interval measures GPU time.
                 DXGI_QUERY_VIDEO_MEMORY_INFO mem{};
@@ -390,7 +415,7 @@ struct Pacer {
             s.id,int(mid),s.ready,due,prepared,submitted,returned,long(hr));
         // A recovered midpoint can already be late when its copy finishes.
         // Keep its original target in tp-output and isolate timer lateness here.
-        const Tick wakeFrom=split ? std::max(due,prepared) : due;
+        const Tick wakeFrom=split ? std::max(due,prepared-slept) : due;
         if(bench && submitted-wakeFrom>hz/1000)
             std::fprintf(stderr,"[tp-wake] %u %d late_us=%lld timer_late_us=%lld core=%lu\n",
                 s.id,int(mid),(submitted-wakeFrom)*1000000/hz,maxWake*1000000/hz,GetCurrentProcessorNumber());
