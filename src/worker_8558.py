@@ -7,6 +7,34 @@ MASKS = {
     102: '07060504 0b0a0908 17161514 1b1a1918',
 }
 
+# SSE4.1 lacks per-lane variable shifts. Let clang fold the four ROTM
+# operations when their invariant counts select shifts of 4, 6, 4 and 0.
+SSE_MASKS = {**MASKS, 61: 'fcffffff faffffff fcffffff 00000000'}
+
+
+FOUR_LANE = r"""
+/* Only for FI following FRSQEST, whose result has no sign and exponent
+ * >= 62. The implicit leading one contributes 2^32 to the magnitude.
+ * A borrow therefore needs one normalization shift and cannot underflow. */
+static inline __attribute__((always_inline)) u128 tp_8558_fi(u128 a,u128 estimate) {
+    const __m128i x=_mm_loadu_si128((const __m128i_u*)&a);
+    const __m128i e=_mm_loadu_si128((const __m128i_u*)&estimate);
+    const __m128i base19=_mm_slli_epi32(_mm_srli_epi32(e,10),19);
+    const __m128i step=_mm_and_si128(e,_mm_set1_epi32(0x3ff));
+    const __m128i y=_mm_and_si128(x,_mm_set1_epi32(0x7ffff));
+    const __m128i product=_mm_mullo_epi32(step,y);
+    const __m128i big=_mm_cmpeq_epi32(_mm_max_epu32(base19,product),base19);
+    const __m128i delta=_mm_sub_epi32(base19,product);
+    const __m128i frac=_mm_blendv_epi8(_mm_srli_epi32(delta,8),_mm_srli_epi32(delta,9),big);
+    const __m128i mant=_mm_set1_epi32(0x7fffff);
+    const __m128i adj=_mm_andnot_si128(big,_mm_set1_epi32(0x800000));
+    const __m128i exp=_mm_sub_epi32(_mm_andnot_si128(mant,e),adj);
+    u128 out;
+    _mm_storeu_si128((__m128i_u*)&out,_mm_or_si128(exp,_mm_and_si128(frac,mant)));
+    return out;
+}
+"""
+
 
 PAIRED = r"""
 /* Two FRSQEST and FI pairs, all integer lanes. v77 also needs the second
@@ -57,7 +85,7 @@ def once(src,old,new):
     return src.replace(old,new)
 
 
-def specialize_8558(orig,writes):
+def specialize_8558(orig,writes,sse=False):
     # The worker_codegen.py digest pins the entire original loop. Six fixed
     # shuffles use v20 or v102. Preserve the other four variable selectors.
     selectors=re.findall(r'tp_shuffle\(v\d+, v\d+, v(\d+)\)', orig)
@@ -65,22 +93,27 @@ def specialize_8558(orig,writes):
         raise ValueError('Review 8558 fixed shuffles')
     fast=orig
     guard=[]
-    for r,hexmask in MASKS.items():
+    for r,hexmask in (SSE_MASKS if sse else MASKS).items():
         mask=bytes.fromhex(hexmask)
         if str(r) in writes or len(mask)!=16:
             raise ValueError(f'Review 8558 selector {r}')
         guard.append(f'    static const uint8_t m{r}[16]={{'+','.join(map(str,mask))+'};')
         guard.append(f'    if(memcmp(&ctx->gpr[{r}],m{r},16)){{baseline_8558(ctx);return;}}')
         fast=once(fast,f'u128 v{r}=ctx->gpr[{r}];',f'u128 v{r}; memcpy(&v{r},m{r},16);')
-    # v10 and v11 remain intact until both FI operations. v4's estimate is
-    # dead after FI, while v77 must equal the second estimate at loop exit.
-    fast=once(fast,'        v4 = spu_frsqest(v10);\n','')
-    fast=once(fast,'        v77 = spu_frsqest(v11);\n','')
-    fast=once(fast,'        v5 = spu_fi(v11, v77);','        tp_8558_pairs(v10,v11,&v4,&v5,&v77);')
-    fast=once(fast,'        v4 = spu_fi(v10, v4);\n','')
+    if sse:
+        # Keep the original estimates and their table lookups on SSE4.1.
+        fast=once(fast,'spu_fi(v11, v77)','tp_8558_fi(v11, v77)')
+        fast=once(fast,'spu_fi(v10, v4)','tp_8558_fi(v10, v4)')
+    else:
+        # v10 and v11 remain intact until both FI operations. v4's estimate is
+        # dead after FI, while v77 must equal the second estimate at loop exit.
+        fast=once(fast,'        v4 = spu_frsqest(v10);\n','')
+        fast=once(fast,'        v77 = spu_frsqest(v11);\n','')
+        fast=once(fast,'        v5 = spu_fi(v11, v77);','        tp_8558_pairs(v10,v11,&v4,&v5,&v77);')
+        fast=once(fast,'        v4 = spu_fi(v10, v4);\n','')
     fast,count=re.subn(r'(v\d+ = tp_(?:shuffle|fm|fa|fs|fma)\()',r'[[clang::always_inline]] \1',fast)
     if count!=20:
         raise ValueError('Review 8558 arithmetic and shuffles')
     head='    uint8_t *ls=ctx->ls;'
-    return [once(orig,'void fast_8558(','void baseline_8558('),PAIRED,
+    return [once(orig,'void fast_8558(','void baseline_8558('),FOUR_LANE if sse else PAIRED,
             once(fast,head,'\n'.join(guard+[head]))]

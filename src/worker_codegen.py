@@ -205,7 +205,7 @@ def prepare(code,sse=False,eastern=False):
         # Preserve its results under any other host setting.
         guard = (["    if((_mm_getcsr() & 0xffc0u)!=0x1f80u){",
                   "        unsigned csr=_mm_getcsr();control_"+pc+"(ctx);_mm_setcsr(csr);return;",
-                  "    }"] if pc in transforms else [])
+                  "    }"] if pc in transforms or (sse and pc=="8558") else [])
         methods.extend([
             "static __declspec(noinline) void control_"+pc+"(spu_context *ctx) {", control, "}",
             "static __declspec(noinline) void fast_"+pc+"(spu_context *ctx) {",
@@ -221,11 +221,10 @@ def prepare(code,sse=False,eastern=False):
         if pc=="6694":
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_6694("))
             methods[pos:]=specialize_6694("\n".join(methods[pos:]),writes)
-        # Keep the verified four-lane versions on CPUs without AVX2 gather or FMA.
-        if pc=="8558" and not sse:
+        if pc=="8558":
             from worker_8558 import specialize_8558
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_8558("))
-            methods[pos:]=specialize_8558("\n".join(methods[pos:]),writes)
+            methods[pos:]=specialize_8558("\n".join(methods[pos:]),writes,sse=sse)
         if pc=="396C" and not sse:
             from worker_396c import specialize_396c
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_396C("))
