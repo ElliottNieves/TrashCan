@@ -291,6 +291,24 @@ set(original "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
 set(local "${CMAKE_CURRENT_BINARY_DIR}/tp_clock_main.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
 file(READ "${original}" src)
+tp_edit("static bool alloc_guest_vm(void)" [=[
+extern "C" { int tp_guest_write_watch=0; }
+static bool alloc_guest_vm(void)]=])
+tp_edit("    vm_base = (uint8_t*)VirtualAlloc(NULL, VM_SIZE, MEM_RESERVE, PAGE_READWRITE);" [=[
+    // Track writes without protecting guest pages or changing demand commits.
+    // A failed reservation falls back to the original arena and byte checks.
+    const char *watch=getenv("TP_TEXTURE_WATCH");
+    if(getenv("TP_TEXTURE_COMPARE") && (!watch || strcmp(watch,"0")) &&
+       !GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"wine_get_version")){
+        SYSTEM_INFO info={};
+        GetSystemInfo(&info);
+        if(info.dwPageSize==4096){
+            vm_base=(uint8_t*)VirtualAlloc(NULL,VM_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_READWRITE);
+            tp_guest_write_watch=vm_base!=nullptr;
+        }
+    }
+    if(!tp_guest_write_watch)
+        vm_base = (uint8_t*)VirtualAlloc(NULL, VM_SIZE, MEM_RESERVE, PAGE_READWRITE);]=])
 tp_edit("static DWORD WINAPI frame_clock(LPVOID)" "extern \"C\" void tp_pace_clock(long long);\nextern \"C\" void tp_serve_flip(void);\nstatic DWORD WINAPI frame_clock(LPVOID)")
 tp_edit("            cellGcmTickFlip();" "            if(!pace30 || !tp_menu_hold())cellGcmTickFlip();")
 tp_edit("extern \"C\" void tp_serve_flip(void);" "extern \"C\" void tp_serve_flip(void);\nextern \"C\" int tp_menu_hold(void);")

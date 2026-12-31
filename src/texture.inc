@@ -2,11 +2,19 @@
 // the complete source span, including all levels, padding and cube faces.
 // The hash on a miss is calculated on the snapshot itself, so an in-flight
 // update can't associate the hash of one read with a different copy.
-typedef struct { u8 *bytes; u32 capacity,length; u64 hash; } tp_snapshot;
+typedef struct {
+    u8 *bytes;
+    u32 capacity,length;
+    u64 hash;
+    const u8 *watched;
+    const u8 *busy;
+    u32 busy_frame;
+} tp_snapshot;
 static tp_snapshot tp_textures[MAX_TEXTURES];
 static size_t tp_reserved;
 static u64 tp_hits,tp_misses,tp_proved,tp_bytes;
 static int tp_snapshots,tp_verify_textures;
+#include "texture_watch.h"
 static void tp_release_textures(void){
     for(unsigned i=0;i<MAX_TEXTURES;i++)free(tp_textures[i].bytes);
     memset(tp_textures,0,sizeof(tp_textures));
@@ -19,12 +27,18 @@ static u64 tp_texture_hash(u32 index,const rsx_dsp_texture *t,int *readable,cons
     const u8 *src=span>=4096?guest_ptr(t->location,t->offset,span):NULL;
     if(!src)return texture_content_hash(t,readable);
     tp_snapshot *s=tp_textures+index;
+    if(s->busy){
+        if(s->busy==src && g_ld_frames-s->busy_frame<30u)
+            return texture_content_hash(t,readable);
+        s->busy=NULL;
+    }
     const int loading_atlas=t->location==1 && t->offset==0x06725800 &&
         span==1048576 && t->width==512 && t->height==512;
     unsigned attempts=0;
 retry:
     ++attempts;
-    if(s->length==span && !memcmp(s->bytes,src,span)){
+    const int clean=tp_texture_clean(s,src,span,t->location);
+    if(s->length==span && (clean || !memcmp(s->bytes,src,span))){
         tp_hits++;
         tp_bytes+=span;
     }else{
@@ -60,7 +74,12 @@ retry:
                 goto retry;
             }
             fprintf(stderr,"[tp-draw-fail] texture unstable at %u frame %u\n",index,g_ld_frames);
-            tp_snapshots=0;
+            // A busy loading atlas must not permanently switch the entire
+            // renderer back to hashing every image. Only this view uses the
+            // reference path until it can publish a fresh, verified copy.
+            s->watched=NULL;
+            s->busy=src;
+            s->busy_frame=g_ld_frames;
             return texture_content_hash(t,readable);
         }
     }

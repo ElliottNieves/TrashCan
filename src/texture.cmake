@@ -30,6 +30,8 @@ tp_edit([=[        replacement.content_hash = texture_content_hash(t, &readable)
 tp_edit("    tp_gpu_start();" [=[
     tp_snapshots=getenv("TP_TEXTURE_COMPARE")!=NULL && !tp_draw_reference && !getenv("LD_TEX_RACE") && !getenv("LD_TEXSRC_DBG");
     tp_verify_textures=tp_draw_check;
+    tp_watch_enabled=tp_snapshots && tp_guest_write_watch;
+    if(tp_watch_enabled)fprintf(stderr,"[tp-texture-watch] enabled\n");
     tp_gpu_start();
 ]=])
 tp_edit("    tp_gpu_drop();" "    tp_release_textures();\n    tp_gpu_drop();")
@@ -37,5 +39,8 @@ tp_edit("    ld_flush(LD_FLUSH_PRESENT);" [=[
     if(tp_snapshots && (tp_draw_check || tp_gpu.enabled) && g_ld_frames%120==0)
         fprintf(stderr,"[tp-texture] frame=%u hits=%llu misses=%llu checked=%llu bytes=%llu reserved=%zu\n",
             g_ld_frames,tp_hits,tp_misses,tp_proved,tp_bytes,tp_reserved);
+    if(tp_watch_enabled && (tp_draw_check || tp_gpu.enabled) && g_ld_frames%120==0)
+        fprintf(stderr,"[tp-texture-watch] frame=%u clean=%llu skipped_bytes=%llu dirty=%llu\n",
+            g_ld_frames,tp_watch_hits,tp_watch_bytes,tp_watch_dirty);
     ld_flush(LD_FLUSH_PRESENT);
 ]=])

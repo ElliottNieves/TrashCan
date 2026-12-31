@@ -5,9 +5,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
              "${CMAKE_CURRENT_LIST_DIR}/texture.inc")
 tp_edit("#include \"${CMAKE_CURRENT_LIST_DIR}/texture.inc\""
         "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_equal.h\"\nstatic int tp_texture_vector;\n${tp_equal_src}")
-tp_edit("    if(s->length==span && !memcmp(s->bytes,src,span)){"
-        [=[    if(s->length==span && (tp_texture_vector ?
-            tp_texture_equal_avx2(s->bytes,src,span) : !memcmp(s->bytes,src,span))){]=])
+tp_edit("#include \"texture_watch.h\"" "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_watch.h\"")
+tp_edit("clean || !memcmp(s->bytes,src,span)"
+        [=[clean || (tp_texture_vector ?
+            tp_texture_equal_avx2(s->bytes,src,span) : !memcmp(s->bytes,src,span))]=])
 tp_edit("    tp_verify_textures=tp_draw_check;" [=[
     tp_verify_textures=tp_draw_check;
     {
