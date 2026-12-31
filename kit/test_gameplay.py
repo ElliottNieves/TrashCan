@@ -68,13 +68,17 @@ class GameplayBuild(unittest.TestCase):
             imported=mock(build.game_input,"import_game")
             tools=mock(build.toolchain,"prepare")
             lift=mock(build,"lift")
+            bank=mock(build.shader_bank,"seed")
             link=mock(prepare,"build")
             build.main()
             if "--edition" in args:
                 base=args[args.index("--edition")+1]
                 generate.assert_called_once_with(base,base,build.artwork.default_language(base))
+                bank.assert_called_once_with(self.root,self.root/".local"/base,
+                    self.root/"original"/base/"USRDIR/EBOOT.elf",regions.RELEASES[base]["elf"][1])
             else:
                 generate.assert_not_called()
+                bank.assert_not_called()
             data={dst.name:files for (_,files,dst),kw in imported.call_args_list}
             self.assertEqual(set(data),set(regions.PROFILES))
             for files in data.values():

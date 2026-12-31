@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import toolchain
+import shader_bank
 
 ROOT = toolchain.ROOT
 EXE = ROOT / "build-probe/TrashCan.exe"
@@ -133,6 +134,7 @@ def main():
     toolchain.prepare()
     artwork.interface(primary,primary,artwork.default_language(primary))
     lift(elf_path,local,primary)
+    shader_bank.seed(ROOT,local,elf_path,regions.RELEASES[primary]["elf"][1])
     from prepare import build
     build(ROOT,local,elf_path,JOBS,run,primary)
     version=ROOT/".local/build-edition.txt"

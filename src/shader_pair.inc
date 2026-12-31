@@ -15,7 +15,7 @@ static void CALLBACK tp_compile_vertex(PTP_CALLBACK_INSTANCE instance, void *arg
     (void)work;
     tp_vertex_compile *job = arg;
     if (job->timed) QueryPerformanceCounter(&job->start);
-    job->hr = (D3DCompile)(job->source, job->length, "xvs", NULL, NULL, "main",
+    job->hr = tp_compile_raw(job->source, job->length, "xvs", NULL, NULL, "main",
                            "vs_5_0", 0, 0, &job->code, &job->errors);
     if (job->timed) QueryPerformanceCounter(&job->end);
 }
