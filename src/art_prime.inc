@@ -70,8 +70,11 @@ static void tp_prime_flush(tp_prime_queue *q){
         q->loaded++;
         const char *label=job->label;
         if(tp_art.staging)tp_menu_register(item,label);
+        if(!strncmp(label,"hud/Outlamp\t",12))tp_art.outlamp=item;
         if(tp_art.page_stage && item->w==4096 && item->h==4096){
             const size_t len=strcspn(label,"\t\r\n");
+            if(!tp_art.gameover && (len==16 || (len==19 && label[16]=='_')) &&
+               !memcmp(label,"results/GAMEOVER",16))tp_art.gameover=item;
             if(len==20 && !memcmp(label,"splash/KIDOU_LOGO_00",20))
                 tp_art.boot_first[0]=item;
             if(len==13 && !memcmp(label,"splash/kiyaku",13))

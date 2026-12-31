@@ -24,6 +24,7 @@ static struct {
     u32 dumped, bytes, cached, replaced, rejected, count;
     u32 splash_count;
     tp_art_item *cards[16],*manual_first[2],*boot_first[2];
+    tp_art_item *outlamp,*gameover;
     u32 next_card,staged_bytes,staging,page_stage;
     char splash[64][65];
     tp_art_item item[TP_ART_RECORDS];

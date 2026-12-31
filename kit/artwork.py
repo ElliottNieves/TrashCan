@@ -316,7 +316,9 @@ def preload_order(rows, language):
 
     def priority(row):
         label = row.split("\t",2)[1].lower()
-        if label in ("menu/tuika_tex","results/gameover","results/gameover"+suffix):
+        if label=="results/gameover"+suffix:
+            return -1
+        if label in ("menu/tuika_tex","results/gameover"):
             return 0
         if label in cards:
             return 1

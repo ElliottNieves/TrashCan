@@ -8,7 +8,8 @@ typedef struct {
     u32 row,started,retry;
     char id[65];
 } tp_page_transfer;
-/* Reuse the two startup slots for the manual after the title transition.
+/* Reuse the two startup slots for the manual after the title transition,
+ * then for the Game Over image once the gameplay HUD has appeared.
  * The third slot serves one forward read. */
 static tp_page_transfer tp_pages[3];
 
@@ -105,13 +106,15 @@ static void tp_page_stage(void){
     tp_manual_pump();
     if(!tp_art.page_stage)return;
     const int startup=g_ld_frames<70;
+    const int playing=tp_art.outlamp && tp_art.outlamp->seen;
     for(int i=0;i<3;i++){
         tp_page_transfer *p=&tp_pages[i];
         const u8 *pixels=NULL;
         const char *id=NULL;
         if(i<2){
-            tp_art_item *item=startup?tp_art.boot_first[i]:tp_art.manual_first[i];
-            if(item && !item->seen && (startup || (g_ld_frames>=250 && g_ld_frames<1800))){
+            tp_art_item *item=playing?(i?NULL:tp_art.gameover):
+                startup?tp_art.boot_first[i]:tp_art.manual_first[i];
+            if(item && !item->seen && (playing || startup || (g_ld_frames>=250 && g_ld_frames<1800))){
                 pixels=item->base;
                 id=item->id;
             }

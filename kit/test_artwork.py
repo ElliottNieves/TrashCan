@@ -123,6 +123,10 @@ class ArtworkTest(unittest.TestCase):
                     candidates=[stem+"_vs",stem+("_us" if not code else ""),preferred]
                     rows=[f"{i:064x}\t{label}\t4x4\t8x8\t20\n" for i,label in enumerate(candidates)]
                     self.assertEqual(artwork.preload_order(rows,language)[0],rows[-1])
+                if code:
+                    rows=[f"{i:064x}\tresults/GAMEOVER{tail}\t4x4\t8x8\t20\n"
+                          for i,tail in enumerate(("", "_"+code))]
+                    self.assertEqual(artwork.preload_order(rows,language)[0],rows[-1])
 
     def test_existing_manifest_upgrades_without_regenerating_art(self):
         with tempfile.TemporaryDirectory() as folder:

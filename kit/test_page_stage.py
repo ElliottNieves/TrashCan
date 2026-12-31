@@ -32,7 +32,7 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef struct {char id[65];u8 *base;int seen;} tp_art_item;
-static struct {tp_art_item *manual_first[2],*boot_first[2];int page_stage,timing;} tp_art;
+static struct {tp_art_item *manual_first[2],*boot_first[2],*outlamp,*gameover;int page_stage,timing;} tp_art;
 static struct {tp_art_item *pending,*desired;volatile LONG status;u8 *pixels;} tp_manual;
 static void tp_manual_pump(void){}
 static struct {
@@ -110,6 +110,16 @@ int main(void){
     assert(tp_page_finish(first.id,first.base)==&texture && copies==16 && ready==2);
     assert(!tp_page_finish(first.id,first.base));
     g_ld_frames=71;advance();assert(allocated==4);
+    // Switching to gameplay retires the unused manual transfer and frees
+    // its slot for the results card, even after the menu prefetch cutoff.
+    g_ld_frames=750;copies=0;
+    advance();assert(copies==1 && allocated==5);
+    next.base=first.base;tp_art.gameover=&next;tp_art.outlamp=&first;
+    first.seen=1;copies=0;advance();
+    assert(retired==3 && allocated==6 && copies==1);
+    g_ld_frames=1800;
+    for(int i=1;i<16;i++)advance();
+    assert(tp_page_finish(next.id,next.base)==&texture && ready==3);
     tp_page_close();free(g.upload_mapped);free(first.base);
 }
 """

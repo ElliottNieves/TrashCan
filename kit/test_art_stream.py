@@ -55,6 +55,7 @@ typedef struct {char id[65]; u8 *base, *pixels; unsigned w,h;} tp_art_item;
 static struct {
     wchar_t pack[MAX_PATH]; int timing,staging,page_stage; unsigned cached,splash_count;
     char splash[64][65];tp_art_item *manual_first[2],*boot_first[2];
+    tp_art_item *outlamp,*gameover;
 } tp_art;
 static void tp_art_path(wchar_t *out,const wchar_t *dir,const char *id) {
     assert(swprintf(out,MAX_PATH,L"%ls\\%hs.tprgba",dir,id)>0);
