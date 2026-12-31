@@ -61,6 +61,7 @@ tp_edit("        /* Notify event queues */\n        audio_notify_event_queues();
 # period. Reset only counters and reporting state, never the guest clock.
 tp_edit("if (on) { static ULONGLONG t0; static unsigned n, z; static unsigned long long d0, u0;" "if (on) {")
 tp_edit("static u32 prev_nz[CELL_AUDIO_PORT_MAX];" "static _Thread_local u32 prev_nz[CELL_AUDIO_PORT_MAX];")
+include("${CMAKE_CURRENT_LIST_DIR}/audio_device.cmake")
 file(WRITE "${audio_local}" "${src}")
 tp_variant("${audio_dir}/cellAudio.c" "${audio_local}" "${audio_dir}")
 # Observe actual transfers in the local MFC variant from fast.cmake.
