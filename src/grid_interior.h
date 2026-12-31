@@ -1,8 +1,9 @@
 #pragma once
-// US 67ec00. Only the two direct stores through 0xA88 or 0x878.
+// Only the two direct stores through 0xA88 or 0x878.
 // A mixed boundary calls guest code, so leave that entire cell untouched.
 // The next lifted 0x8A8 regenerates every temporary written by these paths
-// except addresses r15/r82, counter r83 and, for 0x878 only, r77..80.
+// except addresses r15/r82, counter r83 and four region-specific outputs
+// of 0x878. The generator checks the whole block before selecting a layout.
 // Preserve the last 0x878 inputs in case later writes overlap its source.
 #include "grid_advect_fast.h"
 #include <stdio.h>
@@ -63,7 +64,7 @@ static inline int tp_interior_sample(const uint8_t *ls,unsigned addr,u128 center
     _mm_storeu_si128((__m128i*)out,_mm_andnot_si128(mask,_mm_castps_si128(r)));
     return 1;
 }
-static inline void tp_grid_interior(spu_context *ctx){
+static inline void tp_grid_interior(spu_context *ctx,int eastern){
     if(!tp_interior_enabled(ctx))return;
     u128 *g=ctx->gpr;
     uint8_t *ls=ctx->ls;
@@ -98,8 +99,10 @@ static inline void tp_grid_interior(spu_context *ctx){
     }
     if(walls){
         u128 v=tp_fm(tp_fm(n,s),tp_fm(nn,ss));
-        g[77]=spu_fcgt(spu_ilhu(0x3f00),spu_rotqbyi(v,8));
-        g[78]=z;g[79]=spu_zero();g[80]=spu_cwd(g[1],8);
+        g[eastern?78:77]=spu_fcgt(spu_ilhu(0x3f00),spu_rotqbyi(v,8));
+        g[eastern?79:78]=z;
+        g[eastern?80:79]=spu_zero();
+        g[eastern?6:80]=spu_cwd(g[1],8);
     }
     _mm_setcsr(old);
     g[15]=spu_ai(g[15],(int)i*16);

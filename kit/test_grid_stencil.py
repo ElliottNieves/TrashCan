@@ -58,6 +58,7 @@ static uint32_t word(void){
     state^=state<<5;
     return state;
 }
+#include "test_grid_boundaries.inc"
 int main(void){
     static spu_context ref, fast, previous;
     const unsigned src=0x5000;
@@ -196,12 +197,14 @@ int main(void){
         assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
     }
     assert(prefix_count==128);
+    check_grid_boundaries(&ref,&fast);
 }
 """
 
 
 @unittest.skipUnless(CC.is_file() and all((FIXTURES/f"test_{job}.inc").is_file()
-                     for job in ("stencil", "pressure", "smooth", "divergence", "expand", "row")),
+                     for job in ("stencil", "pressure", "smooth", "divergence", "expand", "row",
+                                 "interior", "div")),
                      "Requires local SPU translation fixtures")
 class Stencil(unittest.TestCase):
     def test_registers_storage_and_rounding(self):
@@ -218,7 +221,8 @@ class Stencil(unittest.TestCase):
                 with self.subTest(flags=flags):
                     subprocess.run([CC, "-O2", "-fms-extensions", "-ffp-model=strict",
                                     "-ffp-contract=off", "-fno-strict-aliasing", "-fwrapv", *flags, *constants,
-                                    "-I", ROOT/"src", "-I", FIXTURES,
+                                    "-DSPU_DIRECT_TAILCALLS", "-I", ROOT/"src", "-I", FIXTURES,
+                                    "-I", ROOT/"kit",
                                     "-I", ROOT/"ps3recomp/runtime/spu", "-I", ROOT/"ps3recomp/include",
                                     source, "-o", exe], check=True)
                     subprocess.run([exe], check=True)

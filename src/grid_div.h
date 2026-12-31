@@ -1,5 +1,5 @@
 #pragma once
-// US job 67ec00, 0x1B50. A pair of 64-bit SPU words contains the
+// Division at 0x1B50. A pair of 64-bit SPU words contains the
 // normalized dividend and divisor. Only the preferred pair controls FSM.
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +38,7 @@ static inline int tp_grid_div_prefix(spu_context *ctx){
     if(tp_grid_div_mode==2){
         unsigned long long count=++tp_grid_div_hits;
         if(!(count&(count-1)))
-            fprintf(stderr,"[tp-grid-div] bin=67ec00 prefixes=%llu on this thread\n",count);
+            fprintf(stderr,"[tp-grid-div] prefixes=%llu on this thread\n",count);
     }
     return 1;
 #else

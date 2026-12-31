@@ -220,7 +220,11 @@ def local_loop(m):
 def grid_division(code,folder):
     prefix=folder+"_spu_func_0000"
     body=code[code.index("void "+prefix+"1B50("):code.index("void "+prefix+"1C60(")]
-    if hashlib.sha256(body.encode()).hexdigest()!="f0b4db4cb0531db9e8c16f1be6de011fe7859b1b51dc03db3b00b877f5420c56":
+    # The division blocks use the same registers in both layouts. Only
+    # the generated image names differ, so pin each complete block.
+    expected=("0f0feb97725a150b8276bba12364ebee61755fff8ef18769816789fcc8c99059" if options.eastern else
+              "f0b4db4cb0531db9e8c16f1be6de011fe7859b1b51dc03db3b00b877f5420c56")
+    if hashlib.sha256(body.encode()).hexdigest()!=expected:
         raise ValueError("Review changed division loop in 0x67ec00")
     branch="{ SPU_DIRECT(ctx, 0x1B78, "+prefix+"1B78); }"
     jump="if (tp_grid_div_prefix(ctx)) { SPU_DIRECT(ctx, 0x1B64, "+prefix+"1B64); }"
@@ -245,14 +249,17 @@ def grid_cell(source,code,folder):
         start=text.index(entry)+len(entry)
         return text[start:text.index(branch,start)]
     body,prior=head(source),head(code)
-    if hashlib.sha256(body.encode()).hexdigest()!="4dd6e887cd062779c3920aa6f9aeea84a66e8cd2715439c2c8eb0294dc3282f8":
+    expected=("80da160fd1d6574ef8faa9425eb765fc10f7af68e9ae080cb050fd1a5b46f5e7" if options.eastern else
+              "4dd6e887cd062779c3920aa6f9aeea84a66e8cd2715439c2c8eb0294dc3282f8")
+    if hashlib.sha256(body.encode()).hexdigest()!=expected:
         raise ValueError("Review changed 0x67ec00 input block")
-    # r73 and r68 read the same quadword with no intermediate writes.
+    # r73 and r68 (r74 and r69 in Japan/Asia) read the same quadword.
     # r47 is a 4-byte rotation of r53 and r48 is a splat. Addition,
     # conversion and subtraction commute with this rotation, lane by lane.
     # r30's 0x00010203 shuffle selector broadcasts the preferred word.
+    duplicate,original=(69,74) if options.eastern else (68,73)
     replacements={
-        68:"ctx->gpr[73]",
+        duplicate:f"ctx->gpr[{original}]",
         37:"spu_rotqbyi(ctx->gpr[39], 4)",
         44:"tp_grid_cell_int(ctx->gpr[39])",
         43:"spu_rotqbyi(ctx->gpr[44], 4)",
@@ -376,8 +383,7 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
         emit(folder,water_codegen.prepare(source,eastern=options.eastern))
         water_seen=True
         continue
-    # Direct interior stores rely on western register assignments.
-    direct_cells=addr==0x67ec00 and not options.eastern
+    direct_cells=addr==0x67ec00
     if direct_cells:
         source=grid_division(source,folder)
     code=convert(source,serial)
@@ -393,7 +399,7 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
         if direct_cells:
             code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_div.h"\n#include "grid_cell.h"')
             import grid_interior
-            code=grid_interior.prepare(source,code,folder,out)
+            code=grid_interior.prepare(source,code,folder,out,eastern=options.eastern)
         if addr==0x679a80 and code.count("tp_grid_stencil(")!=1:
             raise ValueError("Review the 0x679a80 grid stencil before enabling")
         if addr in {image for _,_,image in advection.values()}:

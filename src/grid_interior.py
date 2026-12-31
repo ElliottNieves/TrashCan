@@ -1,18 +1,20 @@
-"""Pin the direct cell paths and emit offline comparison fixtures for 67ec00."""
+"""Pin direct cell paths and emit comparison fixtures for both regional layouts."""
 from pathlib import Path
 import hashlib
 import re
 
 
-def prepare(source, code, folder, out):
+def prepare(source, code, folder, out, *, eastern=False):
     prefix = "void " + folder + "_spu_func_0000"
     block = source[source.index(prefix+"0878("):source.index(prefix+"0AC0(")]
-    if hashlib.sha256(block.encode()).hexdigest() != "c654a4139621a35cdbe7b4bb55bc5b7b84cf0644170e05950a44dfe6e20a7be6":
-        raise ValueError("Review 67ec00 direct grid cell paths")
+    expected = ("2faf43a49c22f2993f82b2319f5836ec46d86dc57b400b1c54f85a01e30de571" if eastern else
+                "c654a4139621a35cdbe7b4bb55bc5b7b84cf0644170e05950a44dfe6e20a7be6")
+    if hashlib.sha256(block.encode()).hexdigest() != expected:
+        raise ValueError(f"Review direct grid cell paths in {folder}")
     gate = "if(tp_grid_cell_enabled(ctx)){"
     if code.count(gate)!=1 or code.count('#include "grid_cell.h"')!=1:
-        raise ValueError("Missing 67ec00 guards")
-    candidate = code.replace(gate,gate+"\n            tp_grid_interior(ctx);")
+        raise ValueError(f"Missing grid cell guards in {folder}")
+    candidate = code.replace(gate,gate+f"\n            tp_grid_interior(ctx,{int(eastern)});")
     candidate = candidate.replace('#include "grid_cell.h"', '#include "grid_cell.h"\n#include "grid_interior.h"')
     # Stop *before* either mixed boundary path and after the row exit.
     # Compare all registers there, including the caller's live temporaries.
@@ -43,7 +45,10 @@ if __name__ == "__main__":
     p.add_argument("out",type=Path)
     args=p.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
-    job,=(args.build/"tp_grid").glob("spu_2fe61ab504a39979*.c")
+    job,=(f for f in (args.build/"tp_grid").glob("spu_*.c")
+          if f.name.startswith(("spu_2fe61ab504a39979","spu_9de70e78c7fcad3e")))
+    eastern=job.name.startswith("spu_9de70")
     source=(args.build/"generated_spu"/job.stem/"spu_recomp.c").read_text()
-    prior=job.read_text().replace('#include "grid_interior.h"\n','').replace("            tp_grid_interior(ctx);\n","")
-    prepare(source,prior,job.stem,args.out)
+    prior=job.read_text().replace('#include "grid_interior.h"\n','')
+    prior=re.sub(r"^ +tp_grid_interior\(ctx(?:,[01])?\);\n","",prior,flags=re.M)
+    prepare(source,prior,job.stem,args.out,eastern=eastern)

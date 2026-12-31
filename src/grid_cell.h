@@ -1,5 +1,5 @@
 #pragma once
-// 0x67ec00, LS 0x8A8 through the first branch. Keep the original
+// 0x67ec00 (0x66da80 in Japan/Asia), LS 0x8A8 through the first branch. Keep the original
 // per-cell control flow and execute the straight-line math in one RZ scope.
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@ static inline int tp_grid_cell_enabled(const spu_context *ctx){
     if(tp_grid_cell_mode==2){
         unsigned long long n=++tp_grid_cell_count;
         if(n>=1024 && !(n&(n-1)))
-            fprintf(stderr,"[tp-grid-cell] bin=67ec00 cells=%llu on this thread\n",n);
+            fprintf(stderr,"[tp-grid-cell] cells=%llu on this thread\n",n);
     }
     return 1;
 }
