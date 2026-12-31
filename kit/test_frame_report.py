@@ -48,3 +48,12 @@ class FrameReportTests(unittest.TestCase):
             report(["[tp-guest] 5 10 6000", *lines], hz=1000)
         with self.assertRaises(RuntimeError):
             report(lines + [present(1, 99)], hz=1000)
+
+    def test_streaks_across_late_clock_record_and_failed_present(self):
+        lines = [present(0, 10), present(1, 20), present(2, 45),
+                 "[tp-guest] 4 50 1000", present(3, 72), present(4, 73, 1),
+                 present(5, 100), present(6, 128)]
+        stats = report(lines)
+        self.assertEqual(stats["long_intervals"], 3)
+        self.assertEqual(stats["longest_run"], 2)
+        self.assertEqual(report(lines, target=30)["long_intervals"], 0)

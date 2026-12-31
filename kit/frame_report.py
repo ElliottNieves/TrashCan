@@ -1,7 +1,9 @@
 """Summarise one diagnostic run using the timestamps already in game.err.
 
-Enable TP_GRID_BENCH, TP_TIMELINE and TP_SHADER_TIMING for a short local
-replay. Set TP_BENCH_LIVE_RESERVE for the live pacing policy. Capture stderr.
+In a private replay harness set TP_GRID_BENCH, TP_GRID_PROFILE, TP_TIMELINE,
+TP_SHADER_TIMING and TP_BENCH_LIVE_RESERVE to 1, plus TP_DETAIL_FIRST=4
+for short runs. Capture game stderr. The normal launcher clears diagnostic
+variables. The tool only reads logs and never starts a game.
 Run python kit/frame_report.py game.err --start 1030 --end 1195
 Use the same route and flip range for comparisons. Omit both bounds to see
 loading gaps too. Present returns do not measure scanout or unique poses.
@@ -13,7 +15,9 @@ import math
 from pathlib import Path
 
 
-def report(lines, start=0, end=None, hz=None):
+def report(lines, start=0, end=None, hz=None, target=60):
+    if not 1 <= target <= 1000:
+        raise ValueError("Expected a target between 1 and 1000 FPS")
     if start < 0 or (end is not None and end <= start):
         raise ValueError("Expected a nonempty range of nonnegative flip IDs")
 
@@ -22,6 +26,7 @@ def report(lines, start=0, end=None, hz=None):
 
     previous = None
     intervals = []
+    cuts = set()
     hosts = {}
     shaders = Counter()
     timed = False
@@ -54,6 +59,7 @@ def report(lines, start=0, end=None, hz=None):
                 if not selected(flip) or status:
                     failed += int(selected(flip) and status != 0)
                     previous = None
+                    cuts.add(len(intervals))
                     continue
                 if last is not None and (flip < last or returned <= last_tick):
                     raise RuntimeError("Nonmonotonic output. Supply a single run")
@@ -61,12 +67,14 @@ def report(lines, start=0, end=None, hz=None):
                     first = flip
                 last, last_tick = flip, returned
                 if previous is not None:
-                    intervals.append((returned-previous, flip, returned-submitted))
+                    delta = returned-previous
+                    intervals.append((delta, flip, returned-submitted))
                 previous = returned
         except (IndexError, ValueError):
             malformed += 1
             if fields[0] == "[tp-output]":
                 previous = None
+                cuts.add(len(intervals))
 
     if len(frequencies) != 1 or min(frequencies) <= 0:
         raise ValueError("Missing or conflicting timer frequency. Supply the recorded QPC rate with --hz")
@@ -74,6 +82,18 @@ def report(lines, start=0, end=None, hz=None):
         raise ValueError("No consecutive successful Present calls in this range")
     hz = frequencies.pop()
     n = len(intervals)
+    # The frequency can appear after the first few displays. Check streaks
+    # in presentation order once it is known, before sorting for percentiles.
+    over = longest = streak = 0
+    for i, (delta, _, _) in enumerate(intervals):
+        if i in cuts:
+            streak = 0
+        if 2*delta*target >= 3*hz:
+            streak += 1
+            over += 1
+            longest = max(longest, streak)
+        else:
+            streak = 0
     intervals.sort()
 
     def ms(ticks):
@@ -90,6 +110,7 @@ def report(lines, start=0, end=None, hz=None):
         worst.append(row)
     return dict(first_flip=first, last_flip=last, intervals=n,
                 fps=round(n*hz/sum(t[0] for t in intervals), 3),
+                target_fps=target, long_intervals=over, longest_run=longest,
                 p99_ms=ms(intervals[math.ceil(.99*n)-1][0]),
                 non_ok_presents=failed, malformed_records=malformed,
                 shader_events_after_flip_zero=sum(shaders.values()) if timed else None,
@@ -102,9 +123,11 @@ if __name__ == "__main__":
     parser.add_argument("--start", type=int, default=0, help="First flip to include")
     parser.add_argument("--end", type=int, help="First flip to exclude")
     parser.add_argument("--hz", type=int, help="QPC ticks per second if the trace lacks tp-guest")
+    parser.add_argument("--target", type=int, default=60,
+                        help="Count intervals at least 1.5 times this frame period (default 60 FPS)")
     args = parser.parse_args()
     try:
         with args.log.open(encoding="utf-8-sig", errors="replace") as stream:
-            print(json.dumps(report(stream, args.start, args.end, args.hz), indent=2))
+            print(json.dumps(report(stream, args.start, args.end, args.hz, args.target), indent=2))
     except (ValueError, RuntimeError, OSError) as exc:
         parser.error(str(exc))
