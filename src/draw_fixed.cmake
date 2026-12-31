@@ -19,3 +19,19 @@ tp_edit("    tp_cb_upload(cbdst,pso,xf,NULL);" [=[    tp_cb_upload(cbdst,pso,xf,
 foreach(buffer IN ITEMS cb ps_cb vb ib)
     tp_edit("g.${buffer}->lpVtbl->GetGPUVirtualAddress(g.${buffer})" "tp_bases.${buffer}")
 endforeach()
+
+# Each heap occupies one fixed range for the renderer's lifetime. Preserve
+# all descriptor copies and ring offsets, including the mirrors for poses.
+tp_edit("static D3D12_CPU_DESCRIPTOR_HANDLE rtv_handle(u32 idx)"
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/heap_starts.inc\"\nstatic D3D12_CPU_DESCRIPTOR_HANDLE rtv_handle(u32 idx)")
+foreach(heap IN ITEMS rtv srv_cpu srv smp_cpu smp dsv)
+    tp_edit("g.${heap}_heap->lpVtbl->GetCPUDescriptorHandleForHeapStart("
+        "tp_heap_cpu(&tp_heaps.${heap},")
+endforeach()
+foreach(heap IN ITEMS srv smp)
+    tp_edit("g.${heap}_heap->lpVtbl->GetGPUDescriptorHandleForHeapStart("
+        "tp_heap_gpu(&tp_heaps.${heap},")
+endforeach()
+tp_edit("    tp_pose_on=getenv(\"TP_POSE60\")!=NULL;"
+    "    memset(&tp_heaps,0,sizeof(tp_heaps));\n    tp_pose_on=getenv(\"TP_POSE60\")!=NULL;")
+tp_edit("    tp_fixed_begin();" "    tp_fixed_begin();\n    tp_heaps.enabled=tp_fixed.enabled;\n    tp_heaps.check=tp_draw_check;")
