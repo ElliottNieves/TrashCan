@@ -17,6 +17,7 @@ CHECK = r"""
 #include "grid_stencil.h"
 #include "grid_pressure.h"
 #include "grid_fields.h"
+#include "grid_expand.h"
 #include <assert.h>
 
 __declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
@@ -24,6 +25,12 @@ __declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
 #define test_pressure tp_grid_pressure
 #define test_smooth tp_grid_smooth
 #define test_divergence tp_grid_divergence
+static unsigned expanded;
+static int test_expand(uint8_t *ls,unsigned dst,unsigned count,unsigned a,unsigned b,unsigned table){
+    int used=tp_grid_expand(ls,dst,count,a,b,table);
+    expanded+=used;
+    return used;
+}
 static void test_stencil_store(uint8_t *ls,unsigned addr,u128 val){
     tp_grid_mark(addr);
     tp_store(ls,addr,val);
@@ -40,6 +47,7 @@ static void test_store(spu_context *ctx,unsigned addr,u128 value){
 #include "test_pressure.inc"
 #include "test_smooth.inc"
 #include "test_divergence.inc"
+#include "test_expand.inc"
 static uint32_t word(void){
     static uint32_t state=18347;
     state^=state<<13;
@@ -110,12 +118,40 @@ int main(void){
         assert(!memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
         assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
     }
+    // Both known table offsets, selected by the generated loop.
+    // Shift the second pass so each of the 65,536 possible input words
+    // runs in the prefix even when it first landed in the lifted tail.
+    for(unsigned trial=0;trial<160;trial++){
+        unsigned dst=0x13ff0;
+        for(unsigned j=0;j<1024;j+=2){
+            unsigned n=(1024*trial+j+16*(trial>=64))&65535;
+            spu_ls_write32(&ref,src+2*j,(n<<16)|(n+1));
+        }
+        for(unsigned table=0xc00;table<=0xc20;table+=16)
+            for(unsigned j=0;j<4;j++)
+                spu_ls_write32(&ref,table+4*j,trial>=128 ? word() :
+                    0x80800001u+0x202u*(j+4*((table>>4)&1)));
+        if(trial==158)dst=src;
+        if(trial==159)dst=0xc00;
+        ref.gpr[21]._u32[0]=dst;
+        ref.gpr[22]._u32[0]=63;
+        ref.gpr[23]._u32[0]=src;
+        ref.gpr[24]._u32[0]=src+16;
+        fast=ref;fast.ls=fast.ls_store;
+        tp_private_job=1;
+        tp_grid_state=TP_TRACKED;
+        control_expand(&ref);
+        fast_expand(&fast);
+        assert(!memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
+        assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
+    }
+    assert(expanded==158);
 }
 """
 
 
 @unittest.skipUnless(CC.is_file() and all((FIXTURES/f"test_{job}.inc").is_file()
-                     for job in ("stencil", "pressure", "smooth", "divergence")),
+                     for job in ("stencil", "pressure", "smooth", "divergence", "expand")),
                      "Requires local SPU translation fixtures")
 class Stencil(unittest.TestCase):
     def test_registers_storage_and_rounding(self):

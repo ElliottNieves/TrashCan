@@ -19,6 +19,11 @@ out = options.out or root.parent / "tp_grid"
 out.mkdir(parents=True, exist_ok=True)
 images = (root / "spu_workloads.c").read_text()
 allowed = {int(n,16) for n in re.findall(r"case (0x\w+):", (here / "parallel.inc").read_text())}
+# The same set permits direct LS calls, emits their headers and labels
+# generated comparison fixtures. Keep the allowlist exact.
+grid_headers={"stencil":"stencil","pressure":"pressure","smooth":"fields",
+              "divergence":"fields","expand":"expand","advect":"advect"}
+checked_ls=("tp_checked_store","tp_load","tp_row_prefix",*(f"tp_grid_{k}" for k in grid_headers))
 ops = {"fa","fs","fm","fma","fms","fnms"}
 # Only permit pure register operations within the scoped rounding change.
 pure = ops | set("ai il ilhu iohl fsmbi cwd cdd cbd chd shufb and andbi andc or ori xor selb fcgt fceq ceqi rotqbyi rotqby rotmi shli a sf".split())
@@ -39,6 +44,7 @@ advection = {
 row_digest="3856e257adf955ac7a1a10001e2ed0726c00d1f936a2b0742b84d20e929a5aac"
 stencil_digest="e829b4d1969b001dbf4a13871cefc60dd44aa92beb9519c943d1e4260a4d4643"
 pressure_digest="4b5e85376ef80c95a423d6ba031c635a2692cf47cc8ed342270971bf02c2829b"
+expand_digest="7fc5234ab2f53e86b466615e1e1b3ab5d358b885296aa27f995dc13ab04176d2"
 field_loops={
     "b2a64786069d14e8fdbf9e204af279266d69ee11d784ea2a5f42b61e62b0d583": ("divergence",0x67de00,16,17,18,1),
     "45932ed7784a991e91144f4a8d1b6fd275c2c2fe1f7fd14aa35852adeeecd051": ("smooth",0x65dd00,9,11,10,12),
@@ -50,6 +56,7 @@ if options.eastern:
     row_digest="afb80ffc04550d02f050120a13cf3a5b496a65d613aa056f9424956eb69b2b08"
     stencil_digest="9d2f1131e73f0b0eb61734ec5c75d987d87cb5e17317a8ba351f2f4b7865ded5"
     pressure_digest="4a555775cd90291b3350727a87d5c0427a02f4a1012e5fd89c57b26a12553c4d"
+    expand_digest="c6176581ca86a6b255b002c03866b00f74521e70e420282679c3b71cd1ddf1ee"
     field_loops={
         "d79c8becceea35fef2e79f7b00c6e91931d94625f9fe5e8fe7891cded9cacfe2": ("divergence",0x67de00,16,17,18,1),
         "88b2ca0ec09bdc2f02c3e2dee7942d7cc74fb2677d5ac80332a9f5ada13a3615": ("smooth",0x65dd00,9,11,10,12),
@@ -103,8 +110,9 @@ def local_loop(m):
                       "                tp_r23=spu_a(tp_r23,spu_il(4032));",
                       "                tp_r24=spu_ai(tp_r24,-252);",
                       "            }"])
-    stencil=digest==stencil_digest
-    if stencil:
+    fixture=None
+    if digest==stencil_digest:
+        fixture="stencil"
         if job_addr!=0x679a80 or reads!={str(r) for r in range(18,26)}:
             raise ValueError('Review grid stencil state')
         lines.extend(["            if(tp_grid_stencil(ctx->ls,tp_r18._u32[0],tp_r19._u32[0],tp_r20._u32[0],tp_r21,tp_r22,tp_r23,tp_r24,tp_r25)) {",
@@ -112,8 +120,8 @@ def local_loop(m):
                       "                tp_r19=spu_ai(tp_r19,-254);",
                       "                tp_r20=spu_a(tp_r20,spu_il(4064));",
                       "            }"])
-    pressure=digest==pressure_digest
-    if pressure:
+    if digest==pressure_digest:
+        fixture="pressure"
         if job_addr!=0x683180 or reads!={str(i) for i in range(15,24)}:
             raise ValueError("Review the second grid stencil")
         lines.extend(["            if(tp_grid_pressure(ctx->ls,tp_r15._u32[0],tp_r16._u32[0],tp_r17._u32[0],tp_r18._u32[0],tp_r19,tp_r20,tp_r21,tp_r22,tp_r23)) {",
@@ -122,9 +130,21 @@ def local_loop(m):
                       "                tp_r17=spu_ai(tp_r17,-254);",
                       "                tp_r18=spu_a(tp_r18,spu_il(4064));",
                       "            }"])
+    if digest==expand_digest:
+        fixture="expand"
+        if job_addr!=0x663f00 or reads!={"21","22","23","24"}:
+            raise ValueError("Review grid unpack inputs")
+        table=0xc10 if options.eastern else 0xc00
+        lines.extend([f"            if(tp_grid_expand(ctx->ls,tp_r21._u32[0],tp_r22._u32[0],tp_r23._u32[0],tp_r24._u32[0],{table:#x})) {{",
+                      "                tp_r21=spu_a(tp_r21,spu_il(4032));",
+                      "                tp_r22=spu_ai(tp_r22,-63);",
+                      "                tp_r23=spu_a(tp_r23,spu_il(2016));",
+                      "                tp_r24=spu_a(tp_r24,spu_il(2016));",
+                      "            }"])
     field=field_loops.get(digest)
     if field:
         which,image,src,dst,count,extra=field
+        fixture=which
         if job_addr!=image or reads!={str(r) for r in (src,dst,count,extra)}:
             raise ValueError(f"Review {which} grid inputs")
         arg=f"tp_r{extra}" + ("._u32[0]" if which=="divergence" else "")
@@ -135,6 +155,7 @@ def local_loop(m):
                       "            }"])
     variant=advection.get(digest)
     if variant:
+        fixture="advect"
         which, first, image = variant
         if job_addr!=image or reads!={str(i) for i in range(first,first+6)}:
             raise ValueError('Review grid data dependencies')
@@ -167,13 +188,13 @@ def local_loop(m):
     for r in sorted(writes,key=int):
         lines.append(f"            ctx->gpr[{r}] = tp_r{r};")
     lines.extend(["        } else {",m[0],"        }"])
-    if variant or stencil or pressure or field:
+    if fixture:
         candidate='\n'.join(lines)
-        baseline=re.sub(r'            if\(tp_grid_(?:advect|stencil|pressure|smooth|divergence)[\s\S]*?\n            \}', '', candidate, count=1)
+        baseline=re.sub(r'            if\(tp_grid_'+fixture+r'\([\s\S]*?\n            \}', '', candidate, count=1)
         if baseline==candidate:
             raise ValueError('Missing grid fixture')
-        if stencil or pressure or field:
-            which=field[0] if field else 'stencil' if stencil else 'pressure'
+        if not variant:
+            which=fixture
             dest=out/f'test_{which}.inc'
             candidate=candidate.replace(f'tp_grid_{which}(ctx->ls',f'test_{which}(ctx->ls')
             candidate=candidate.replace('tp_store(ctx->ls,','test_stencil_store(ctx->ls,')
@@ -309,7 +330,7 @@ def track_grid(code,folder):
     if "spu_ls_write" in code or "tp_store(" in code or "MFC_Cmd" in code:
         raise ValueError("Untracked grid write in "+folder)
     for line in code.splitlines():
-        if "ctx->ls" in line and not any(op+"(ctx->ls," in line for op in ("tp_checked_store","tp_load","tp_row_prefix","tp_grid_advect","tp_grid_stencil","tp_grid_pressure","tp_grid_divergence","tp_grid_smooth")):
+        if "ctx->ls" in line and not any(op+"(ctx->ls," in line for op in checked_ls):
             raise ValueError("Untracked grid access in "+folder)
     return code.replace('#include "grid_math.h"', '#include "grid_math.h"\n#include "grid_writes.h"')
 
@@ -373,18 +394,14 @@ for name,pos in json.loads((here / "jobs.json").read_text()).items():
             code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_div.h"\n#include "grid_cell.h"')
             import grid_interior
             code=grid_interior.prepare(source,code,folder,out)
-        if "tp_grid_pressure(" in code:
-            code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_pressure.h"')
-        if "tp_grid_divergence(" in code or "tp_grid_smooth(" in code:
-            code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_fields.h"')
-        if addr==0x679a80:
-            if code.count("tp_grid_stencil(")!=1:
-                raise ValueError("Review the 0x679a80 grid stencil before enabling")
-            code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_stencil.h"')
+        if addr==0x679a80 and code.count("tp_grid_stencil(")!=1:
+            raise ValueError("Review the 0x679a80 grid stencil before enabling")
         if addr in {image for _,_,image in advection.values()}:
             if code.count("tp_grid_advect(")!=1:
                 raise ValueError(f"Unexpected grid loop in {addr:x}")
-            code=code.replace('#include "grid_writes.h"', '#include "grid_writes.h"\n#include "grid_advect.h"')
+        for prefix,header in grid_headers.items():
+            if f"tp_grid_{prefix}(" in code:
+                code=code.replace('#include "grid_writes.h"', f'#include "grid_writes.h"\n#include "grid_{header}.h"')
         seen.add(addr)
     if 'tp_begin_rz();' not in code:
         continue
