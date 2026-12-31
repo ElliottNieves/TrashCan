@@ -97,10 +97,16 @@ if(tp_pose_on){
        tp_render_skin(tp_history_index,mat.offset,sf.zeta_offset,g_ld_current_pso.vp_hash,
          vertex_data,uploaded_vertices,vertex_stride,
          ld_vertex_compact_payload()?used_layout.slot_by_attr[8]:8,
-         tp_pose_upload+tp_pose_vb,
+         tp_pose_scratch+(quarters?tp_pose_vb:0),
          prim==PRIM_TRIANGLES && dc.refs_remapped && n_tri<=dc.n_source_refs ?
              dc.ref_remap.occurrence_to_unique : NULL,
          prim==PRIM_TRIANGLES && !tp_kinshi_count ? n_tri : 0)){
+        /* A matched mesh patches XYZ after copying all vertex attributes.
+         * Some passes also read the patched positions for the colour pass.
+         * Do that in ordinary cached RAM. Send only the finished, contiguous
+         * vertices to the write-combined upload heap. The multi-view path
+         * already consumes the scratch range in quarter_draw.inc. */
+        if(!quarters)memcpy(tp_pose_upload+tp_pose_vb,tp_pose_scratch,(size_t)draw_vb_bytes);
         D3D12_VERTEX_BUFFER_VIEW skin=vbv;
         skin.BufferLocation=tp_bases.vb+VERT_BUFFER_SIZE+tp_pose_vb;
         if(packet)packet->vertex=skin;

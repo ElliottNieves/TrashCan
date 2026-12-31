@@ -222,7 +222,9 @@ static __declspec(noinline) int tp_skin_vertices(u32 index,u32 tex,u32 z,
             if(p->depth!=z || p->material!=tex || p->uv[0]!=v->uv[0] || p->uv[1]!=v->uv[1])continue;
             float d=0;
             for(int a=0;a<3;a++){float e=v->p[a]-p->p[a];d+=e*e;}
-            if(d<best){best=d;hit=p;}
+            /* Distances are squared and only strict improvements replace
+             * the first match. A zero cannot be beaten by an older link. */
+            if(d<best){best=d;hit=p;if(!d)break;}
         }
         if(hit)pairs++;
         for(int a=0;a<3;a++){
