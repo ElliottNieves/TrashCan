@@ -121,6 +121,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/pose_batch.cmake")
 tp_edit("    const u32 vtex_mask = vertex_texture_mask();\n    u32 vtex_slots[SRV_TABLE_SIZE];"
         "#include \"${CMAKE_CURRENT_LIST_DIR}/pass_trace.inc\"\n    const u32 vtex_mask = vertex_texture_mask();\n    u32 vtex_slots[SRV_TABLE_SIZE];")
 include("${CMAKE_CURRENT_LIST_DIR}/artpack.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/texture_decode.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/liquid_lines.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/draw_descriptors.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/index_reuse.cmake")
