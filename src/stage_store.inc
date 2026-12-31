@@ -22,10 +22,23 @@ static __declspec(thread) unsigned tp_clear_checked;
 // Only the caller-owned static slot returned by tp_prepare_store is
 // eligible. The full 256 KiB remains visible after publication. Never
 // read an uninitialized fallback context or infer cleanliness by range.
-#ifdef TP_SSE_STORE
-static void tp_clear_stage_tail(uint8_t *tail,unsigned size){
-    memset(tail,0,size);
+__attribute__((target("sse4.1")))
+static inline void tp_sse_clear_tail(uint8_t *tail,unsigned size){
+    unsigned pos=0;
+    for(;pos+2048<=size;pos+=2048){
+        __m128i bits[4]={0};
+        for(unsigned j=0;j<2048;j+=64)
+            for(unsigned k=0;k<4;k++)
+                bits[k]=_mm_or_si128(bits[k],
+                    _mm_loadu_si128((const __m128i_u*)(tail+pos+j+16*k)));
+        const __m128i seen=_mm_or_si128(_mm_or_si128(bits[0],bits[1]),
+                                         _mm_or_si128(bits[2],bits[3]));
+        if(!_mm_testz_si128(seen,seen))memset(tail+pos,0,2048);
+    }
+    if(pos<size)memset(tail+pos,0,size-pos);
 }
+#ifdef TP_SSE_STORE
+#define tp_clear_stage_tail tp_sse_clear_tail
 #else
 __attribute__((target("avx2")))
 static void tp_clear_stage_tail(uint8_t *tail,unsigned size){
@@ -69,7 +82,7 @@ static tp_stage_input tp_reset_prepared(spu_context *ctx,unsigned n_cache,int wa
     if(input.deferred)
         memset(ctx->ls_store+TP_STAGE_IMAGE_BYTES,0,TP_STAGE_INPUT-TP_STAGE_IMAGE_BYTES);
 #ifdef TP_CPU_DISPATCH
-    if(!tp_fast_cpu)memset(ctx->ls_store+first,0,SPU_LS_SIZE-first);
+    if(!tp_fast_cpu)tp_sse_clear_tail(ctx->ls_store+first,SPU_LS_SIZE-first);
     else
 #endif
     tp_clear_stage_tail(ctx->ls_store+first,SPU_LS_SIZE-first);
@@ -136,10 +149,8 @@ int tp_prepare_store(const uint8_t *image,unsigned size){
     uint8_t *dst=tp_stores[slot].ctx.ls_store;
     int matched;
 #ifdef TP_CPU_DISPATCH
-    if(!tp_fast_cpu){
-        memcpy(dst,image,TP_STAGE_IMAGE_BYTES);
-        matched=!memcmp(dst,known->data,TP_STAGE_IMAGE_BYTES);
-    }else
+    if(!tp_fast_cpu)matched=tp_sse_image(dst,image,known->data);
+    else
 #endif
     matched=tp_hk_image_equal(dst,image,known->data);
     if(!matched){
