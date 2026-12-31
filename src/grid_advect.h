@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "grid_advect_fast.h"
+#ifdef TP_GRID_LOW
+#include "grid_blank.h"
+#endif
 static inline u128 tp_grid_broadcast(u128 v,unsigned i){
     return spu_splat_u32(v._u32[i]);
 }
@@ -25,7 +28,18 @@ static inline int tp_grid_advect(uint8_t *ls,unsigned base,unsigned count,unsign
     const u128 factor=spu_splat_u32(variant==0?0x3f6b851eu:variant==1?0x3f7eb851u:0x3f7ae147u);
     int fast=tp_advect_fast_enabled();
     unsigned old=tp_begin_rz();
-    unsigned start=fast?tp_advect_prefix(ls,base,dst,velocity,tp_ps(mul),tp_ps(factor),variant):0;
+    unsigned start=0;
+#ifdef TP_GRID_LOW
+    // Private scratch has no observers during this loop. The entire range
+    // must be below the descriptor so its last store marks the high water
+    // exactly as the 255 separate stores would. Keep the lifted final cell.
+    if(fast && tp_private_job && variant<2 && dst<=TP_GRID_TAIL-255*16 &&
+       tp_blank_row(ls,base,dst,velocity)){
+        tp_grid_mark(dst+254*16);
+        start=255*16;
+    }else
+#endif
+    if(fast)start=tp_advect_prefix(ls,base,dst,velocity,tp_ps(mul),tp_ps(factor),variant);
     for(unsigned off=start;off<255*16;off+=16){
         u128 vel=tp_load(ls,velocity+off);
         u128 u=tp_fm(vel,mul);
