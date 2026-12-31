@@ -18,6 +18,7 @@ CHECK = r"""
 #include "grid_pressure.h"
 #include "grid_fields.h"
 #include "grid_expand.h"
+#include "grid_row.h"
 #include <assert.h>
 
 __declspec(thread) int tp_private_job, tp_edge_simd, tp_grid_state;
@@ -48,6 +49,8 @@ static void test_store(spu_context *ctx,unsigned addr,u128 value){
 #include "test_smooth.inc"
 #include "test_divergence.inc"
 #include "test_expand.inc"
+static unsigned prefix_count;
+#include "test_row.inc"
 static uint32_t word(void){
     static uint32_t state=18347;
     state^=state<<13;
@@ -56,7 +59,7 @@ static uint32_t word(void){
     return state;
 }
 int main(void){
-    static spu_context ref, fast;
+    static spu_context ref, fast, previous;
     const unsigned src=0x5000;
     spu_context_init(&ref,0);
     g_spu_ls_rdiag=g_spu_ls_wdiag=0;
@@ -146,16 +149,65 @@ int main(void){
         assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
     }
     assert(expanded==158);
+    for(unsigned trial=0;trial<128;trial++){
+        const unsigned a=0x6000,b=0x2000,dst=0x9000;
+        for(unsigned j=0xf00;j<dst;j+=4){
+            unsigned exponent=trial&1 ? word()%147 : 110+word()%20;
+            spu_ls_write32(&ref,j,(word()&0x807fffff)|(exponent<<23));
+        }
+        if(trial&2)spu_ls_write32(&ref,a+16*(2*trial%252),0xff800001);
+        ref.gpr[1]._u32[0]=0xb3e0;
+        ref.gpr[21]._u32[0]=a;
+        ref.gpr[22]._u32[0]=b;
+        ref.gpr[23]._u32[0]=dst;
+        ref.gpr[24]=spu_il(255);
+        spu_ls_write32(&ref,TP_ROW_CONSTANT,trial&4 ? 0x40400000 : 0x40500000);
+        spu_ls_write32(&ref,TP_ROW_CONSTANT+4,0);
+        // The packed output of an earlier test can overlap the second
+        // double in this table. Exercise the high-exponent case explicitly.
+        spu_ls_write32(&ref,TP_ROW_CONSTANT+8,trial&8 ? 0x7f800000 : 0);
+        spu_ls_write32(&ref,TP_ROW_CONSTANT+12,0);
+        fast=ref;fast.ls=fast.ls_store;
+        previous=ref;previous.ls=previous.ls_store;
+        unsigned env=_mm_getcsr();
+        tp_control(&ref);
+        // The raw control exposes host exception flags from each scalar
+        // operation. The shipping row helper scopes them, except for the
+        // lifted tail. Check all guest bytes against the raw control and
+        // all host flags against the previous row helper.
+        _mm_setcsr(env);
+#ifdef TP_SSE_GRID
+        tp_row_sse_mode=0;
+#else
+        tp_row_wide_mode=0;
+#endif
+        tp_candidate(&previous);
+        unsigned expected=_mm_getcsr();
+        assert((expected&~63u)==(env&~63u));
+        _mm_setcsr(env);
+#ifdef TP_SSE_GRID
+        tp_row_sse_mode=1;
+#else
+        tp_row_wide_mode=1;
+#endif
+        tp_candidate(&fast);
+        assert(_mm_getcsr()==expected && !memcmp(ref.gpr,fast.gpr,sizeof ref.gpr));
+        _mm_setcsr(env);
+        assert(!memcmp(ref.ls,fast.ls,SPU_LS_SIZE));
+    }
+    assert(prefix_count==128);
 }
 """
 
 
 @unittest.skipUnless(CC.is_file() and all((FIXTURES/f"test_{job}.inc").is_file()
-                     for job in ("stencil", "pressure", "smooth", "divergence", "expand")),
+                     for job in ("stencil", "pressure", "smooth", "divergence", "expand", "row")),
                      "Requires local SPU translation fixtures")
 class Stencil(unittest.TestCase):
     def test_registers_storage_and_rounding(self):
         variants = [["-msse4.1", "-DTP_SSE_GRID"]]
+        eastern = "test_load(ctx, 0xC30)" in (FIXTURES/"test_row.inc").read_text(encoding="utf-8")
+        constants = ["-DTP_ROW_CONSTANT=0xc30"] if eastern else []
         if os.environ.get("TP_TEST_AVX2") == "1":
             variants.append(["-mavx2", "-mfma"])
         with tempfile.TemporaryDirectory() as temp:
@@ -165,7 +217,7 @@ class Stencil(unittest.TestCase):
             for flags in variants:
                 with self.subTest(flags=flags):
                     subprocess.run([CC, "-O2", "-fms-extensions", "-ffp-model=strict",
-                                    "-ffp-contract=off", "-fno-strict-aliasing", "-fwrapv", *flags,
+                                    "-ffp-contract=off", "-fno-strict-aliasing", "-fwrapv", *flags, *constants,
                                     "-I", ROOT/"src", "-I", FIXTURES,
                                     "-I", ROOT/"ps3recomp/runtime/spu", "-I", ROOT/"ps3recomp/include",
                                     source, "-o", exe], check=True)
