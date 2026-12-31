@@ -5,16 +5,18 @@ struct LiveOverlay {
     ULONG_PTR gdiplus=0;
     ComPtr<Tex> image,upload;
     std::unique_ptr<BYTE[]> canvas;
+    OverlayFonts fonts;
     BYTE *mapped=nullptr;
     bool available=false,dirty=true,announced=false;
     unsigned version=0,lastID=0,samples=0,sources=0;
     Tick start=0,previous=0,largest=0;
     double fps=0,sourceFps=0,peak=0;
-    int paintedWidth=0,paintedHeight=0;
+    int paintedWidth=0,paintedHeight=0,paintedPage=-1,paintedRow=-1;
     static constexpr unsigned pitch=tp_live::panelW*4;
     ~LiveOverlay(){
         if(available)tp_live::state().ready=false;
         if(mapped)upload->Unmap(0,nullptr);
+        fonts=OverlayFonts{};
         if(gdiplus)Gdiplus::GdiplusShutdown(gdiplus);
     }
     bool init(ID3D12Device *dev,IDXGISwapChain3 *swap,unsigned w,unsigned h,int cap,bool tearing,unsigned sceneHeight){
@@ -36,6 +38,12 @@ struct LiveOverlay {
         D3D12_RANGE empty{};
         if(FAILED(upload->Map(0,&empty,reinterpret_cast<void**>(&mapped))))return false;
         canvas=std::make_unique<BYTE[]>(pitch*panelH);
+        // Pay the first font lookup and rasterizer startup before play.
+        {
+            Gdiplus::Bitmap bitmap(313,70,pitch,PixelFormat32bppPARGB,canvas.get());
+            Gdiplus::Graphics graphics(&bitmap);
+            OverlayArt{graphics,fonts,-1,-1,-1}.paint(313,70,false,0,0,0,false);
+        }
         dev->CreateShaderResourceView(image.Get(),nullptr,pass.inputs->GetCPUDescriptorHandleForHeapStart());
         auto &s=state();
         s.rate=std::min(cap,s.launchRate);s.maxRate=cap;s.vrrSupport=tearing;s.vrr=tearing && option("TP_VRR");
@@ -76,16 +84,21 @@ struct LiveOverlay {
         const bool menu=s.open;
         const int mode=s.counter;
         if(!menu && !mode)return;
-        int w=menu?panelW:mode==1?313:644,h=menu?panelHeight(s.page):70;
         const unsigned rev=s.revision.load();
-        const bool update=dirty || rev!=version || paintedWidth!=w || paintedHeight!=h;
+        const int page=menu?s.page.load():-1;
+        const int row=menu?std::clamp(s.row.load(),0,rows(page)):-1;
+        int w=menu?panelW:mode==1?313:644,h=menu?panelHeight(page):70;
+        const bool same=rev==version && paintedWidth==w && paintedHeight==h && page==paintedPage;
+        const bool update=dirty || !same || paintedRow!=row;
         if(update){
-            const bool statsOnly=menu && rev==version && paintedWidth==w && paintedHeight==h;
-            const int first=statsOnly?84:0,rows=statsOnly?52:h;
+            const bool partial=menu && same;
+            const bool statsOnly=partial && paintedRow==row;
+            const int first=partial?84:0,rows=statsOnly?52:partial?rowTop(visible(page))+119-first:h;
             {
                 Gdiplus::Bitmap bitmap(w,h,pitch,PixelFormat32bppPARGB,canvas.get());
                 Gdiplus::Graphics graphics(&bitmap);
-                OverlayArt painter{graphics};painter.paint(w,h,menu,fps,sourceFps,peak,statsOnly);
+                OverlayArt painter{graphics,fonts,page,row,partial?paintedRow:-1};
+                painter.paint(w,h,menu,fps,sourceFps,peak,statsOnly);
             }
             for(int y=0;y<rows;y++)std::memcpy(mapped+y*pitch,canvas.get()+(first+y)*pitch,w*4);
             D3D12_TEXTURE_COPY_LOCATION dst{},src{};
@@ -96,6 +109,7 @@ struct LiveOverlay {
             list->CopyTextureRegion(&dst,0,first,0,&src,nullptr);
             transition(list,image.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             dirty=false;version=rev;paintedWidth=w;paintedHeight=h;
+            paintedPage=page;paintedRow=row;
         }else transition(list,image.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         const float width=c.w,height=c.h;
         const float margin=std::min(width,height)*.026f;

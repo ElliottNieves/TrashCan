@@ -1,8 +1,20 @@
 #pragma once
 // CPU rasterisation only when text changes. Premultiplied BGRA is uploaded
 // to a private texture, never to the guest's render targets.
+struct OverlayFonts {
+    // Owned by the presentation thread and destroyed before GDI+ shutdown.
+    std::map<unsigned,std::unique_ptr<Gdiplus::Font>> fonts[2];
+    Gdiplus::Font *get(unsigned size,bool bold){
+        auto &slot=fonts[bold][size];
+        if(!slot)slot=std::make_unique<Gdiplus::Font>(L"Segoe UI",float(size),
+            bold?Gdiplus::FontStyleBold:Gdiplus::FontStyleRegular,Gdiplus::UnitPixel);
+        return slot.get();
+    }
+};
 struct OverlayArt {
     Gdiplus::Graphics &g;
+    OverlayFonts &fonts;
+    int page,picked,previous;
     using Color=Gdiplus::Color;
     static constexpr unsigned white=0xfff4f7fc,blue=0xff87cbff,dim=0xffa9b7ca,
           amber=0xffffba4b,base=0xf7101825,green=0xff73e4bc;
@@ -15,15 +27,25 @@ struct OverlayArt {
         path.AddArc(x+w-d,y+h-d,d,d,0,90);path.AddArc(x,y+h-d,d,d,90,90);
         path.CloseFigure();g.FillPath(&brush,&path);
     }
-    void label(const wchar_t *str,float x,float y,float w,float h,float size,unsigned color,
+    void label(const wchar_t *str,float x,float y,float w,float h,unsigned size,unsigned color,
                bool bold=false,int align=0){
-        Gdiplus::Font font(L"Segoe UI",size,bold?Gdiplus::FontStyleBold:Gdiplus::FontStyleRegular,Gdiplus::UnitPixel);
+        auto font=fonts.get(size,bold);
         Gdiplus::StringFormat format;
         format.SetAlignment(align==1?Gdiplus::StringAlignmentCenter:align==2?Gdiplus::StringAlignmentFar:Gdiplus::StringAlignmentNear);
         format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
         format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
         Gdiplus::SolidBrush brush{Color(color)};
-        g.DrawString(str,-1,&font,Gdiplus::RectF(x,y,w,h),&format,&brush);
+        g.DrawString(str,-1,font,Gdiplus::RectF(x,y,w,h),&format,&brush);
+    }
+    // Inside the rounded border the background consists of two translucent
+    // layers. Rebuild both so text never accumulates over the old selection.
+    void background(int x,int y,int w,int h){
+        g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+        g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+        block(x,y,w,h,0,0xe25f666d);
+        g.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+        block(x,y,w,h,0,0xf50e1319);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     }
     void paint(int width,int height,bool menu,double fps,double source,double worst,bool statsOnly){
         using namespace tp_live;
@@ -38,15 +60,11 @@ struct OverlayArt {
         }
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        if(statsOnly){
-            // Refresh only the metrics, never the entire menu at 2 Hz.
-            g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
-            block(20,84,664,52,0,0xf50e1319);
-            g.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+        if(statsOnly || previous>=0){
+            background(20,84,664,52);
             label(signals,34,86,636,45,23,green,true);
-            return;
-        }
-        g.Clear(Color(0));
+            if(statsOnly)return;
+        }else g.Clear(Color(0));
         auto &p=tp_controls::profile();
         wchar_t hot[24];tp_controls::keyName(p.hotkey,hot);
         if(!menu){
@@ -58,36 +76,37 @@ struct OverlayArt {
             label(hot,width-97,17,80,36,wcslen(hot)>6?15:19,blue,true,1);
             return;
         }
-        const int page=s.page,n=rows(page),current=s.row;
-        const int picked=current<=n?current:0;
+        const int n=rows(page);
         const bool remap=binding(page);
         constexpr unsigned shell=0xf50e1319,rail=0xff303842,muted=0xffabb6c0;
-        block(1,1,width-2,height-2,19,0xe25f666d);
-        block(3,3,width-6,height-6,17,shell);
-        if(remap){
-            label(L"\u2039  Controls",32,13,154,57,23,amber,true);
-            label(page==Buttons?L"Controller buttons":L"Keyboard",195,13,395,57,28,white,true);
-        }else{
-            label(L"Settings",31,13,300,57,32,white,true);
-            if(s.outputWidth)swprintf_s(info,L"%d × %d",s.outputWidth.load(),s.outputHeight.load());
-            else swprintf_s(info,L"%dp",s.height.load());
-            label(info,350,13,236,58,21,muted,false,2);
-        }
-        block(615,19,57,47,8,rail);
-        label(L"\u00d7",615,14,57,52,31,white,false,1);
-        block(32,78,640,2,0,rail);
-        label(signals,34,86,636,45,23,green,true);
-        const wchar_t *tabs[]={L"Display",L"Controls",L"Cheats"};
-        for(int t=0;t<3;t++){
-            int x=28+216*t;bool active=t==group(page);
-            if(active){
-                // Fit the accent to the label. The full column stays clickable.
-                constexpr int underline[]={92,104,84};
-                int w=underline[t],left=x+(216-w)/2;
-                block(left-15,145,w+30,56,10,0xff332d25);
-                block(left,197,w,4,2,amber);
+        if(previous<0){
+            block(1,1,width-2,height-2,19,0xe25f666d);
+            block(3,3,width-6,height-6,17,shell);
+            if(remap){
+                label(L"\u2039  Controls",32,13,154,57,23,amber,true);
+                label(page==Buttons?L"Controller buttons":L"Keyboard",195,13,395,57,28,white,true);
+            }else{
+                label(L"Settings",31,13,300,57,32,white,true);
+                if(s.outputWidth)swprintf_s(info,L"%d × %d",s.outputWidth.load(),s.outputHeight.load());
+                else swprintf_s(info,L"%dp",s.height.load());
+                label(info,350,13,236,58,21,muted,false,2);
             }
-            label(tabs[t],x,143,216,56,23,active?0xfffff2d9:dim,true,1);
+            block(615,19,57,47,8,rail);
+            label(L"\u00d7",615,14,57,52,31,white,false,1);
+            block(32,78,640,2,0,rail);
+            label(signals,34,86,636,45,23,green,true);
+            const wchar_t *tabs[]={L"Display",L"Controls",L"Cheats"};
+            for(int t=0;t<3;t++){
+                int x=28+216*t;bool active=t==group(page);
+                if(active){
+                    // Fit the accent to the label. The full column stays clickable.
+                    constexpr int underline[]={92,104,84};
+                    int w=underline[t],left=x+(216-w)/2;
+                    block(left-15,145,w+30,56,10,0xff332d25);
+                    block(left,197,w,4,2,amber);
+                }
+                label(tabs[t],x,143,216,56,23,active?0xfffff2d9:dim,true,1);
+            }
         }
         const int entry=s.rateEntry,cap=s.maxRate;
         if(entry>=0)swprintf_s(limit,L"%d_",entry);
@@ -133,7 +152,9 @@ struct OverlayArt {
             L"Decomposition balls work as if they are always underwater.",L"Protect Mottainai objects from destruction.",
             L"Helpers can grab Mottainai at any height in the bin.",L"Restore defaults for this section only."};
         for(int i=0;i<n;i++){
+            if(previous>=0 && i!=previous && i!=picked)continue;
             int r=action(page,i),x=remap&&i>=8?356:24,y=rowTop(remap?i%8:i),w=remap?324:656;
+            if(previous>=0)background(x-2,y-1,w+4,62);
             bool chosen=i==picked,available=usable(r);
             if(chosen)block(x,y,w,58,8,amber);
             else if(i%8<7)block(x+10,y+59,w-20,1,0,rail);
@@ -155,6 +176,7 @@ struct OverlayArt {
             }
         }
         const int y=220+visible(page)*62;
+        if(previous>=0)background(20,y-1,664,120);
         block(24,y,656,58,8,picked==n?amber:0xff202730);
         label(names[Reset],24,y,656,56,22,picked==n?0xff14181d:muted,true,1);
         auto hint=picked==n?help[Reset]:remap?L"Choose an action. Existing assignments swap places.":help[action(page,picked)];
@@ -168,6 +190,7 @@ struct OverlayArt {
         if(s.capture)hint=s.invalid?L"Key unavailable. Try another key or press Esc.":
             page==Buttons?L"Press a controller button or trigger. Esc cancels.":L"Press a new key. Esc cancels.";
         label(hint,33,y+68,638,43,21,s.capture?amber:white);
+        if(previous>=0)return;
         block(32,y+125,640,2,0,rail);
         const int style=s.owner?p.style2.load():p.style.load();
         const bool swap=s.owner?p.swap2.load():p.swap.load();

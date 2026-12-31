@@ -80,6 +80,13 @@ inline void selectPage(int page,int i=0){
     auto &s=state();
     s.row=i;s.page=page;s.capture=false;s.invalid=false;s.rateEntry=-1;++s.revision;
 }
+// Moving the highlight alone changes two rows and the hint. Closing an
+// in-progress rate edit also changes its value, so redraw the whole page.
+inline void selectRow(int row){
+    auto &s=state();
+    s.row=row;
+    if(s.rateEntry.exchange(-1)>=0)++s.revision;
+}
 inline void resetSection(HWND w,int page){
     auto &s=state();auto &p=tp_controls::profile();
     const int oldKey=p.hotkey;
@@ -195,7 +202,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         int local=(y-220)/62;
         if(x>=26 && x<=panelW-26 && y>=220 && local<=visible(page) && (y-220)%62<59){
             int pick=local==visible(page)?n:local+(binding(page)&&x>=352?8:0);
-            if(i!=pick){s.rateEntry=-1;s.row=pick;++s.revision;}
+            if(i!=pick)selectRow(pick);
             if(click)change(w,x>=399 && x<489?-1:1,true);
         }
         return true;
@@ -258,7 +265,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         if(binding(page))selectPage(Controls,page==Buttons?PadMap-Shortcut:KeyMap-Shortcut);
         else toggle();
     }else if(key==VK_UP || key==VK_DOWN){
-        s.rateEntry=-1;s.row=(i+(key==VK_UP?-1:1)+n+1)%(n+1);++s.revision;
+        selectRow((i+(key==VK_UP?-1:1)+n+1)%(n+1));
     }else if(key==VK_RIGHT || key==VK_RETURN || key==VK_SPACE || key==VK_LEFT)
         change(w,key==VK_LEFT?-1:1,key==VK_RETURN || key==VK_SPACE);
     return true;
