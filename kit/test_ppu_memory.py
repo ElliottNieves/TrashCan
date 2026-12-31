@@ -42,6 +42,8 @@ class MemoryHooks(unittest.TestCase):
                             continue
                         found += 1
                         self.assertEqual(changed.count(marker), 1)
+                        if hook is ppu_fill:
+                            self.assertEqual(changed.count("tp_name_word_equal:"), 1)
                         self.assertEqual(hook.transform(changed, header), changed)
                         self.assertEqual(hook.transform(source, altered), source)
                         altered_code = re.sub(r"^void func_([A-F0-9]+)\(ppu_context\* ctx\) \{$",

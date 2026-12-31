@@ -1,4 +1,4 @@
-"""Hoist invariant checks in the PPU's aligned memory fill.
+"""Hoist invariant checks in the PPU's aligned fill and name comparison.
 
 Only the address range, alignment and byte order are common to the entire
 block. Every individual store must recheck watch flags and reservations.
@@ -11,11 +11,17 @@ import sys
 from pathlib import Path
 
 
-FUNCTIONS = {
+FILLS = {
     "0018A640": "bd49490e6cdeca4b39602b9964eb57effc95f4b863ebac5da2b08ccce394f81e",
     "00198500": "805b06a23186b91a98d974b6fe6f5a09d041be4e9c782d2273ba8143e3a01622",
     "00177A78": "cb85c478a6c9ca147c1f657fd246d3929466399f3116815353536b38dd9bbf90",
     "00177C98": "99a616b039bb4eaf91a9d08866543b796d8adb59de433c233e75942682f56a9c",
+}
+NAMES = {
+    "001836A0": "e0c1f8e3948dfa2a011baf68794310112eff2f877b9803f3f9d87834c81f4f55",
+    "00191560": "ea3a748e22812787ddce79b691e0bdbd07d5608812bf6ae0cf92f146647a0aa1",
+    "00170808": "f8885624b08b664be334cc040e789c93fb1d5c848cb3938bef6427546a920fcc",
+    "00170A28": "7ed0954ff686ffd179dade63a151eb93a73c594817a78e5bc60c85c32d96b97a",
 }
 HEADER = "b6c459578d329da8790f3e4bf03fa61dba4e2f25bb0eaf7a9bcd4a5379ce2933"
 
@@ -29,11 +35,65 @@ def transform(source, header):
                        header, re.DOTALL | re.MULTILINE)
     if not memory or digest(memory[0]) != HEADER:
         return source
-    pattern = r"^void func_(" + "|".join(FUNCTIONS) + r")\(ppu_context\* ctx\) \{.*?^\}"
-    for match in re.finditer(pattern, source, re.DOTALL | re.MULTILINE):
-        if digest(match[0]) == FUNCTIONS[match[1]]:
-            return source[:match.start()] + expand(match[0], memory[0]) + source[match.end():]
-    return source
+    known = {**FILLS, **NAMES}
+    pattern = r"^void func_(" + "|".join(known) + r")\(ppu_context\* ctx\) \{.*?^\}"
+    def replace(match):
+        if digest(match[0]) != known[match[1]]:
+            return match[0]
+        if match[1] in NAMES:
+            return compare_names(match[0])
+        return expand(match[0], memory[0])
+    return re.sub(pattern, replace, source, flags=re.DOTALL | re.MULTILINE)
+
+
+def compare_names(body):
+    # Almost all first-stage object names use the aligned 32-bit path.
+    # Keep the original atomic word and byte reads, including their order.
+    # No string or pointer survives a call. All other alignments, hooks
+    # and special poll addresses still follow the normal translation.
+    lines = body.splitlines()
+    next_byte = lines[39].removesuffix(":")
+    lines[67] = "tp_name_word_equal:\n" + lines[67]
+    lines[2:2] = [r"""
+#ifndef PPU_NO_INLINE_LOADS
+    {
+        const uint64_t a=ctx->gpr[3],b=ctx->gpr[4];
+        if(__builtin_expect(((a|b)&7)==4 &&
+            vm_mm_ok(&_mm,uint32_t(a),4) && vm_mm_ok(&_mm,uint32_t(b),4) &&
+            uint32_t(a)!=_mm.poll && uint32_t(b)!=_mm.poll,1)){
+            ctx->gpr[11]=a|b;
+            uint32_t x=vm_read32(a);
+            uint32_t y=vm_read32(b);
+            const unsigned so=(ctx->xer>>31)&1;
+            if(__builtin_expect(x==y,0)){
+                ctx->gpr[0]=x;ctx->gpr[9]=y;
+                ctx->cr=(ctx->cr&~15u)|2u|so;
+                goto tp_name_word_equal;
+            }
+            for(unsigned i=0;i!=4;i++){
+                x=vm_read8(a+i);
+                y=vm_read8(b+i);
+                if(x!=y || !x || i==3){
+                    ctx->gpr[0]=x;ctx->gpr[9]=y;
+                    ctx->gpr[4]=b+i;
+                    unsigned cr=(ctx->cr&~15u)|so|(x==y?2:x<y?8:4);
+                    // CR6 records the left zero test only after byte 0.
+                    if(i)cr=(cr&~240u)|((so|(x?4:2))<<4);
+                    ctx->cr=cr;
+                    if(x==y && x){
+                        // Input changed between the word and byte loads.
+                        // Resume the original byte loop at its back edge.
+                        ctx->gpr[3]=a+i;
+                        goto TP_NEXT_BYTE;
+                    }
+                    ctx->gpr[3]=x==y?0:x<y?UINT64_MAX:1;
+                    return;
+                }
+            }
+        }
+    }
+#endif""".replace("TP_NEXT_BYTE", next_byte)]
+    return "\n".join(lines)
 
 
 def expand(body, memory):
