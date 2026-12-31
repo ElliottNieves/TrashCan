@@ -2,10 +2,10 @@
 // queries, object matches, guest frames or GPU upload-heap reads. A cut
 // already rejected by the 60 Hz renderer stays a cut for every pose.
 {
-    const u64 vbStart=g.vb->lpVtbl->GetGPUVirtualAddress(g.vb)+VERT_BUFFER_SIZE;
-    const u64 cbStart=g.cb->lpVtbl->GetGPUVirtualAddress(g.cb)+g.cb_used-CB_BLOCK_ALIGNED;
+    const u64 vbStart=tp_bases.vb+VERT_BUFFER_SIZE;
+    const u64 cbStart=tp_bases.cb+g.cb_used-CB_BLOCK_ALIGNED;
     const u64 fpStart=ld_fp_constants_buffered()?
-        g.ps_cb->lpVtbl->GetGPUVirtualAddress(g.ps_cb)+ps_cb_offset:0;
+        tp_bases.ps_cb+ps_cb_offset:0;
     TP_MIRRORS {
         tp_pose_packet *queued=NULL;
         if(tp_queue_this){

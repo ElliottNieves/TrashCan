@@ -143,6 +143,7 @@ void rsx_live_draw_method(u32 method, u32 arg)
 {]=])
 include("${CMAKE_CURRENT_LIST_DIR}/scene_msaa.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/draw_keys.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/draw_fixed.cmake")
 tp_edit("#define SRV_RING_TABLES  4096" [=[static unsigned tp_srv_count=4096u;
 #define SRV_RING_TABLES tp_srv_count]=])
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tp_video.c" "${src}")

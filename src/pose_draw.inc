@@ -12,9 +12,9 @@ if(tp_pose_on){
         packet->pipeline=pso;
         packet->textures=tp_twin_table(table);
         packet->sampler=stbl;
-        packet->cb=g.cb->lpVtbl->GetGPUVirtualAddress(g.cb)+g.cb_used-CB_BLOCK_ALIGNED;
+        packet->cb=tp_bases.cb+g.cb_used-CB_BLOCK_ALIGNED;
         packet->fp=ld_fp_constants_buffered() ?
-            g.ps_cb->lpVtbl->GetGPUVirtualAddress(g.ps_cb)+ps_cb_offset : 0;
+            tp_bases.ps_cb+ps_cb_offset : 0;
         packet->vertex=vbv;
         packet->index=ibv;
         packet->count=n_tri;
@@ -89,8 +89,8 @@ if(tp_pose_on){
         const u32 off=CB_RING_BYTES+g.cb_used-CB_BLOCK_ALIGNED;
         u8 *b=g.cb_mapped+off;
         tp_cb_upload(b,pso,xf,pose);
-        if(packet)packet->cb=g.cb->lpVtbl->GetGPUVirtualAddress(g.cb)+off;
-        else g.list->lpVtbl->SetGraphicsRootConstantBufferView(g.list,0,g.cb->lpVtbl->GetGPUVirtualAddress(g.cb)+off);
+        if(packet)packet->cb=tp_bases.cb+off;
+        else g.list->lpVtbl->SetGraphicsRootConstantBufferView(g.list,0,tp_bases.cb+off);
     }
     if(tp_skin_enabled && !tp_identity && vertex_stride && tp_pose_vb+draw_vb_bytes<=TP_SKIN_BYTES &&
        (!ld_vertex_compact_payload() || used_layout.slot_by_attr[0]==0) &&
@@ -102,7 +102,7 @@ if(tp_pose_on){
              dc.ref_remap.occurrence_to_unique : NULL,
          prim==PRIM_TRIANGLES && !tp_kinshi_count ? n_tri : 0)){
         D3D12_VERTEX_BUFFER_VIEW skin=vbv;
-        skin.BufferLocation=g.vb->lpVtbl->GetGPUVirtualAddress(g.vb)+VERT_BUFFER_SIZE+tp_pose_vb;
+        skin.BufferLocation=tp_bases.vb+VERT_BUFFER_SIZE+tp_pose_vb;
         if(packet)packet->vertex=skin;
         else g.list->lpVtbl->IASetVertexBuffers(g.list,0,1,&skin);
         tp_pose_vb+=(u32)draw_vb_bytes;
@@ -118,7 +118,7 @@ if(tp_pose_on){
         if(n==(int)tp_kinshi_count){
             memcpy(tp_pose_upload+tp_pose_vb,projected,(size_t)draw_vb_bytes);
             D3D12_VERTEX_BUFFER_VIEW lines=vbv;
-            lines.BufferLocation=g.vb->lpVtbl->GetGPUVirtualAddress(g.vb)+VERT_BUFFER_SIZE+tp_pose_vb;
+            lines.BufferLocation=tp_bases.vb+VERT_BUFFER_SIZE+tp_pose_vb;
             static unsigned kinshi_halves;
             if(!kinshi_halves++)fprintf(stderr,"[tp-kinshi] midpoint frame=%u moving=%d\n",
                                         g_ld_frames,tp_kinshi_moving);
