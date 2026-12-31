@@ -19,14 +19,7 @@ static inline int tp_stencil_unit(const uint8_t *p){
     // edges. A single different bit requires the ordinary weighted loop.
     uint32_t center;
     memcpy(&center,p+0x1020+8,sizeof center);
-    if(center!=0x803f)return 0;
-    const __m128i one=_mm_set1_epi32(0x803f);
-    __m128i diff=_mm_setzero_si128();
-    for(unsigned off=0;off<0x3020;off+=16){
-        __m128i v=_mm_loadu_si128((const __m128i_u*)(p+off));
-        diff=_mm_or_si128(diff,_mm_xor_si128(v,one));
-    }
-    return _mm_extract_epi32(diff,2)==0;
+    return center==0x803f && tp_grid_unit_weights(p,0x3020/16);
 }
 #endif
 

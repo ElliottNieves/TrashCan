@@ -23,6 +23,18 @@ static inline int tp_row_clear_bits(const uint8_t *p,unsigned cells){
     return _mm_testz_si128(bits,bits);
 }
 
+// The third word in each cell is a big-endian weight. Compare every bit
+// against 1.0, including the halo cells required by each caller.
+static inline int tp_grid_unit_weights(const uint8_t *p,unsigned cells){
+    const __m128i one=_mm_set1_epi32(0x803f);
+    __m128i diff=_mm_setzero_si128();
+    for(unsigned j=0;j<cells;j++){
+        __m128i v=_mm_loadu_si128((const __m128i_u*)(p+j*16));
+        diff=_mm_or_si128(diff,_mm_xor_si128(v,one));
+    }
+    return _mm_extract_epi32(diff,2)==0;
+}
+
 // Only for the checked 255-cell prefix with private local storage.
 // With |vx|,|vy| <= 3/8 and the fixed multiplier (-2.304), both coordinates
 // are in (9,11) after adding ten. Each cell can read only [i-1,i+1] on

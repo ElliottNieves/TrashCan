@@ -17,7 +17,7 @@ static void check_grid_boundaries(spu_context *ref,spu_context *fast){
     const unsigned saved=_mm_getcsr();
     tp_interior_mode=tp_grid_div_mode=2;
     tp_grid_cell_mode=tp_private_job=1;
-    for(unsigned trial=0;trial<80;trial++){
+    for(unsigned trial=0;trial<96;trial++){
         spu_context_init(ref,0);
         ref->steps=1;
         for(unsigned i=0;i<128;i++)
@@ -35,7 +35,27 @@ static void check_grid_boundaries(spu_context *ref,spu_context *fast){
         ref->gpr[15]._u32[0]=start;
         ref->gpr[82]._u32[0]=(trial&4)?start+16:0x18000;
         ref->gpr[83]._u32[0]=255;
-        if(trial>=64){
+        if(trial>=80){
+            unsigned dst=0x18fe0;
+            ref->gpr[82]._u32[0]=dst;
+            for(unsigned p=start-0x2280;p<start+0x2280+255*16;p+=16)
+                spu_ls_write32(ref,p+8,0x3f800000);
+            assert(tp_open_row(ref->ls,start,dst,255));
+            assert(!tp_open_row(ref->ls,start,start+16,255));
+            assert(!tp_open_row(ref->ls,start,TP_GRID_TAIL-32,255));
+            assert(!tp_open_row(ref->ls,start,dst,254));
+            if(trial<90){
+                int row=(int)((trial-80)%5)-2;
+                unsigned p=start+row*0x1140+8;
+                if(trial<85)p-=row?0:32;
+                else p+=254*16+(row?0:32);
+                spu_ls_write32(ref,p,0x3f800001);
+                assert(!tp_open_row(ref->ls,start,dst,255));
+            }else if(trial<93){
+                static const unsigned rejected[]={0,127,254};
+                spu_ls_write32(ref,start+rejected[trial-90]*16,0x49800001);
+            }
+        }else if(trial>=64){
             const unsigned bytes=255*16;
             const unsigned dst=trial==65?TP_GRID_WIDE-32:0x18fe0;
             ref->gpr[82]._u32[0]=dst;

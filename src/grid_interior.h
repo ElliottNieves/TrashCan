@@ -65,20 +65,34 @@ static inline int tp_interior_sample(const uint8_t *ls,unsigned addr,u128 center
     _mm_storeu_si128((__m128i*)out,_mm_andnot_si128(mask,_mm_castps_si128(r)));
     return 1;
 }
-// In the title and menu jobs the five input rows are often completely
-// empty. Prove all bits are zero, including the two horizontal neighbours
-// at either end, before replacing the wall loop with a single clear.
-static inline int tp_empty_wall_row(const uint8_t *ls,unsigned addr,unsigned dst,unsigned cells){
+// Only inspect the whole row if future mask inputs cannot be overwritten
+// by earlier cells. Bilinear samples themselves are still read in order.
+static inline int tp_wall_span(unsigned addr,unsigned dst,unsigned cells){
     enum { count=255, size=count*16, pitch=0x1140 };
-    if(cells!=count || addr<2*pitch || addr>SPU_LS_SIZE-2*pitch-size ||
-       dst>TP_GRID_TAIL-size || !(dst+size<=addr-2*pitch || dst>=addr+2*pitch+size))
-        return 0;
+    return cells==count && addr>=2*pitch && addr<=SPU_LS_SIZE-2*pitch-size &&
+           dst<=TP_GRID_TAIL-size && (dst+size<=addr-2*pitch || dst>=addr+2*pitch+size);
+}
+static inline int tp_empty_wall_row(const uint8_t *ls,unsigned addr,unsigned dst,unsigned cells){
+    enum { count=255, pitch=0x1140 };
+    if(!tp_wall_span(addr,dst,cells))return 0;
     const uint8_t *p=ls+addr;
     __m128i first=_mm_loadu_si128((const __m128i*)p);
     return _mm_testz_si128(first,first) &&
         tp_row_clear_bits(p-32,count+4) &&
         tp_row_clear_bits(p-pitch,count) && tp_row_clear_bits(p+pitch,count) &&
         tp_row_clear_bits(p-2*pitch,count) && tp_row_clear_bits(p+2*pitch,count);
+}
+static inline int tp_open_row(const uint8_t *ls,unsigned addr,unsigned dst,unsigned cells){
+    if(!tp_wall_span(addr,dst,cells))return 0;
+    const uint8_t *p=ls+addr;
+    uint32_t center;
+    memcpy(&center,p+8,sizeof center);
+    if(center!=0x803f)return 0;
+    for(int j=-2;j<=2;j++){
+        const uint8_t *row=p+j*0x1140;
+        if(!tp_grid_unit_weights(j?row:row-32,j?255:259))return 0;
+    }
+    return 1;
 }
 static inline void tp_grid_interior(spu_context *ctx,int eastern){
     if(!tp_interior_enabled(ctx))return;
@@ -95,8 +109,17 @@ static inline void tp_grid_interior(spu_context *ctx,int eastern){
         memset(ls+dst,0,cells*16);
         n=s=nn=ss=z=spu_zero();
         i=walls=cells;
-    }
-    for(;i<cells;++i,addr+=16,dst+=16){
+    }else if(tp_open_row(ls,addr,dst,cells)){
+        // The two products of four unit weights are exactly 1. Neither
+        // branch can reach a wall. A rejected sample still stops the row.
+        for(;i<cells;++i,addr+=16){
+            u128 center=tp_load(ls,addr),out;
+            if(!tp_interior_sample(ls,addr,center,&out))break;
+            out._u32[2]=center._u32[2];out._u32[3]=0;
+            tp_store(ls,dst+i*16,out);
+        }
+        if(i)tp_grid_mark(dst+(i-1)*16);
+    }else for(;i<cells;++i,addr+=16,dst+=16){
         u128 up=tp_load(ls,addr-0x1140),down=tp_load(ls,addr+0x1140);
         u128 far_up=tp_load(ls,addr-0x2280),far_down=tp_load(ls,addr+0x2280);
         __m128 l=tp_interior_pair(tp_load(ls,addr-16),up);
