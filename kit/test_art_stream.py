@@ -91,14 +91,22 @@ int main(void) {
     /* The successor is corrupt and never visited. A later turn replaces it. */
     assert(tp_manual_after_upload(&next,next.base));
     WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
-    tp_art.cached=64u<<20;
-    first.pixels=malloc(tp_art.cached);
-    assert(first.pixels && tp_manual_after_upload(&first,first.pixels));
-    assert(!first.pixels && !tp_art.cached);
+    /* Hold the status flag to reproduce a skip during an in-flight read. */
+    InterlockedExchange(&tp_manual.status,0);
+    pixels=tp_manual.pixels;
+    assert(!tp_manual_after_upload(&first,raw));
+    assert(tp_manual.pending!=tp_manual.desired && tp_manual.desired->number==1);
+    InterlockedExchange(&tp_manual.status,-1);
+    tp_manual_pump();
+    assert(tp_manual.pending==tp_manual.desired && tp_manual.pixels==pixels);
     tp_manual_take(&next);
     assert(next.base && next.base[0]==0x5a);
-    free(next.base);
-    next.base=NULL;
+    tp_art.cached=64u<<20;
+    first.pixels=next.base;next.base=NULL;
+    assert(tp_manual_after_upload(&first,first.pixels));
+    assert(!first.pixels && !tp_art.cached);
+    tp_manual_take(&next);
+    free(next.base);next.base=NULL;
     first.base=malloc(64u<<20);
     assert(first.base);
     assert(tp_manual_after_upload(&first,first.base));

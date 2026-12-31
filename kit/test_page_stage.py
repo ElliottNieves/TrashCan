@@ -33,7 +33,8 @@ typedef uint32_t u32;
 typedef uint64_t u64;
 typedef struct {char id[65];u8 *base;int seen;} tp_art_item;
 static struct {tp_art_item *manual_first[2];int page_stage,timing;} tp_art;
-static struct {tp_art_item *pending;volatile LONG status;u8 *pixels;} tp_manual;
+static struct {tp_art_item *pending,*desired;volatile LONG status;u8 *pixels;} tp_manual;
+static void tp_manual_pump(void){}
 static struct {
     ID3D12Device *dev;
     ID3D12Resource *upload;
@@ -87,13 +88,18 @@ int main(void){
     assert(ready==1 && copies==16 && allocated==1 && !tp_page_consume(next.id));
     assert(tp_page_consume(first.id)==&texture && !tp_page_consume(first.id));
     first.seen=1;copies=0;
-    tp_manual.pending=&next;tp_manual.pixels=first.base;
+    tp_manual.pending=tp_manual.desired=&next;tp_manual.pixels=first.base;
     advance();assert(!copies);
     tp_manual.status=1;advance();assert(copies==1 && !tp_page_consume(next.id));
     tp_manual.pending=NULL;g.n_retired_textures=MAX_RETIRED_TEXTURES;
     advance();assert(!retired);
     g.n_retired_textures=0;advance();assert(retired==1 && !tp_page_consume(next.id));
-    tp_manual.pending=&first;budget=0;advance();assert(allocated==2);
+    tp_manual.pending=tp_manual.desired=&first;budget=0;advance();assert(allocated==2);
+    budget=1;copies=0;
+    for(int i=0;i<59;++i)advance();
+    assert(allocated==2);
+    advance();assert(allocated==3 && copies==1);
+    tp_manual.pending=NULL;advance();assert(retired==2);
     tp_page_close();free(g.upload_mapped);free(first.base);
 }
 """

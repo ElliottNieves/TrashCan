@@ -6,7 +6,7 @@ typedef struct {char id[65],locale[2];unsigned number;} tp_manual_page;
 static struct {
     tp_manual_page pages[128];
     unsigned count;
-    const tp_manual_page *pending;
+    const tp_manual_page *pending,*desired;
     PTP_WORK work;
     wchar_t path[MAX_PATH];
     u8 *pixels;
@@ -31,6 +31,27 @@ static void CALLBACK tp_manual_read(PTP_CALLBACK_INSTANCE instance,void *context
     InterlockedExchange(&tp_manual.status,ok?1:-1);
 }
 
+static void tp_manual_submit(void){
+    tp_manual.pending=tp_manual.desired;
+    tp_art_path(tp_manual.path,tp_art.pack,tp_manual.pending->id);
+    InterlockedExchange(&tp_manual.status,0);
+    SubmitThreadpoolWork(tp_manual.work);
+}
+
+/* Rapid turns can make the current read obsolete. Keep only the newest
+ * requested successor and recycle the worker's buffer once it is idle. */
+static void tp_manual_pump(void){
+    if(!tp_manual.pending || tp_manual.pending==tp_manual.desired ||
+       !InterlockedCompareExchange(&tp_manual.status,0,0))return;
+    WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
+    if(tp_manual.desired)tp_manual_submit();
+    else{
+        free(tp_manual.pixels);
+        tp_manual.pixels=NULL;
+        tp_manual.pending=NULL;
+    }
+}
+
 /* Return true only if the worker took ownership. The allocation may be
  * the warm page, a cached page, or a first on-demand decode. */
 static int tp_manual_after_upload(tp_art_item *item,u8 *data) {
@@ -38,30 +59,27 @@ static int tp_manual_after_upload(tp_art_item *item,u8 *data) {
     for(unsigned i=0;i<tp_manual.count;i++){
         const tp_manual_page *p=tp_manual.pages+i;
         if(memcmp(item->id,p->id,65))continue;
+        tp_manual.desired=NULL;
         for(unsigned j=0;j<tp_manual.count;j++){
             const tp_manual_page *next=tp_manual.pages+j;
             if(next->number!=p->number+1 || memcmp(next->locale,p->locale,2))continue;
+            tp_manual.desired=next;
             if(tp_manual.pending){
-                /* A skipped page or language switch must not disable later
-                 * reads. Never block a turn to throw away an in-flight job. */
-                if(next==tp_manual.pending || !InterlockedCompareExchange(&tp_manual.status,0,0))return 0;
-                WaitForThreadpoolWorkCallbacks(tp_manual.work,FALSE);
-                free(tp_manual.pixels);
+                tp_manual_pump();
+                return 0;
             }
             if(!tp_manual.work)tp_manual.work=CreateThreadpoolWork(tp_manual_read,NULL,NULL);
             if(!tp_manual.work)return 0;
-            tp_art_path(tp_manual.path,tp_art.pack,next->id);
-            tp_manual.pending=next;
-            InterlockedExchange(&tp_manual.status,0);
             tp_manual.pixels=data;
             if(data==item->base)item->base=NULL;
             if(data==item->pixels){
                 item->pixels=NULL;
                 tp_art.cached-=4096u*4096u*4u;
             }
-            SubmitThreadpoolWork(tp_manual.work);
+            tp_manual_submit();
             return 1;
         }
+        tp_manual_pump();
         return 0;
     }
     return 0;
@@ -76,7 +94,7 @@ static void tp_manual_take(tp_art_item *item) {
         if(tp_art.timing)fprintf(stderr,"[tp-manual] ready page=%u\n",tp_manual.pending->number);
     }else free(tp_manual.pixels);
     tp_manual.pixels=NULL;
-    tp_manual.pending=NULL;
+    tp_manual.pending=tp_manual.desired=NULL;
 }
 
 static void tp_manual_close(void) {

@@ -5,7 +5,7 @@
 enum { TP_PAGE_ROWS=4096, TP_PAGE_STRIP=256, TP_PAGE_PITCH=4096*4 };
 typedef struct {
     ID3D12Resource *tex;
-    u32 row,started;
+    u32 row,started,retry;
     char id[65];
 } tp_page_transfer;
 static tp_page_transfer tp_pages[3]; /* background, cover, one forward read */
@@ -80,6 +80,7 @@ static void tp_page_copy(tp_page_transfer *p,const u8 *pixels,u32 start){
 }
 
 static void tp_page_stage(void){
+    tp_manual_pump();
     if(!tp_art.page_stage || g_ld_frames<250)return;
     for(int i=0;i<3;i++){
         tp_page_transfer *p=&tp_pages[i];
@@ -91,7 +92,7 @@ static void tp_page_stage(void){
                 pixels=item->base;
                 id=item->id;
             }
-        }else if(tp_manual.pending &&
+        }else if(tp_manual.pending && tp_manual.pending==tp_manual.desired &&
                  InterlockedCompareExchange(&tp_manual.status,0,0)>0){
             /* The completed worker cannot recycle this buffer. Only the
              * renderer can take it or start another read, between calls. */
@@ -110,11 +111,14 @@ static void tp_page_stage(void){
         const u32 start=(g.upload_used+511u)&~511u;
         if((u64)start+TP_PAGE_STRIP*TP_PAGE_PITCH+(64u<<20)>UPLOAD_SIZE)return;
         if(!p->tex){
-            if(!memcmp(id,p->id,65))continue;
+            if(!memcmp(id,p->id,65) && (!p->retry || g_ld_frames-p->started<60u))continue;
             if(!tp_page_begin(p,id)){
                 memcpy(p->id,id,65);
+                p->retry=1;
+                p->started=g_ld_frames;
                 continue;
             }
+            p->retry=0;
         }
         tp_page_copy(p,pixels,start);
         return;
