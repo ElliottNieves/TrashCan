@@ -588,7 +588,9 @@ internal sealed partial class Launcher {
         if(!output.Contains("output=3840x2160 scene=3840x2160"))throw new Exception("Original 4K path");
         Apply(new[]{"size=3440x1440","original","drops"});
         string practice=RunGameScript(true).GetAwaiter().GetResult();
-        if(!practice.Contains("output=3440x1440 scene=3840x2160"))throw new Exception("Ultrawide output");
+        // The 16:9 canvas is 2560x1440 here. Side bars don't require a 4K scene.
+        if(!practice.Contains("output=3440x1440 scene=2880x1620"))
+            throw new Exception("Ultrawide 1440p output "+practice);
         if(!practice.Contains("highShadows=False"))throw new Exception("Original shadows default");
         if(!practice.Contains("noBlur=False"))throw new Exception("Default depth of field");
         if(!practice.Contains("skipIntro=False"))throw new Exception("Skip intro default");
