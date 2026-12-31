@@ -88,11 +88,34 @@ static void tp_prime_flush(tp_prime_queue *q){
     q->count=0;
 }
 
+/* Only the launcher's generated pack has a complete index of stock DDS
+ * sources. A loose pack may override anything, even without a manifest.
+ * This rejects impossible candidates only. A hit still needs the full key. */
+static u32 tp_catalog_sizes[13];
+static int tp_catalog_record(const char *label){
+    const char *dims=strchr(label,'\t');
+    unsigned w,h;
+    char end;
+    if(!dims || sscanf(dims+1,"%4ux%4u%c",&w,&h,&end)!=3 || end!='\t' ||
+       !w || !h || w>4096 || h>4096)return 0;
+    if(!(w&(w-1)) && !(h&(h-1)))tp_catalog_sizes[__builtin_ctz(w)]|=h;
+    return 1;
+}
+static int tp_catalog_possible(u32 w,u32 h,u32 format,u32 remap){
+    if(!tp_art.catalog)return 1;
+    if(remap!=0xaae4 || (format!=0x86 && format!=0x87 && format!=0x88))return 0;
+    if(!w || !h || w>4096 || h>4096 || (w&(w-1)) || (h&(h-1)))return 1;
+    return (tp_catalog_sizes[__builtin_ctz(w)] & h)!=0;
+}
+
 /* Load display assets before the first visible frame. Limit the amount
  * retained on small systems. Missing assets, partial overrides and loose
  * packs without a manifest still use the ordinary on-demand path.
  * The same guest-byte key and scale checks apply at draw time. */
 static void tp_art_prime(void){
+    tp_art.catalog=0;
+    memset(tp_catalog_sizes,0,sizeof(tp_catalog_sizes));
+    int indexed=getenv("TP_ART_CATALOG")!=NULL;
     MEMORYSTATUSEX memory={.dwLength=sizeof(MEMORYSTATUSEX)};
     /* Even without room to preload, keep the small list of residency hints. */
     const u64 limit=!GlobalMemoryStatusEx(&memory) || memory.ullAvailPhys<((u64)2<<30) ? 0:
@@ -117,9 +140,10 @@ static void tp_art_prime(void){
      * govern allocation. Never turn a label into a filesystem path. */
     unsigned lines=0,first_manual=0;
     while(++lines<=TP_ART_RECORDS && fgets(line,sizeof(line),list)){
-        if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t')continue;
+        if(strspn(line,"0123456789abcdef")!=64 || line[64]!='\t'){indexed=0;continue;}
         line[64]=0;
         const char *label=line+65;
+        if(indexed && !tp_catalog_record(label))indexed=0;
         if(!strncmp(label,"splash/",7) && tp_art.splash_count<64)
             memcpy(tp_art.splash[tp_art.splash_count++],line,65);
         if(!strncmp(label,"manual/",7)){
@@ -163,6 +187,7 @@ static void tp_art_prime(void){
         }
         CloseHandle(file);
     }
+    tp_art.catalog=indexed && lines>1 && feof(list) && !ferror(list);
     fclose(list);
     tp_prime_flush(&queue);
     if(queue.work)CloseThreadpoolWork(queue.work);

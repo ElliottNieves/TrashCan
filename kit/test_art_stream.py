@@ -53,7 +53,7 @@ typedef uint64_t u64;
 #include "art_storage.h"
 typedef struct {char id[65]; u8 *base, *pixels; unsigned w,h;} tp_art_item;
 static struct {
-    wchar_t pack[MAX_PATH]; int timing,staging,page_stage; unsigned cached,splash_count;
+    wchar_t pack[MAX_PATH]; int timing,staging,page_stage,catalog; unsigned cached,splash_count;
     char splash[64][65];tp_art_item *manual_first[2],*boot_first[2];
     tp_art_item *outlamp,*gameover;
 } tp_art;
@@ -91,7 +91,19 @@ int main(void) {
     assert(!tp_art_load_exact(L"missing",packed,8,8));
     wcscpy(tp_art.pack,L".");
     tp_art.staging=1;
+    assert(tp_catalog_possible(8,8,0xa5,0xaae4));
+    _putenv("TP_ART_CATALOG=1");
     tp_art_prime();
+    assert(tp_art.catalog && tp_catalog_possible(8,8,0x86,0xaae4));
+    assert(!tp_catalog_possible(8,16,0x86,0xaae4));
+    assert(!tp_catalog_possible(8,8,0x87,0xaa1b));
+    assert(!tp_catalog_possible(8,8,0xa5,0xaae4));
+    assert(tp_catalog_possible(12,8,0x88,0xaae4));
+    assert(tp_catalog_record("menu/patch\t512x4096\t4096x4096\t9000\n"));
+    assert(tp_catalog_possible(512,4096,0x87,0xaae4));
+    assert(!tp_catalog_record("invalid") && !tp_catalog_record("menu/card\t0x4096\t"));
+    tp_art.catalog=0;
+    assert(tp_catalog_possible(8,16,0x86,0xaae4));
     // All synthetic keys collide. Reject the truncated stream and register
     // the repeated row only once, in exact manifest order across batches.
     for(int i=0;i<51;i++){

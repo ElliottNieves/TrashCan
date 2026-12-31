@@ -56,7 +56,7 @@ $env:TP_PLAY_PROTECT=if($InvincibleMottainai){'1'}else{$null}
 $env:TP_PLAY_REACH=if($UnlimitedMottainaiReach){'1'}else{$null}
 $env:TP_PLAY_DROPS=if($UnlimitedDrops){'1'}else{$null}
 $env:TP_PLAY_BOSS=if($BossAssist){'1'}else{$null}
-$env:TP_ART_DUMP=$env:TP_ART_PACK=$null
+$env:TP_ART_DUMP=$env:TP_ART_PACK=$env:TP_ART_CATALOG=$null
 $env:TP_PROMPTS=$null
 if($Interactive -and $LiveEngine -and (Test-Path -LiteralPath "$PSScriptRoot/.local/ui-prompts/17.glyph")){
     $env:TP_PROMPTS="$PSScriptRoot\.local\ui-prompts"
@@ -73,6 +73,7 @@ if($Enhanced){
         throw 'The Enhanced UI pack is missing. Run TrashCanLauncher.exe --repair to regenerate it.'
     }
     $env:TP_ART_PACK=$pack
+    $env:TP_ART_CATALOG='1'
 }elseif($HdArt){
     $pack=Join-Path $PSScriptRoot '.local/ui-sharp'
     if(!(Test-Path "$pack/*.tprgba")){throw 'Run probe/build_ui.ps1 to prepare the original UI textures.'}

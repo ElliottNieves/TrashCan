@@ -18,7 +18,7 @@ typedef struct {
 } tp_art_item;
 static struct {
     int enabled;
-    int timing;
+    int timing,catalog;
     wchar_t dump[MAX_PATH], pack[MAX_PATH], prompts[MAX_PATH];
     BCRYPT_ALG_HANDLE alg;
     u32 dumped, bytes, cached, replaced, rejected, count;
@@ -499,6 +499,8 @@ static ID3D12Resource *tp_art_texture(const rsx_dsp_texture *t,u32 remap,
     if (!tp_art.pack[0] && (tp_art.dumped>=TP_ART_DUMP_COUNT ||
         tp_art.bytes>=TP_ART_DUMP_BYTES)) return NULL;
     const u32 w=t->width,h=t->height;
+    if(!tp_art.dump[0] && !tp_prompt_size(t) &&
+       !tp_catalog_possible(w,h,t->format&255,remap))return NULL;
     // The staff roll is four isolated, vertically scrolling BC2 strips.
     // Permit their specific tall layout without widening general overrides.
     const int credit_strip=w==512 && h==4096 && (t->format&TEX_FMT_BASE_MASK)==TEX_FMT_DXT23;
