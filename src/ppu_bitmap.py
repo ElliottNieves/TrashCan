@@ -82,7 +82,9 @@ def insert_loop(body, occupied):
             for (;;) {{
                 ctx->gpr[0] = load32(word);
                 {lines[58].strip()}
-                if (!ctx->gpr[9]) {{
+                // Long occupied runs dominate scene setup. Keep their
+                // fallthrough contiguous without changing either load.
+                if (__builtin_expect(!ctx->gpr[9], 0)) {{
                     {compare_mask.strip()}
                     if (stepped) {compare_limit.strip()}
 @save
@@ -91,7 +93,7 @@ def insert_loop(body, occupied):
                 {advance.strip()}
                 {increment.strip()}
                 ctx->gpr[6] = load32(cap_ea);
-                if (uint32_t(ctx->gpr[6]) <= uint32_t(ctx->gpr[4])) {{
+                if (__builtin_expect(uint32_t(ctx->gpr[6]) <= uint32_t(ctx->gpr[4]), 0)) {{
                     {compare_mask.strip()}
                     {compare_limit.strip()}
 @save
