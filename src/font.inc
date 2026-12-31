@@ -20,6 +20,17 @@ static bool valid(uint32_t a){return a>=0x10000 && (a<=0x2fffff00 || (a>=0xd0000
 struct Raster {
     HDC dc=CreateCompatibleDC(nullptr);
     HFONT fonts[7]{};
+    TEXTMETRICW metrics[7]{};
+    bool measured[7]{};
+    bool measure(TEXTMETRICW &out){
+        if(current<0)return false;
+        if(!measured[current]){
+            if(!GetTextMetricsW(dc,&metrics[current]))return false;
+            measured[current]=true;
+        }
+        out=metrics[current];
+        return true;
+    }
     int current=-1;
     HGDIOBJ initial=dc?GetCurrentObject(dc,OBJ_FONT):nullptr;
     int size=0, width=0;
@@ -28,6 +39,7 @@ struct Raster {
     void clear(){
         if(dc && initial)SelectObject(dc,initial);
         current=-1;
+        std::memset(measured,0,sizeof measured);
         for(auto &f:fonts){if(f)DeleteObject(f);f=nullptr;}
     }
     ~Raster(){clear();if(dc)DeleteDC(dc);}
@@ -76,6 +88,7 @@ struct Raster {
     }
 };
 static thread_local Raster face;
+#include "font_cache.inc"
 #include "font_display.inc"
 static void init(C* c) {
     uint32_t dest=c->gpr[5];
@@ -111,7 +124,7 @@ static void bind(C* c) {
 static void layout(C* c) {
     uint32_t a=c->gpr[3],p=c->gpr[4];c->gpr[3]=bad;
     if (!valid(a)||!valid(p)||!face.select(a)) return;
-    TEXTMETRICW t{};if(!GetTextMetricsW(face.dc,&t))return;
+    TEXTMETRICW t{};if(!face.measure(t))return;
     put(p,float(t.tmAscent));put(p+4,float(t.tmHeight));put(p+8,float(t.tmExternalLeading));c->gpr[3]=0;
 }
 static void code(C* c) {
@@ -197,9 +210,10 @@ template<bool draw> static void glyph(C* c) {
     double pen=c->fpr[1];
     MAT2 ink=matrix;
     const bool fit=draw && valid(s) && valid(t) && ending_ink(c,a,s,ch,ink,pen);
-    GLYPHMETRICS g{};
-    DWORD len=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&g,0,nullptr,&matrix);
-    if(len==GDI_ERROR || len>65536)return;
+    auto *entry=native_glyph(ch,matrix);
+    if(!entry)return;
+    GLYPHMETRICS g=entry->metric;
+    DWORD len=entry->length;
     int w=g.gmBlackBoxX,h=g.gmBlackBoxY,bx=g.gmptGlyphOrigin.x,by=g.gmptGlyphOrigin.y;
     // GDI returns a nonzero black box but no bitmap for a space.
     // Preserve advance even when there are no pixels to composite.
@@ -211,8 +225,10 @@ template<bool draw> static void glyph(C* c) {
     if(draw && valid(s) && valid(t)) {
         if(fit){
             matrix=ink;
-            len=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&g,0,nullptr,&matrix);
-            if(len==GDI_ERROR || len>65536)return;
+            entry=native_glyph(ch,matrix);
+            if(!entry)return;
+            g=entry->metric;
+            len=entry->length;
             w=len?g.gmBlackBoxX:0;h=len?g.gmBlackBoxY:0;
             bx=g.gmptGlyphOrigin.x;by=g.gmptGlyphOrigin.y;
         }
@@ -221,14 +237,11 @@ template<bool draw> static void glyph(C* c) {
         const uint32_t image=0x20e00000u+face.slot*65536;
         int pitch=vm_read32(s+4),stride=vm_read32(s+8),row=(w+3)&~3;
         if(pitch<=0 || (stride!=1 && stride!=4) || row*h>int(len))return;
-        if(len) {
-            if(GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&g,len,vm_base+image,&matrix)==GDI_ERROR)return;
-            for(unsigned j=0;j<len;j++)vm_base[image+j]=uint8_t((vm_base[image+j]*255+32)/64);
-        }
+        if(!entry->copy(vm_base+image))return;
         // 0x65284 passes the top of a line. GDI's glyph origin is relative
         // to its baseline. Use the same ascent returned by layout().
         TEXTMETRICW tm{};
-        if(!GetTextMetricsW(face.dc,&tm)) return;
+        if(!face.measure(tm)) return;
         int x=int(pen)+bx, y=int(c->fpr[2])+tm.tmAscent-by;
         if(fit && face.width<face.size)
             y-=int(std::lround(.5*(tm.tmAscent-tm.tmDescent)*(face.size-face.width)/face.size));

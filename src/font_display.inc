@@ -13,17 +13,23 @@ static LabelRun runs[8];
 static uint64_t serial;
 static SRWLOCK labelLock=SRWLOCK_INIT;
 struct InkTile {
-    uint32_t ch=0;
-    int size=0,width=0,stride=0,rows=0,ox=0,oy=0;
-    bool bold=false,italic=false;
-    MAT2 transform{};
+    GlyphKey key{};
+    uint64_t age=0;
+    int stride=0,rows=0,ox=0,oy=0;
     std::vector<uint8_t> bits;
 };
 static InkTile *larger_tile(uint32_t ch,const MAT2& m) {
-    static thread_local InkTile cache[96];
-    auto& q=cache[ch%96];
-    if(q.size==face.size && q.width==face.width && q.bold==face.bold &&
-       q.italic==face.italic && ch==q.ch && !std::memcmp(&m,&q.transform,sizeof m))return &q;
+    static thread_local InkTile cache[64][2];
+    static thread_local uint64_t age;
+    const auto key=glyph_key(ch,m);
+    auto &group=cache[key.group()];
+    for(auto &tile:group){
+        if(tile.age && tile.key.matches(key)){
+            tile.age=++age;
+            return &tile;
+        }
+    }
+    auto &q=group[group[1].age<group[0].age];
     MAT2 big=m;
     for(FIXED *v:{&big.eM11,&big.eM22}){
         int scaled=(int(v->value)*65536+v->fract)*4;
@@ -32,13 +38,12 @@ static InkTile *larger_tile(uint32_t ch,const MAT2& m) {
     GLYPHMETRICS metric{};
     DWORD size=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metric,0,nullptr,&big);
     if(!size||size>512*512)return nullptr;
-    q.size=0;q.bits.resize(size);
+    q.age=0;q.bits.resize(size);
     if(GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metric,size,q.bits.data(),&big)!=size)return nullptr;
     q.stride=(metric.gmBlackBoxX+3)&~3u;q.rows=metric.gmBlackBoxY;
     if(q.stride<=0 || q.rows<=0 || size_t(q.rows)*q.stride>size)return nullptr;
     q.ox=metric.gmptGlyphOrigin.x;q.oy=metric.gmptGlyphOrigin.y;
-    q.transform=m;q.size=face.size;q.width=face.width;q.ch=ch;
-    q.bold=face.bold;q.italic=face.italic;
+    q.key=key;q.age=++age;
     for(auto &a:q.bits)a=uint8_t((a*255+32)/64);
     return &q;
 }
