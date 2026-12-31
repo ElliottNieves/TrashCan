@@ -11,7 +11,12 @@ static void tp_decode_level(u8 *dst,const u8 *src,u32 width,u32 height,
     for(u32 y=0;y<height;y++,iy=(iy-my)&my) {
         const u8 *row=linear?src+(size_t)y*pitch:src+(size_t)iy*bytes;
         u8 *out=dst+(size_t)y*width*4;
-        if(argb && linear) {
+        if(linear && fmt==TEX_FMT_A8R8G8B8 && bytes==4 && remap==0xaa1b){
+            for(u32 x=0;x<width;x++){
+                const u8 *p=row+4*x;
+                out[4*x]=p[2];out[4*x+1]=p[1];out[4*x+2]=p[0];out[4*x+3]=p[3];
+            }
+        } else if(argb && linear) {
             for(u32 x=0;x<width;x++) {
                 u32 word;
                 memcpy(&word,row+4*x,4);

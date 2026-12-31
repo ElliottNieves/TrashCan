@@ -43,11 +43,11 @@ int main(void){
     const u32 formats[][2]={{TEX_FMT_A8R8G8B8,4},{TEX_FMT_B8,1},{TEX_FMT_G8B8,2},
         {TEX_FMT_R5G6B5,2},{TEX_FMT_A1R5G5B5,2},{TEX_FMT_A4R4G4B4,2},
         {RSX_TEX_FMT_W16Z16Y16X16_FLOAT,8}};
-    const u32 remaps[]={0xaae4,0,0xffff,0x4268};
+    const u32 remaps[]={0xaae4,0,0xffff,0x4268,0xaa1b};
     u8 src[8*128*128+20*128],dst[4*128*128+2];
     for(size_t i=0;i<sizeof(src);i++)src[i]=(u8)(i*3359+(i>>7));
     for(u32 lw=0;lw<=7;lw++)for(u32 lh=0;lh<=7;lh++)
-    for(int linear=0;linear<=1;linear++)for(u32 f=0;f<7;f++)for(u32 r=0;r<4;r++){
+    for(int linear=0;linear<=1;linear++)for(u32 f=0;f<7;f++)for(u32 r=0;r<5;r++){
         const u32 w=1u<<lw,h=1u<<lh,b=formats[f][1],fmt=formats[f][0],pitch=w*b+13;
         memset(dst,0xcd,sizeof(dst));
         tp_decode_level(dst+1,src+1,w,h,lw,lh,pitch,b,linear,fmt,remaps[r]);

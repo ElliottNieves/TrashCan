@@ -37,7 +37,9 @@ static void tp_art_prime(void){
             if(strcspn(label,"\t\r\n")!=19 || strncmp(label+16,"_00",3))continue;
         }
         if(loaded>=512 || used>=limit)continue;
-        if(quick && (!strncmp(label,"splash/KIDOU_LOGO_",18) ||
+        /* The first logo is bound during boot before the timed-card skip. */
+        if(quick && strncmp(label,"splash/KIDOU_LOGO_00",20) &&
+           (!strncmp(label,"splash/KIDOU_LOGO_",18) ||
                      !strncmp(label,"splash/KIDOU_TENKAN_",20)))continue;
         if(!strncmp(label,"menu/StaffRoll_",15) || !strncmp(label,"ending/",7))continue;
         unsigned a,b;
@@ -59,6 +61,7 @@ static void tp_art_prime(void){
                     item->base=p;
                     item->w=head.w;
                     item->h=head.h;
+                    if(tp_art.staging)tp_menu_register(item,label);
                     used+=bytes;
                     loaded++;
                 }else free(p);

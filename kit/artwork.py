@@ -306,7 +306,8 @@ def preload_order(rows, language):
     cards = {"menu/"+name+suffix for name in
              ("ma","mi","vs","st1","st2","st3","st4","st5","accept","cancel",
               "mode_select_tate","page_nextprev","kanban_tex_01")}
-    cards.update(("title/press_start"+suffix,"menu/mission_00_babo1","menu/batu_button","menu/maru_button"))
+    cards.update(("title/press_start"+suffix,"menu/mission_00_babo1","menu/batu_button","menu/maru_button",
+                  "menu/info_name","menu/net_ranking","menu/net_ranking"+suffix))
     if language in ("ko","zh-t"):
         cards.add("menu/ma_"+manual)
 
@@ -316,6 +317,8 @@ def preload_order(rows, language):
             return 0
         if label in cards:
             return 1
+        if label in ("splash/kidou_logo_00","splash/kidou_logo_00_en","splash/kiyaku"):
+            return 2
         if label in ("menu/slide_haikei","manual/manual_"+manual+"_00"):
             return 2
         if label.startswith("hud/"):

@@ -13,6 +13,7 @@ typedef struct {
     char id[65];
     u8 *pixels;
     u8 *base;
+    ID3D12Resource *staged;
     u32 w,h,loaded,dumped,seen;
 } tp_art_item;
 static struct {
@@ -22,6 +23,8 @@ static struct {
     BCRYPT_ALG_HANDLE alg;
     u32 dumped, bytes, cached, replaced, rejected, count;
     u32 splash_count;
+    tp_art_item *cards[10];
+    u32 next_card,staged_bytes,staging;
     char splash[64][65];
     tp_art_item item[TP_ART_RECORDS];
 } tp_art;
@@ -59,7 +62,10 @@ static void tp_art_init(void) {
     tp_art.enabled=1;
     if(tp_art.pack[0])tp_art_codec_open();
     tp_art.timing=getenv("TP_ART_TIME")!=NULL;
-    if(tp_art.pack[0] && getenv("TP_ART_PRIME"))tp_art_prime();
+    if(tp_art.pack[0] && getenv("TP_ART_PRIME")){
+        tp_art.staging=!getenv("TP_NO_MENU_STAGE");
+        tp_art_prime();
+    }
     fprintf(stderr,"[tp-art] enabled dump=%d pack=%d\n",!!tp_art.dump[0],!!tp_art.pack[0]);
 }
 static void tp_art_close(void) {
@@ -70,6 +76,8 @@ static void tp_art_close(void) {
                 tp_art.count,tp_art.dumped,tp_art.bytes,tp_art.replaced,tp_art.rejected);
     if (tp_art.alg) BCryptCloseAlgorithmProvider(tp_art.alg,0);
     for (unsigned i=0;i<TP_ART_RECORDS;i++) {
+        ID3D12Resource *staged=tp_art.item[i].staged;
+        if(staged)staged->lpVtbl->Release(staged);
         free(tp_art.item[i].pixels);
         free(tp_art.item[i].base);
     }
@@ -149,6 +157,7 @@ static void tp_art_path(wchar_t out[MAX_PATH],const wchar_t *dir,const char *id)
 }
 #include "manual_pages.inc"
 #include "art_residency.inc"
+#include "menu_art.inc"
 #include "art_prime.inc"
 static void tp_art_dump(tp_art_item *item,const rsx_dsp_texture *t,u32 fmt,u32 remap,
                         const u8 *src,u32 texel,u32 block) {
@@ -340,9 +349,25 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
         tp_art.cached+=bytes;
     }
     if(tp_art.timing)QueryPerformanceCounter(&prepared);
-    ID3D12Resource *tex=tp_art_upload(levels,count,end);
+    ID3D12Resource *tex=NULL;
+    if(count==1 && item->staged){
+        tex=item->staged;
+        item->staged=NULL; /* ownership passes to the ordinary texture cache */
+        if(tp_art.timing)fprintf(stderr,"[tp-menu-use] frame=%u id=%.12s\n",g_ld_frames,item->id);
+    }else tex=tp_art_upload(levels,count,end);
     if (data!=item->pixels && data!=item->base) free(data);
     if(tex && count==1)tp_manual_after_upload(item);
+    if(tex && count==1 && tp_art_residency_kind(item,mips)==TP_ART_SPLASH){
+        /* Upload copied the pixels into the fenced ring. A later re-entry
+           can read the same file again after the GPU entry is evicted. */
+        if(item->pixels){
+            free(item->pixels);
+            item->pixels=NULL;
+            tp_art.cached-=bytes;
+        }
+        free(item->base);
+        item->base=NULL;
+    }
     if(tp_art.timing){
         LARGE_INTEGER hz;QueryPerformanceCounter(&done);QueryPerformanceFrequency(&hz);
         double us=1000000./hz.QuadPart;

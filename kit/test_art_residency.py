@@ -12,6 +12,15 @@ CC = ROOT/".tools/mingw/bin/clang.exe" if os.name == "nt" else shutil.which("cc"
 
 @unittest.skipUnless(CC and Path(CC).is_file(), "Requires a C compiler")
 class ArtResidency(unittest.TestCase):
+    def test_menu_upload_bounds_and_retirement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            src=Path(temp)/"stage.c"
+            src.write_text(STAGING,encoding="ascii")
+            exe=src.with_suffix(".exe")
+            subprocess.run([CC,"-std=c11","-Wall","-Werror","-O2","-I",ROOT/"src",
+                            src,"-o",exe],check=True)
+            subprocess.run([exe],check=True,timeout=5)
+
     def test_cold_splashes_and_manual_history(self):
         with tempfile.TemporaryDirectory() as temp:
             src = Path(temp)/"residency.c"
@@ -21,6 +30,54 @@ class ArtResidency(unittest.TestCase):
                             src, "-o", exe], check=True)
             subprocess.run([exe], check=True, timeout=5)
 
+
+STAGING = r"""
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdint.h>
+typedef uint32_t u32;
+typedef uint64_t u64;
+typedef struct { u32 w,h; const void *data; u32 pitch,rows; } tex_level_t;
+typedef struct { u32 w,h,seen; void *staged; const void *base; char id[65]; } tp_art_item;
+static struct {u32 upload_used,n_retired_textures;} g;
+static struct {tp_art_item *cards[10]; u32 next_card,staged_bytes,staging,timing;} tp_art;
+static u32 g_ld_frames;
+enum { UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8, DXGI_FORMAT_R8G8B8A8_UNORM=28 };
+static int budget,creates,drops;
+int tp_menu_upload_budget(void){return budget;}
+static void *create_texture_mipped(int fmt,const tex_level_t *t,int n){
+    assert(fmt==28 && n==1 && t->w*4==t->pitch && t->rows==t->h);
+    ++creates;return &creates;
+}
+static void retire_texture(void *p){assert(p==&creates);++drops;}
+#include "menu_art.inc"
+int main(void){
+    tp_art_item a[11]={0};
+    for(int i=0;i<11;i++){a[i].w=a[i].h=2048;a[i].base=a;}
+    assert(tp_menu_slot("menu/st1_en\t512")==5);
+    assert(tp_menu_slot("menu/st5\n")==9);
+    assert(tp_menu_slot("menu/st10_en")==-1);
+    assert(tp_menu_slot("manual/manual_en_00")==-1);
+    tp_menu_register(a,"menu/ma_us\t");
+    tp_menu_register(a+1,"menu/ma_jp\t");
+    assert(tp_art.cards[2]==a);
+    tp_art.staging=1;g_ld_frames=72;
+    tp_menu_stage();assert(!creates && tp_art.next_card==10);
+    tp_art.next_card=0;budget=1;g.upload_used=5u<<20;
+    tp_menu_stage();assert(!creates);
+    g.upload_used=0;
+    for(int i=0;i<10;i++)tp_art.cards[i]=a+i;
+    a[0].seen=1;
+    for(int i=0;i<20;i++){tp_menu_stage();g_ld_frames+=4;}
+    assert(!a[0].staged && creates==5 && tp_art.staged_bytes==80u<<20);
+    a[1].staged=NULL;
+    g_ld_frames=1800;g.n_retired_textures=MAX_RETIRED_TEXTURES;
+    tp_menu_stage();assert(!drops);
+    g.n_retired_textures=0;
+    tp_menu_stage();tp_menu_stage();assert(drops==4 && !tp_art.staging);
+}
+"""
 
 FIXTURE = r"""
 #include <assert.h>
