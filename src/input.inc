@@ -246,7 +246,7 @@ static void data(ppu_context* c) {
     const uint16_t key=port ? 0 : kb.consume(now);
     const uint16_t ctrl=port ? 0 : pad.consume(now);
     const uint16_t horizontal=(kb.held | pad.held)&0xa0;
-    const bool update_lx=enabled && !port && connected;
+    const bool live_controller=enabled && !port && connected;
     const short lx=latest_lx;
     ReleaseSRWLockExclusive(&lock);
     if (port && (enabled || count)) return;
@@ -258,7 +258,7 @@ static void data(ppu_context* c) {
     // packets should not cancel the held direction for an entire tick.
     if(enabled && !port && (mask&0xa0)==0xa0 && (horizontal==0x20 || horizontal==0x80))
         mask=uint16_t((mask&~0xa0u)|horizontal);
-    if(update_lx)vm_write16(a+12,left_axis(lx));
+    if(live_controller)vm_write16(a+12,left_axis(lx));
     vm_write16(a+4,mask&255);
     vm_write16(a+6,mask>>8);
     if (!enabled) for(unsigned i=4;i<=7;i++) vm_write16(a+2*i,128);
@@ -269,6 +269,8 @@ static void data(ppu_context* c) {
     if (vm_read32(ea)>=20) {
         for (unsigned i=0;i<12;i++) {
             const unsigned bit=1u<<pressure[i], addr=a+16+2*i;
+            // L2 pressure is independent of the digital threshold and tap buffer.
+            if (bit==0x100 && live_controller && !(key&bit)) continue;
             if (!(mask&bit)) vm_write16(addr,0);
             else if (count || (key&bit) || !vm_read16(addr)) vm_write16(addr,255);
         }
