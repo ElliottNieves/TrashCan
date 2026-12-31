@@ -2,6 +2,9 @@
 // the exact depth, stencil, shadow and readback resources used by the port.
 // Seed colour from the composed background and resolve only the colour
 // attachment, before any of its consumers. No multisampled swap buffers.
+#include "pso_limits.h"
+extern "C" HRESULT tp_ms_create_pipeline(ID3D12Device*,const D3D12_GRAPHICS_PIPELINE_STATE_DESC*,
+                                         ID3D12PipelineState**);
 struct SceneSamples {
     unsigned samples=0,count=0;
     bool cleanDepth=false,needsSeed=true,dirty=false,disabled=false,enabled=true;
@@ -17,7 +20,7 @@ struct SceneSamples {
         ID3D12PipelineState *base=nullptr;
         ComPtr<ID3D12PipelineState> ms;
         DXGI_FORMAT format=DXGI_FORMAT_UNKNOWN;
-    } variants[8192],warm[96];
+    } variants[8192],warm[TP_PSO_WARM_CAPACITY];
     unsigned warmed=0;
     ID3D12PipelineState *pass=nullptr;
     DXGI_FORMAT fmt=DXGI_FORMAT_UNKNOWN;
@@ -119,7 +122,7 @@ extern "C" void tp_ms_compile(ID3D12Device *dev,unsigned index,ID3D12PipelineSta
     // Startup recipes can alias one live PSO. Use the same exact-match
     // decision as the normal renderer, retaining the variant with a ComPtr.
     const bool startup=index==~0u;
-    if(startup?ms->warmed>=96:index>=8192)return;
+    if(startup?ms->warmed>=TP_PSO_WARM_CAPACITY:index>=8192)return;
     auto &item=startup?ms->warm[ms->warmed]:ms->variants[index];
     if(!startup)for(unsigned i=0;i<ms->warmed;i++){
         if(ms->warm[i].base==base){item=ms->warm[i];return;}
@@ -127,7 +130,7 @@ extern "C" void tp_ms_compile(ID3D12Device *dev,unsigned index,ID3D12PipelineSta
     auto p=*desc;
     p.SampleDesc={ms->samples,0};p.RasterizerState.MultisampleEnable=TRUE;
     p.CachedPSO={};
-    if(SUCCEEDED(dev->CreateGraphicsPipelineState(&p,IID_PPV_ARGS(&item.ms)))){
+    if(SUCCEEDED(tp_ms_create_pipeline(dev,&p,item.ms.ReleaseAndGetAddressOf()))){
         item.base=base;item.format=p.RTVFormats[0];
         if(startup)++ms->warmed;
     }

@@ -3,7 +3,7 @@
  * enter g.psos without the live build_pso path and an exact descriptor match.
  * The shader cache retains immutable ID3DBlob storage until renderer shutdown. */
 #include <stddef.h>
-#define TP_PSO_LIMIT 96
+#include "pso_limits.h"
 #include "pso_plan.h"
 enum { TP_PLAN_COUNT=sizeof(tp_plan)/sizeof(tp_plan[0]) };
 _Static_assert(TP_PLAN_COUNT<=TP_PSO_LIMIT,"Review startup pipeline budget");
@@ -190,10 +190,17 @@ static void tp_pso_start(void) {
     if(!n)return;
     u32 changed=tp_pso_rescale(rows,n);
     if(changed)fprintf(stderr,"[tp-pso-scale] scale=%u adapted=%u\n",tp_scale,changed);
-    u32 aliases=0,skipped=0,failed=0;
+    u32 aliases=0,skipped=0,failed=0,unavailable=0;
     for(u32 i=0;i<n;i++) {
         tp_pso_slot *s=&tp_warm.slots[tp_warm.count];
-        if(!tp_pso_describe(s,&rows[i].recipe)){++skipped;continue;}
+        if(!tp_pso_describe(s,&rows[i].recipe)){
+            /* A regional plan can refer to programs absent from this copy. */
+            const tp_pso_recipe *r=&rows[i].recipe;
+            if(!tp_pso_blob(&g.vs_blobs,r->vs,r->nv) || !tp_pso_blob(&g.ps_blobs,r->ps,r->np))
+                ++unavailable;
+            else ++skipped;
+            continue;
+        }
         u32 j=0;
         while(j<tp_warm.count && !tp_pso_matches(&tp_warm.slots[j],&s->desc))++j;
         if(j<tp_warm.count){++aliases;continue;}
@@ -207,6 +214,6 @@ static void tp_pso_start(void) {
         else ++failed;
     }
     QueryPerformanceCounter(&b);
-    fprintf(stderr,"[tp-pso] recipes=%u ready=%u ms=%.3f aliases=%u skipped=%u failed=%u\n",
-            n,tp_warm.count,1000.0*(b.QuadPart-a.QuadPart)/hz.QuadPart,aliases,skipped,failed);
+    fprintf(stderr,"[tp-pso] recipes=%u ready=%u ms=%.3f aliases=%u skipped=%u failed=%u unavailable=%u\n",
+            n,tp_warm.count,1000.0*(b.QuadPart-a.QuadPart)/hz.QuadPart,aliases,skipped,failed,unavailable);
 }

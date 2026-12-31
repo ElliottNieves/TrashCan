@@ -15,13 +15,23 @@ static HRESULT tp_compile(LPCVOID source,SIZE_T length,LPCSTR name,const D3D_SHA
     if(record){QueryPerformanceCounter(&end);tp_shader_cost(name?name:model,start,end,hr);}
     return hr;
 }
-static HRESULT tp_make_pipeline(ID3D12Device *dev,const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc,REFIID id,void **out){
+static HRESULT tp_timed_pipeline(ID3D12Device *dev,const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc,
+                                 REFIID id,void **out,const char *kind){
     LARGE_INTEGER start,end;
     const int record=getenv("TP_SHADER_TIMING")!=NULL;
     if(record)QueryPerformanceCounter(&start);
     HRESULT hr=dev->lpVtbl->CreateGraphicsPipelineState(dev,desc,id,out);
-    if(record){QueryPerformanceCounter(&end);tp_shader_cost("pipeline",start,end,hr);}
+    if(record){QueryPerformanceCounter(&end);tp_shader_cost(kind,start,end,hr);}
     return hr;
+}
+static HRESULT tp_make_pipeline(ID3D12Device *dev,const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc,REFIID id,void **out){
+    return tp_timed_pipeline(dev,desc,id,out,"pipeline");
+}
+/* Keep coverage pipeline misses visible in the same timeline as their
+ * base pipelines. A warm base does not imply its MSAA variant was warm. */
+HRESULT tp_ms_create_pipeline(ID3D12Device *dev,const D3D12_GRAPHICS_PIPELINE_STATE_DESC *desc,
+                              ID3D12PipelineState **out){
+    return tp_timed_pipeline(dev,desc,&IID_ID3D12PipelineState,(void**)out,"pipeline-msaa");
 }
 // The vertex worker calls tp_compile_raw directly and reports its timing on join.
 #define D3DCompile(...) tp_compile(__VA_ARGS__)
