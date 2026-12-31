@@ -151,6 +151,11 @@ struct Pacer {
         if(!filter.init(dev.Get(),swap.Get(),width,height)){
             if(resize)return false; // CopyResource cannot resize an image.
             std::fprintf(stderr,"[tp-display] filter unavailable, using direct copy\n");
+        }else if(filter.smaa || tp_live::interactive()){
+            // Only the final display uses SMAA. Keep live selection free of
+            // pipeline creation, and allocate the two large surfaces before
+            // the first frame only when SMAA was requested at launch.
+            filter.spatial.prepare(dev.Get(),sw,sh,filter.smaa);
         }
         for(unsigned i=0;i<desc.BufferCount;++i)
             if(FAILED(swap->GetBuffer(i,IID_PPV_ARGS(&back[i]))))return false;

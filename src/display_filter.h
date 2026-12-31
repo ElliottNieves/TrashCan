@@ -51,12 +51,6 @@ float4 ps(V input):SV_Target {
         auto aa=std::getenv("TP_AA");
         fxaa=aa && !_stricmp(aa,"FXAA");
         smaa=aa && !_stricmp(aa,"SMAA");
-        // Compile no shaders at the point of selection. The overlay and
-        // MSAA background seed share this helper but never use this pass.
-        if(swap && (smaa || std::getenv("TP_INTERACTIVE")) && !spatial.init(dev)){
-            spatial={};spatial.failed=true;
-            std::fprintf(stderr,"[tp-smaa] startup failed, using FXAA when selected\n");
-        }
         D3D12_DESCRIPTOR_HEAP_DESC heap{};
         heap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
         heap.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;

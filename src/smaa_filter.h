@@ -126,13 +126,17 @@ struct Filter {
         std::fprintf(stderr,"[tp-smaa] 1x high %ux%u shared display pass\n",w,h);
         return true;
     }
-    bool draw(ID3D12Device *dev,List *list,Tex *src,Tex *dst,UINT w,UINT h,UINT dw,UINT dh,float x,float y){
+    bool prepare(ID3D12Device *dev,UINT w,UINT h,bool surfaces){
         if(failed)return false;
-        if(!ready && ((!root && !init(dev)) || !allocate(dev,w,h))){
+        if((!root && !init(dev)) || (surfaces && !ready && !allocate(dev,w,h))){
             *this=Filter{};failed=true;
             std::fprintf(stderr,"[tp-smaa] unavailable, using FXAA\n");
             return false;
         }
+        return true;
+    }
+    bool draw(ID3D12Device *dev,List *list,Tex *src,Tex *dst,UINT w,UINT h,UINT dw,UINT dh,float x,float y){
+        if(!ready && !prepare(dev,w,h,true))return false;
         if(!uploaded){
             for(unsigned i=0;i<2;i++){
                 D3D12_TEXTURE_COPY_LOCATION from{},to{};
