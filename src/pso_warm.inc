@@ -145,8 +145,8 @@ static void tp_pso_stop(void) {
     }
     tp_warm.count=tp_warm.hits=tp_warm.record=0;
 }
-static u32 tp_pso_read(const char *file,tp_pso_row *rows) {
-    FILE *f=fopen(file,"rb");
+static u32 tp_pso_read(const wchar_t *file,tp_pso_row *rows) {
+    FILE *f=_wfopen(file,L"rb");
     if(!f)return 0;
     char magic[8];
     u32 n=0;
@@ -159,17 +159,21 @@ static u32 tp_pso_read(const char *file,tp_pso_row *rows) {
         if(!tp_pso_valid(&rows[i].recipe) || tp_pso_check(&rows[i].recipe)!=rows[i].check)return 0;
     return n;
 }
+static u32 tp_pso_rescale(tp_pso_row *rows,u32 count);
 static void tp_pso_start(void) {
     tp_pso_stop();
     const char *record=getenv("TP_PSO_RECORD");
     tp_warm.record=record && !strcmp(record,"1");
-    const char *file=getenv("TP_PSO_WARM");
-    if(!file || !*file || !strcmp(file,"0"))return;
+    wchar_t file[MAX_PATH];
+    DWORD size=GetEnvironmentVariableW(L"TP_PSO_WARM",file,MAX_PATH);
+    if(!size || size>=MAX_PATH || !wcscmp(file,L"0"))return;
     LARGE_INTEGER hz,a,b;
     QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&a);
     tp_pso_row rows[TP_PSO_LIMIT];
     u32 n=tp_pso_read(file,rows);
     if(!n){fprintf(stderr,"[tp-pso] invalid or missing bank, normal creation active\n");return;}
+    u32 changed=tp_pso_rescale(rows,n);
+    if(changed)fprintf(stderr,"[tp-pso-scale] scale=%u adapted=%u\n",tp_scale,changed);
     u32 aliases=0,skipped=0,failed=0;
     for(u32 i=0;i<n;i++) {
         tp_pso_slot *s=&tp_warm.slots[tp_warm.count];
