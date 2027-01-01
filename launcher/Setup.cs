@@ -51,6 +51,28 @@ internal sealed partial class Launcher {
         }
         return true;
     }
+    // A second inspection can follow a build immediately. Windows may
+    // still have a runtime DLL mapped. Never reopen identical files for
+    // writing, and never trust a matching filename or length on its own.
+    static void EnsureRuntimeFile(ZipArchiveEntry entry,string dest){
+        for(int attempt=0;;++attempt){
+            try{
+                if(File.Exists(dest) && new FileInfo(dest).Length==entry.Length){
+                    using(var hash=System.Security.Cryptography.SHA256.Create())
+                    using(var expected=entry.Open())
+                    using(var current=File.OpenRead(dest)){
+                        if(hash.ComputeHash(current).SequenceEqual(hash.ComputeHash(expected)))return;
+                    }
+                }
+                entry.ExtractToFile(dest,true);
+                return;
+            }catch(IOException ex){
+                int code=ex.HResult&0xffff;
+                if((code!=32 && code!=33 && code!=1224) || attempt>=4)throw;
+                System.Threading.Thread.Sleep(25<<attempt);
+            }
+        }
+    }
     static void Install(string path, Action<string> status, bool inspect=false, string preferred=null, bool assetsOnly=false, string[] additional=null) {
         if(!Directory.Exists(path) && !File.Exists(path))throw new IOException("Choose your game folder or ZIP.");
         if(!Environment.Is64BitOperatingSystem)throw new PlatformNotSupportedException("Windows x64 is required.");
@@ -73,11 +95,14 @@ internal sealed partial class Launcher {
                     string dest=Path.GetFullPath(Path.Combine(runtime,item.FullName));
                     if(!dest.StartsWith(runtime+@"\",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
                     Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    item.ExtractToFile(dest,true);
+                    if(!item.FullName.Equals("python313._pth",StringComparison.OrdinalIgnoreCase))
+                        EnsureRuntimeFile(item,dest);
                 }
             }
-            File.WriteAllText(Path.Combine(runtime,"python313._pth"),
-                "python313.zip\n.\n../deps\n../../probe\n../../ps3recomp/tools\n../../kit\n",Encoding.ASCII);
+            string paths=Path.Combine(runtime,"python313._pth");
+            const string search="python313.zip\n.\n../deps\n../../probe\n../../ps3recomp/tools\n../../kit\n";
+            if(!File.Exists(paths) || !File.ReadAllBytes(paths).SequenceEqual(Encoding.ASCII.GetBytes(search)))
+                File.WriteAllText(paths,search,Encoding.ASCII);
             var log=At(@".local\setup.log");
             Func<string,string> quote=value=>{
                 string full=Path.GetFullPath(value);

@@ -139,10 +139,17 @@ else:
             option = "--game="+str(supplied)
             self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Ready to play")
             self.assertEqual(retained.read_bytes(), b"good")
+            runtime = root/".tools/python/python.exe"
+            stamp = runtime.stat().st_mtime_ns
             self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Already built")
+            self.assertEqual(runtime.stat().st_mtime_ns, stamp)
             self.assertEqual((root/"repairs.log").read_text(), "1")
+            notice = root/".tools/python/LICENSE.txt"
+            original = notice.read_bytes()
+            notice.write_bytes(b"x"*len(original))
             retained.write_bytes(b"oops")
             self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Ready to play")
+            self.assertEqual(notice.read_bytes(), original)
             self.assertEqual(retained.read_bytes(), b"good")
             self.assertEqual((root/"repairs.log").read_text(), "11")
             for name, value in state.items():
