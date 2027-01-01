@@ -1,4 +1,5 @@
 """Exact specialization of the digest-checked 0x8558 loop in the 0x664d80 job."""
+import hashlib
 import re
 
 
@@ -85,12 +86,46 @@ def once(src,old,new):
     return src.replace(old,new)
 
 
+def inline_8558(source):
+    result,count=re.subn(r'(v\d+ = tp_(?:shuffle|fm|fa|fs|fma)\()',r'[[clang::always_inline]] \1',source)
+    if count!=20:
+        raise ValueError('Review 8558 arithmetic and shuffles')
+    return result
+
+
+def variable_shifts(source):
+    from worker_8254 import SHIFT, columns
+
+    # The final two inputs are shuffled after the first shift. Compute all
+    # four shifts together after both shuffles and before overwriting v31.
+    lines=source.split('\n')
+    indices=[i for i,line in enumerate(lines) if ' = spu_rotm(' in line]
+    if len(indices)!=4:
+        raise ValueError('Review 8558 variable shift count')
+    start,end=indices[0],indices[-1]+1
+    block='\n'.join(lines[start:end])
+    if hashlib.sha256(block.encode()).hexdigest()!='eea17ec13b7aefab681d054feb4da3770170965eac1b3c75d14e6760b51bf1ea':
+        raise ValueError('Review 8558 variable shift inputs')
+    rows=SHIFT.findall(block)
+    if len(rows)!=4:
+        raise ValueError('Review 8558 shift patterns')
+    lines[indices[1]]=columns(rows)
+    for i in (indices[3],indices[2],indices[0]):
+        del lines[i]
+    return '\n'.join(lines)
+
+
 def specialize_8558(orig,writes,sse=False):
     # The worker_codegen.py digest pins the entire original loop. Six fixed
     # shuffles use v20 or v102. Preserve the other four variable selectors.
     selectors=re.findall(r'tp_shuffle\(v\d+, v\d+, v(\d+)\)', orig)
     if len(selectors)!=10 or selectors.count('20')!=4 or selectors.count('102')!=2:
         raise ValueError('Review 8558 fixed shuffles')
+    if sse:
+        # FI follows the same two FRSQEST operations for every selector.
+        # Both paths keep the original MXCSR and local-store handling.
+        orig=once(orig,'spu_fi(v11, v77)','tp_8558_fi(v11, v77)')
+        orig=once(orig,'spu_fi(v10, v4)','tp_8558_fi(v10, v4)')
     fast=orig
     guard=[]
     for r,hexmask in (SSE_MASKS if sse else MASKS).items():
@@ -100,20 +135,17 @@ def specialize_8558(orig,writes,sse=False):
         guard.append(f'    static const uint8_t m{r}[16]={{'+','.join(map(str,mask))+'};')
         guard.append(f'    if(memcmp(&ctx->gpr[{r}],m{r},16)){{baseline_8558(ctx);return;}}')
         fast=once(fast,f'u128 v{r}=ctx->gpr[{r}];',f'u128 v{r}; memcpy(&v{r},m{r},16);')
-    if sse:
-        # Keep the original estimates and their table lookups on SSE4.1.
-        fast=once(fast,'spu_fi(v11, v77)','tp_8558_fi(v11, v77)')
-        fast=once(fast,'spu_fi(v10, v4)','tp_8558_fi(v10, v4)')
-    else:
+    if not sse:
         # v10 and v11 remain intact until both FI operations. v4's estimate is
         # dead after FI, while v77 must equal the second estimate at loop exit.
         fast=once(fast,'        v4 = spu_frsqest(v10);\n','')
         fast=once(fast,'        v77 = spu_frsqest(v11);\n','')
         fast=once(fast,'        v5 = spu_fi(v11, v77);','        tp_8558_pairs(v10,v11,&v4,&v5,&v77);')
         fast=once(fast,'        v4 = spu_fi(v10, v4);\n','')
-    fast,count=re.subn(r'(v\d+ = tp_(?:shuffle|fm|fa|fs|fma)\()',r'[[clang::always_inline]] \1',fast)
-    if count!=20:
-        raise ValueError('Review 8558 arithmetic and shuffles')
+    fast=inline_8558(fast)
     head='    uint8_t *ls=ctx->ls;'
-    return [once(orig,'void fast_8558(','void baseline_8558('),FOUR_LANE if sse else PAIRED,
-            once(fast,head,'\n'.join(guard+[head]))]
+    fast=once(fast,head,'\n'.join(guard+[head]))
+    baseline=once(orig,'void fast_8558(','void baseline_8558(')
+    if sse:
+        return [FOUR_LANE,inline_8558(variable_shifts(baseline)),fast]
+    return [baseline,PAIRED,fast]
