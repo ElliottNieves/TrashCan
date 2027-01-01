@@ -38,6 +38,8 @@ class FrameReportTests(unittest.TestCase):
         self.assertEqual(result["lowest_rates"][0]["late_source"], 3)
         self.assertEqual(result["lowest_rates"][0]["frames"], 24)
         self.assertEqual(result["gap_reports"], 8)
+        self.assertEqual(result["last_gap"]["gap_ms"], 57)
+        self.assertEqual(result["last_slowdown"]["fps"], 24.1)
         self.assertEqual([g["gap_ms"] for g in result["largest_gaps"]], list(range(57,52,-1)))
         self.assertNotIn("private", json.dumps(result))
         self.assertNotIn("device", json.dumps(result))

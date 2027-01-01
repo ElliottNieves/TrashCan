@@ -71,6 +71,14 @@ def session_log(root, base, pid):
     return None
 
 
+def recent_and_worst(last, worst):
+    # Keep the newest observation even when early loading dominated the
+    # session. Skip repeats so a short session has no duplicate entries.
+    if not last:
+        return []
+    return [last] + [row for row in worst if row != last][:2]
+
+
 def excerpts(path):
     counts = [0, 0, 0]
 
@@ -90,10 +98,10 @@ def excerpts(path):
         yield "Shaders loaded {loaded} compiled {compiled} failed {failed}".format(**r["startup_shaders"])
     if r["startup_pipelines"]:
         yield "Pipelines ready {ready} unavailable {unavailable} failed {failed}".format(**r["startup_pipelines"])
-    for gap in r["largest_gaps"][:3]:
+    for gap in recent_and_worst(r["last_gap"], r["largest_gaps"]):
         yield ("Gap frame {id} ms {gap_ms} source {source_wait_ms} display {display_work_ms}"
                " present {present_ms}").format(**gap)
-    for slow in r["lowest_rates"][:3]:
+    for slow in recent_and_worst(r["last_slowdown"], r["lowest_rates"]):
         yield ("Slow frame {id} fps {fps} source {source_hz} display {display_work_ms}"
                " present {present_ms} VRAM MiB {vram_mib}/{budget_mib}").format(**slow)
     yield "Errors device {} draw {} audio {}".format(*counts)

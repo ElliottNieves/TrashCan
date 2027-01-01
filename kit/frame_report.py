@@ -52,7 +52,8 @@ def play_report(lines):
     gaps, slow = [], []
     result = dict(startup_shaders=None, startup_pipelines=None,
                   gap_reports=0, slowdown_reports=0, malformed_records=0,
-                  largest_gaps=gaps, lowest_rates=slow)
+                  largest_gaps=gaps, lowest_rates=slow,
+                  last_gap=None, last_slowdown=None)
     for line in lines:
         if not line.startswith(("[tp-gap]", "[tp-slow]", "[tp-prep] loaded=", "[tp-pso] recipes=")):
             continue
@@ -70,11 +71,13 @@ def play_report(lines):
             result["startup_pipelines"] = row
         elif kind == "[tp-gap]":
             result["gap_reports"] += 1
+            result["last_gap"] = row
             gaps.append(row)
             gaps.sort(key=lambda r: -r["gap_ms"])
             del gaps[5:]
         else:
             result["slowdown_reports"] += 1
+            result["last_slowdown"] = row
             slow.append(row)
             slow.sort(key=lambda r: r["fps"])
             del slow[5:]

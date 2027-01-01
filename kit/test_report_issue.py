@@ -13,6 +13,13 @@ else:
 
 
 class ReportTest(unittest.TestCase):
+    def test_small_recent_gap_survives_large_loading_gaps(self):
+        worst = [{"id": i} for i in range(5)]
+        latest = {"id": 18}
+        self.assertEqual(report.recent_and_worst(latest, worst), [latest, *worst[:2]])
+        self.assertEqual(report.recent_and_worst(worst[0], worst), worst[:3])
+        self.assertEqual(report.recent_and_worst(None, []), [])
+
     def test_active_pid_only_and_no_raw_data(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
                 "TP_BUILD_EDITION":"NPJA00042", "TP_GAME_ASSETS":"NPEA00122",
