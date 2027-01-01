@@ -53,7 +53,6 @@ def compare_names(body, *, outline=False):
     # and special poll addresses still follow the normal translation.
     lines = body.splitlines()
     next_byte = lines[39].removesuffix(":")
-    lines[67] = "tp_name_word_equal:\n" + lines[67]
     prefix = r"""
 #ifndef PPU_NO_INLINE_LOADS
     {
@@ -72,11 +71,16 @@ def compare_names(body, *, outline=False):
                 ctx->cr=(ctx->cr&~15u)|2u|so;
                 TP_WORD_EQUAL
             }
+            TP_BYTES
+        }
+    }
+#endif"""
+    byte_loop = r"""
             for(unsigned i=0;i!=4;i++){
                 // Both four-byte ranges have already passed vm_mm_ok.
                 // Preserve even the repeated reads after the word loads.
-                x=__atomic_load_n(&_mm.vb[uint32_t(a+i)],__ATOMIC_RELAXED);
-                y=__atomic_load_n(&_mm.vb[uint32_t(b+i)],__ATOMIC_RELAXED);
+                uint32_t x=__atomic_load_n(&_mm.vb[uint32_t(a+i)],__ATOMIC_RELAXED);
+                uint32_t y=__atomic_load_n(&_mm.vb[uint32_t(b+i)],__ATOMIC_RELAXED);
                 if(x!=y || !x || i==3){
                     ctx->gpr[0]=x;ctx->gpr[9]=y;
                     ctx->gpr[4]=b+i;
@@ -93,11 +97,10 @@ def compare_names(body, *, outline=False):
                     ctx->gpr[3]=x==y?0:x<y?UINT64_MAX:1;
                     return;
                 }
-            }
-        }
-    }
-#endif"""
+            }"""
+    prefix = prefix.replace("TP_BYTES", byte_loop)
     if not outline:
+        lines[67] = "tp_name_word_equal:\n" + lines[67]
         prefix = prefix.replace("TP_WORD_EQUAL", "goto tp_name_word_equal;")
         prefix = prefix.replace("TP_NEXT_BYTE", f"goto {next_byte};")
         return "\n".join([*lines[:2], prefix, *lines[2:]])
@@ -106,14 +109,37 @@ def compare_names(body, *, outline=False):
     # the rest of the translation, using the same post-store VM snapshot.
     # Resume after any completed reads so a hook or a concurrent update
     # is observed in precisely the original order.
-    resume = """enum class tp_name_entry { start, word_equal, next_byte, done };
+    # The first word often matches on load. Reuse the verified translation
+    # for its zero-byte test, register writes and continuation. The next
+    # pair reads right then left. Check both before either read so a hook
+    # can always resume at the original pair without repeating a load.
+    next_word = lines[81].removesuffix(":")
+    resume = """enum class tp_name_entry { start, next_word, next_byte, done };
 static __declspec(noinline) void tp_name_rest(ppu_context* ctx, const ppu_mm& _mm, tp_name_entry entry) {
-    if(entry==tp_name_entry::word_equal) goto tp_name_word_equal;
+    if(entry==tp_name_entry::next_word) goto """ + next_word + """;
     if(entry==tp_name_entry::next_byte) goto """ + next_byte + ";"
-    prefix = prefix.replace("TP_WORD_EQUAL", "return tp_name_entry::word_equal;")
+    words = "\n".join([
+        "static __declspec(noinline) tp_name_entry tp_name_words(ppu_context* ctx,const ppu_mm& _mm) {",
+        *lines[67:82], r"""
+        {
+            const uint32_t a=uint32_t(ctx->gpr[3]+4),b=uint32_t(ctx->gpr[4]+4);
+            if(__builtin_expect(!vm_mm_ok(&_mm,a,4) || !vm_mm_ok(&_mm,b,4)
+                    || a==_mm.poll || b==_mm.poll,0))return tp_name_entry::next_word;
+            ctx->gpr[11]=__builtin_bswap32(__atomic_load_n((const uint32_t*)(_mm.vb+b),__ATOMIC_RELAXED));
+            ctx->gpr[4]+=4;
+            ctx->gpr[10]=__builtin_bswap32(__atomic_load_n((const uint32_t*)(_mm.vb+a),__ATOMIC_RELAXED));
+            ctx->gpr[3]+=4;
+        }""", *lines[84:93], r"""
+        {
+            const uint64_t a=ctx->gpr[3],b=ctx->gpr[4];
+            const unsigned so=(ctx->xer>>31)&1;""",
+        byte_loop.replace("TP_NEXT_BYTE", "return tp_name_entry::next_byte;")
+                 .replace("return;", "return tp_name_entry::done;"),
+        "        }", *lines[54:56], "        return tp_name_entry::done;", "}"])
+    prefix = prefix.replace("TP_WORD_EQUAL", "return tp_name_words(ctx,_mm);")
     prefix = prefix.replace("TP_NEXT_BYTE", "return tp_name_entry::next_byte;")
     prefix = prefix.replace("return;", "return tp_name_entry::done;")
-    return "\n".join([resume, *lines[2:],
+    return "\n".join([resume, *lines[2:], words,
                       "static __forceinline tp_name_entry tp_name_prefix(ppu_context* ctx,const ppu_mm& _mm) {",
                       prefix, "    return tp_name_entry::start;", "}", *lines[:2],
                       "    const auto resume=tp_name_prefix(ctx,_mm);",

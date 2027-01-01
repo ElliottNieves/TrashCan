@@ -37,14 +37,16 @@ class MemoryHooks(unittest.TestCase):
                 self.assertEqual(result.count("DRAIN_TRAMPOLINE(ctx)"),
                                  source.count("DRAIN_TRAMPOLINE(ctx)"))
                 self.assertIn(result.count("tp_name_hot(ctx);"), (2, 3))
-                self.assertEqual(result.count("tp_name_word_equal:"), 1)
+                self.assertEqual(result.count("tp_name_entry tp_name_words("), 1)
                 # Each hot call shares one slow continuation. It must reuse
                 # the comparison's VM snapshot, even after a byte reread.
                 rest, fast = result.split("static __declspec(noinline) void tp_name_rest(", 1)[1].split(
                     "static __forceinline tp_name_entry tp_name_prefix(", 1)
                 self.assertNotIn("PPU_MM_SNAP", rest)
-                self.assertIn("tp_name_word_equal:", rest)
-                for entry in ("start", "word_equal", "next_byte", "done"):
+                self.assertIn("tp_name_entry tp_name_words(", rest)
+                self.assertIn("return tp_name_entry::next_word;", rest)
+                self.assertIn("return tp_name_words(ctx,_mm);", fast)
+                for entry in ("start", "next_byte", "done"):
                     self.assertEqual(fast.count(f"return tp_name_entry::{entry};"), 1)
                 self.assertEqual(fast.count("tp_name_rest(ctx,_mm,resume);"), 1)
                 sites = result.count("tp_name_hot(ctx);")
