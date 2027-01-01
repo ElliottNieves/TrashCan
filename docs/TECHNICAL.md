@@ -41,6 +41,10 @@ Setup [indexes recognised audio packets](../src/audio_groups.py) from the suppli
 
 ## Checking CPU optimisations
 
+The [physics generator](../src/hk_blocks.py) checks the collision and integration programs separately for each regional layout. Japan and Asia use a different set of registers in one collision loop. The generator checks the original loop and the register mapping against the [reviewed operations](../src/hk_collision_loops.py). Each local build keeps its own original routines for fallback.
+
+To check one path at a time, set `TP_HK_COLLISION=2` for support points and matrix transforms, `TP_HK_PARAMS=2` for job parameters or `TP_HK_BLOCKS=2` for individual arithmetic operations. Check the game log for `[tp-hk-collision]` or `[tp-hk-basic]` and any mismatch. The arithmetic check compares individual instructions. It does not measure the speed of grouped operations. Use `0` to turn off the corresponding optimisation. Remove these variables for normal play.
+
 The [name lookup](../src/hk_name_call.py) keeps the table search on the CPU until a memory hook, special address or comparison needs the full translation. The [halfword loops](../src/ppu_halfword.py) use local vector registers only when the memory helpers and loop match the reviewed version. A change in a fingerprint leaves the affected optimisation out. The [8254 worker](../src/worker_8254.py) groups shifts across four inputs on SSE4.1. The AVX2 path already has variable shifts.
 
 - The [reservation lock](../src/hk_atomic.cmake) guards the same PPU writes, reservation checks and SPU conditional stores as upstream. On MinGW, a busy waiter could occupy the CPU needed by the owner. An exclusive Windows SRW lock lets the scheduler park contenders. To reproduce, constrain the process to four physical cores with one logical processor per core **before** starting the game. Compare opening ticks 40–90 before and after the lock change at `09bfe39`. With a 30 Hz game clock those 50 ticks should take about 1.67 seconds. Use only the CPUs actually available on your machine.

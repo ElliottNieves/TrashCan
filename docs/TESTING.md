@@ -13,10 +13,15 @@ These results are from local builds. They don’t describe the current download.
 | `8b6dfbf` · US menu, Stage 1, three scripted spills and Game Over | With four physical cores the three steady sections each averaged 60 FPS. The 99th percentile frame times were 16.86, 16.93 and 16.77 ms respectively. Including transitions, game updates 30–1194 averaged 59.53 FPS. Five intervals took at least 25 ms. The longest was 167 ms while loading Stage 1. No shader compilation appeared after startup in this run. |
 | `8b6dfbf` · US menu, 120 FPS selected | With the existing driver limit, the menu averaged 117 FPS. The 99th percentile was 8.80 ms across game updates 48–231. |
 | `075733b` · Japanese install, same-base update | The launcher rebuilt from its own copy and passed `--check`. It preserved the settings file, selected save slot and a marker in that slot. This checks files and launcher behaviour. It doesn’t verify play progression or a cloud restore. |
-| Shader setup · all four bases | Setup compiled 116 shaders each for North America and Europe and 115 each for Japan and Asia. Every common entry matched the existing US cache byte for byte. The additional eastern programs still need their own runtime comparison. |
+| `af131a1` · US Stage 4, repeated airships | The four-core test averaged 59.72 FPS with AVX2 and 59.13 with SSE4.1. The 99th percentile was 17.53 ms and 21.36 ms respectively. No intervals reached 25 ms on AVX2. Nine did on SSE4.1. The busiest part still dipped to an average of 58.31 FPS on SSE4.1. |
+| `51ecc72` · Japanese Stage 1, AVX2 | The first playable section had no shader or pipeline compiles. The longest interval over game updates 830–879 was 16.93 ms. Loading the level still took 150 ms for one frame. |
+| `c0936f5` · Japanese menu, AVX2 | The game prepared five more menu images in advance. The 99th percentile across game updates 312–514 fell from 32.74 ms to 17.10 ms. Two intervals still took over 25 ms. The longest took 57.53 ms while waiting for the next graphics commands. |
+| `51ecc72` · shader setup, all four bases | Setup compiled 117 shaders each for North America and Europe and 116 each for Japan and Asia. Every file matched a runtime compilation from a US or Japanese launch with an empty shader cache. Europe and Asia share programs with those copies. They still need independent cold launches. |
 | Audio · all four indexes, short US gameplay | Both volume groups were recognised in a muted run. Sample tests covered both mixer layouts. Listening and checking levels in every stage remain open. |
 
-The performance runs used the same 4K settings and hardware listed below with four physical cores, one thread per core and SSE4.1. They measure intervals between successful Present calls. A real Ryzen 7 5800X and a complete playthrough still need testing.
+These short runs used Windows 11, an i9-12900KF limited to four physical performance cores with one thread each, and an RTX 5090. The game ran at 3840 × 2160 with 4× MSAA, Enhanced artwork, soft shadows, VRR requested and SSE4.1 unless specified. Sound was muted and vibration was off. Frame times measure intervals between successful Present calls.
+
+The airship test used an isolated save and a scripted queue of 20 airships. The sample covers game updates 835–1529, with 18 selections reached. The last 320 updates are the busiest section. This is a stress test. A full playthrough, older hardware and the reported Ryzen 7 5800X slowdown still need checking.
 
 ## 0.6.2 checks
 
