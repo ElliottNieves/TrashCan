@@ -126,6 +126,9 @@ def specialize_396c(orig,writes,*,sse=False):
         guard.append('    if(!tp_396c_standard_shift(ctx->gpr[27])){baseline_396C(ctx);return;}')
         for cv,rot in [(69,58),(68,59),(67,60),(38,6)]:
             fast=once(fast,f'v{rot} = spu_rotm(v{cv}, v27);',f'v{rot} = tp_396c_shift(v{cv});')
+        fast=once(fast,'    u128 v27=ctx->gpr[27];\n','')
+        if re.search(r'\bv27\b',fast):
+            raise ValueError('Review remaining 396C shift uses')
     else:
         fast=pair_math(fast)
     fast,count=re.subn(r'(v\d+ = tp_shuffle\()',r'[[clang::always_inline]] \1',fast)
