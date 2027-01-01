@@ -1,5 +1,4 @@
 #pragma once
-#include <thread>
 // Offline contour rasterizer for flat display art. Coordinates are in
 // original texels. Each edge belongs to exactly one cell boundary, even
 // where two glyphs are separated by only one unlit texel.
@@ -235,12 +234,9 @@ static vector<Pixel> upscale(vector<Pixel>& src,int w,int h,int k,const string& 
         Trace edges(w,h,k,src,dst,page?.64f:.91f);
         edges.render(c);
     };
-    if(w*h>=131072){
-        std::thread a(render,0),b(render,1);
-        render(2);
-        if(transparent)render(3);
-        a.join();b.join();
-    }else for(int c=0;c<(transparent?4:3);c++)render(c);
+    // The compiler already schedules independent sheets. Building one
+    // contour graph at a time bounds both worker count and scratch space.
+    for(int c=0;c<(transparent?4:3);c++)render(c);
     // Keep a common direction for all three colour components where
     // coverage shifts. Independent edges here can create a coloured rim.
     int W=w*k,H=h*k;

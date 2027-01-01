@@ -35,9 +35,21 @@ PORTRAIT_FILES=tuple("__Comp__/Title_"+name+".sdat" for name in ("Geom","Mat","T
 UI_SOURCES=("artwork.cpp","ui_display.h","ui_metal.h","ui_ranks.h","ui_type.h",
             "ui_fit.h","ui_edges.inc","ui_catalog.py","../src/ui_bc.h")
 
+# The scheduling change produces byte-identical sheets. Keep 0.6.2 packs
+# from both the public LF archive and the original mixed-line-ending checkout.
+# Match the entire recipe digest so future pixel changes invalidate the cache.
+UI_EQUIVALENT={
+    "9a1e42895f769de024f1bb7d4e8086bd317edb91c7a514115953020d1a9ce294":
+        "3198010ab308238203eb166c724da9355b3b1d99c71ab282ce8d613bf13e4048",
+    "722b1ad72e6da3745689a06e3755251c013ee674e4c656d0f6f3e043c6da266f":
+        "1b152b7d8fc29aeacd780fecb91a0511c3187072ac2b3875ab49b3aff54867d5",
+}
+
 
 def revision(files=UI_SOURCES+("portrait.h","artwork.py")):
-    return hashlib.sha256(b"".join((SOURCE/name).read_bytes() for name in files)).hexdigest()
+    digest=hashlib.sha256(b"".join((SOURCE/name).read_bytes() for name in files)).hexdigest()
+    # Always rebuild the tool itself on a source edit.
+    return UI_EQUIVALENT.get(digest,digest) if files==UI_SOURCES else digest
 
 
 def ensure_compiler():
@@ -410,8 +422,8 @@ def interface(base,art,language):
             if code in known and check_texture(folder/(code+".tprgba"),width,height):
                 continue
             (work/(code+".dds")).write_bytes(dds)
-            # Only one active texture is encoded at a time. Compressed files
-            # go directly to the staging directory, never a full raw pack.
+            # The compiler checks its free-space reserve and writes one
+            # compressed file at a time, even when several sheets are ready.
             needed=max(needed,16+4*width*height)
             mode,_=ui_catalog.recipe(label,w,h)
             jobs.append((code,f"{mode}\t{k}\t{label}",width,height))
@@ -421,6 +433,9 @@ def interface(base,art,language):
             raise OSError("More space is needed for Enhanced UI. Free up disk space and retry.")
         if jobs:
             print(f"Preparing {len(jobs)} new UI textures",flush=True)
+            # Start expensive sheets early. The separate rows list retains
+            # the original manifest order for renderer preloading.
+            jobs.sort(key=lambda job:job[2]*job[3],reverse=True)
             (work/"jobs.tsv").write_bytes("".join(f"{code}\t{label}\n" for code,label,_,_ in jobs).encode("ascii"))
             subprocess.run([COMPILER,"interface"],cwd=work,check=True)
             for code,_,w,h in jobs:

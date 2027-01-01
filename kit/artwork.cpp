@@ -7,11 +7,16 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 #include <stdexcept>
 namespace fs=std::filesystem;
@@ -157,10 +162,13 @@ struct Compressor {
         require(state,"Could not create artwork compressor");
     }
     ~Compressor(){release(state);FreeLibrary(lib);}
-    void save(const std::string& id,u32 w,u32 h,const std::vector<Pixel>& pixels){
+    void save(const std::string& id,u32 w,u32 h,const std::vector<Pixel>& pixels,std::mutex& gate){
         std::vector<u8> packed(pixels.size()*4);
         auto n=encode(state,pixels.data(),packed.size(),packed.data(),packed.size()-1);
         auto stored=n?n:pixels.size()*4;
+        // Workers compress independently. Check space and commit one file at
+        // a time so two writers cannot both claim the same free space.
+        std::lock_guard<std::mutex> lock(gate);
         require(fs::space(".").available>=stored+16+(256u<<20),"More space is needed for Enhanced UI.");
         std::ofstream out(id+".tprgba",std::ios::binary);
         out.write(n?"TPRGBA2":"TPRGBA1",8);
@@ -170,36 +178,105 @@ struct Compressor {
         out.close();require(out.good(),"Texture write failed. Check free disk space.");
     }
 };
-static void buildUI(){
-    Compressor compressor;
-    int completed=0;
+struct TextureJob {
+    std::string id,mode,label;
+    int scale;
+};
+static std::vector<TextureJob> readJobs(){
+    std::vector<TextureJob> list;
+    std::set<std::string> seen;
     std::ifstream jobs("jobs.tsv");require(jobs.good(),"Expected UI texture list");
     std::string line;
     while(std::getline(jobs,line)){
         auto tab=line.find('\t');
         require(tab==64 && line.find_first_not_of("0123456789abcdef")==tab,"Invalid texture key");
         auto id=line.substr(0,64);
+        // artwork.py already deduplicates by renderer key. Never race two
+        // recipes targeting the same file, even with a malformed manifest.
+        require(seen.insert(id).second,"Duplicate UI texture key");
         auto delim=line.find('\t',tab+1);
         require(delim!=line.npos && delim+3<line.size() && line[delim+2]=='\t',"Invalid texture recipe");
         auto mode=line.substr(tab+1,delim-tab-1),label=line.substr(delim+3);
         int k=line[delim+1]-'0';
         require((k==2 || k==4) && (mode=="sharp" || mode=="display"),"Unknown texture recipe");
-        std::ifstream f(id+".dds",std::ios::binary);
-        Image src=readDDS(f);
-        int w=src.w,h=src.h;
-        require((w<=1024 && h<=1024)||(w==512 && (h==2048 || h==4096)),"Unsupported interface dimensions");
-        require(h<=1024 || k==2,"Oversized staff roll");
-        std::vector<Pixel> dst;
-        if(!splash_fit::apply(id,src,k,dst)){
-            const char* layout=marks::calibrated(id,w,h);
-            if(layout)label=layout;
-            dst=mode=="sharp"?sharpen(enlarge(src.pixels,w,h,k),w*k,h*k,k):
-                              display_art::upscale(src.pixels,w,h,k,label);
-            if(layout)marks::finish(label,dst,w,h,k);
-        }
-        compressor.save(id,w*k,h*k,dst);
-        if(++completed%25==0)std::cout<<"Preparing Enhanced UI  "<<completed<<" textures"<<std::endl;
+        list.push_back({id,mode,label,k});
     }
+    require(jobs.eof(),"Could not read UI texture list");
+    return list;
+}
+static void buildTexture(const TextureJob& job,Compressor& compressor,std::mutex& gate){
+    std::ifstream f(job.id+".dds",std::ios::binary);
+    Image src=readDDS(f);
+    int w=src.w,h=src.h,k=job.scale;
+    require((w<=1024 && h<=1024)||(w==512 && (h==2048 || h==4096)),"Unsupported interface dimensions");
+    require(h<=1024 || k==2,"Oversized staff roll");
+    std::vector<Pixel> dst;
+    if(!splash_fit::apply(job.id,src,k,dst)){
+        const char* layout=marks::calibrated(job.id,w,h);
+        const std::string label=layout?layout:job.label;
+        dst=job.mode=="sharp"?sharpen(enlarge(src.pixels,w,h,k),w*k,h*k,k):
+                             display_art::upscale(src.pixels,w,h,k,label);
+        if(layout){
+            // A few calibrated prompts share GDI+ startup and font services.
+            std::lock_guard<std::mutex> lock(gate);
+            marks::finish(label,dst,w,h,k);
+        }
+    }
+    compressor.save(job.id,w*k,h*k,dst,gate);
+}
+static unsigned workerBudget(size_t jobs,unsigned cores,u64 availableMB){
+    // Leave 1 GiB free, then reserve 768 MiB per active sheet for the image,
+    // contour scratch, decoded pixels and private compression buffers.
+    if(availableMB<1024+2*768)return 1;
+    return unsigned(std::max<size_t>(1,std::min<size_t>({4,jobs,cores,(availableMB-1024)/768})));
+}
+static unsigned workerCount(size_t jobs){
+    MEMORYSTATUSEX mem{sizeof(mem)};
+    DWORD_PTR mask=0,system=0;
+    if(!GlobalMemoryStatusEx(&mem)||!GetProcessAffinityMask(GetCurrentProcess(),&mask,&system))return 1;
+    auto mb=std::min(mem.ullAvailPhys,mem.ullAvailPageFile)>>20;
+    unsigned cores=0;
+    for(;mask;mask&=mask-1)++cores;
+    unsigned limit=workerBudget(jobs,cores,mb);
+    // A diagnostic cap may reduce concurrency, never raise the safe limit.
+    if(const char* s=std::getenv("TP_ART_WORKERS");s && *s>='1' && *s<='4' && !s[1])
+        limit=std::min(limit,unsigned(*s-'0'));
+    return limit;
+}
+static void buildUI(){
+    const auto jobs=readJobs();
+    if(jobs.empty())return;
+    size_t next=0,completed=0;
+    std::mutex gate;
+    std::exception_ptr error;
+    auto run=[&]{
+        try{
+            Compressor compressor;
+            for(;;){
+                size_t i;
+                {
+                    std::lock_guard<std::mutex> lock(gate);
+                    if(error||next==jobs.size())return;
+                    i=next++;
+                }
+                buildTexture(jobs[i],compressor,gate);
+                std::lock_guard<std::mutex> lock(gate);
+                if(++completed%25==0)std::cout<<"Preparing Enhanced UI  "<<completed<<" textures"<<std::endl;
+            }
+        }catch(...){
+            std::lock_guard<std::mutex> lock(gate);
+            if(!error)error=std::current_exception();
+        }
+    };
+    std::array<std::thread,3> others;
+    unsigned count=workerCount(jobs.size());
+    for(unsigned i=1;i<count;i++){
+        try{others[i-1]=std::thread(run);}
+        catch(...){break;} // The calling thread can finish even if no extra thread starts.
+    }
+    run();
+    for(auto& worker:others)if(worker.joinable())worker.join();
+    if(error)std::rethrow_exception(error);
 }
 int main(int argc,char **argv)try{
     require(argc==2,"Expected operation");
@@ -207,6 +284,10 @@ int main(int argc,char **argv)try{
     else if(!strcmp(argv[1],"interface"))buildUI();
     else if(!strcmp(argv[1],"verify")){
         verify();
+        require(workerBudget(30,8,512)==1 && workerBudget(30,8,2559)==1 &&
+                workerBudget(30,8,2560)==2 && workerBudget(30,1,8192)==1 &&
+                workerBudget(2,8,8192)==2 && workerBudget(30,64,8192)==4,
+                "Unexpected artwork worker budget");
         Image blank{1024,1024,std::vector<Pixel>(1024*1024)};
         std::vector<Pixel> out;
         for(const auto& sheet:splash_fit::sheets){
