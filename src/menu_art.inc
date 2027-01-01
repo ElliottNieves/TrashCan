@@ -1,12 +1,13 @@
 /* The stage selector first draws its whole set of cards in one scene.
  * Spread a bounded set of uploads over light frames before that transition.
- * Reuse space as each set is consumed. Difficulty opens with eight 16 MiB
- * cards at once, so only that group can use the full 128 MiB allowance.
+ * Reuse space as each set is consumed. On devices with room to spare,
+ * stage all nine small main menu cards and stream the single large atlas
+ * in strips through the spare manual slot. Never upload 64 MiB here.
  * Manifest labels are hints only. Lookup still requires the full content
  * key, original dimensions, mip count and normal prompt override checks. */
 extern int tp_menu_upload_budget(void);
 #include "menu_residency.h"
-enum { TP_MAIN_END=10, TP_DIFFICULTY_END=18, TP_HUD_END=24, TP_CARDS_END=27 };
+enum { TP_MAIN_ATLAS=2, TP_MAIN_END=10, TP_DIFFICULTY_END=18, TP_HUD_END=24, TP_CARDS_END=27 };
 _Static_assert(sizeof(tp_art.cards)/sizeof(tp_art.cards[0])==TP_CARDS_END,"art slot count");
 static int tp_menu_slot(const char *label) {
     static const char *const cards[]={
@@ -32,7 +33,14 @@ static void tp_menu_register(tp_art_item *item,const char *label){
     /* ready.tsv puts the user's language first. Take at most one per card. */
     if(slot<0 || tp_art.cards[slot])return;
     if((item->w==item->h && (item->w==1024 || item->w==2048)) ||
+       (slot==TP_MAIN_ATLAS && item->w==4096 && item->h==4096) ||
        (slot==TP_HUD_END+1 && item->w==4096 && item->h==1024))tp_art.cards[slot]=item;
+}
+static inline tp_art_item *tp_menu_large_card(void){
+    tp_art_item *item=tp_art.cards[TP_MAIN_ATLAS];
+    if(tp_art.staging && item && item->w==4096 && item->h==4096 &&
+       !item->seen && item->base)return item;
+    return NULL;
 }
 static void tp_menu_queue(u32 *next,u32 first,u32 stop,u32 limit);
 static int tp_menu_retire_from(int first){
@@ -89,7 +97,10 @@ static void tp_menu_queue(u32 *next,u32 first,u32 stop,u32 limit){
     while(first+*next<stop){
         tp_art_item *item=tp_art.cards[first+(*next)++];
         if(!item || item->seen || !item->base || item->staged)continue;
+        if(item->w==4096 && item->h==4096)continue;
         u32 bytes=item->w*item->h*4;
+        if(stop==TP_MAIN_END && bytes+tp_art.staged_bytes>limit && tp_menu_spare(1536))
+            limit=144u<<20;
         if(bytes+tp_art.staged_bytes>limit ||
            (u64)g.upload_used+511+bytes+(64u<<20)>UPLOAD_SIZE)continue;
         const tex_level_t level={item->w,item->h,item->base,item->w*4,item->h};

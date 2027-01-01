@@ -46,7 +46,7 @@ static u32 g_ld_frames;
 enum { UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8, DXGI_FORMAT_R8G8B8A8_UNORM=28 };
 static int budget,creates,drops;
 int tp_menu_upload_budget(void){return budget;}
-int tp_menu_spare(unsigned mib){return budget;}
+int tp_menu_spare(unsigned mib){return budget && (mib<1536 || budget>1);}
 static void *create_texture_mipped(int fmt,const tex_level_t *t,int n){
     assert(fmt==28 && n==1 && t->w*4==t->pitch && t->rows==t->h);
     ++creates;return &creates;
@@ -108,6 +108,21 @@ int main(void){
     tp_menu_stage();assert(!drops);
     g.n_retired_textures=0;
     tp_menu_stage();tp_menu_stage();assert(drops==2 && !tp_art.staging && !tp_art.staged_bytes);
+
+    memset(&tp_art,0,sizeof(tp_art));
+    tp_art.staging=1;budget=2;g_ld_frames=72;creates=0;
+    tp_art_item cards[10]={0};
+    for(int i=0;i<10;i++){
+        cards[i].base=a;
+        cards[i].w=cards[i].h=i==2?4096:2048;
+        if(i==2)tp_menu_register(cards+i,"menu/ma_jp\t");
+        else tp_art.cards[i]=cards+i;
+    }
+    assert(tp_menu_large_card()==cards+2);
+    for(int i=0;i<12;i++){tp_menu_stage();g_ld_frames+=4;}
+    assert(!cards[2].staged && creates==9 && tp_art.staged_bytes==(144u<<20));
+    cards[2].seen=1;
+    assert(!tp_menu_large_card());
 }
 """
 

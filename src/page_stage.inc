@@ -12,7 +12,8 @@ typedef struct {
 } tp_page_transfer;
 /* Reuse the two startup slots for the manual after the title transition,
  * then for the Game Over image once the gameplay HUD has appeared.
- * The third slot serves one forward read. */
+ * The third slot serves one forward read. Before the manual is open it
+ * can hold the main menu atlas without allocating another page. */
 static tp_page_transfer tp_pages[3];
 
 static void tp_page_close(void){
@@ -114,6 +115,7 @@ static void tp_page_stage(void){
         tp_page_transfer *p=&tp_pages[i];
         const u8 *pixels=NULL;
         const char *id=NULL;
+        int menu=0;
         if(i<2){
             tp_art_item *item=playing?(i?NULL:tp_art.gameover):
                 startup?tp_art.boot_first[i]:tp_art.manual_first[i];
@@ -127,6 +129,13 @@ static void tp_page_stage(void){
              * renderer can take it or start another read, between calls. */
             pixels=tp_manual.pixels;
             id=tp_manual.pending->id;
+        }else if(!playing && !startup && !tp_manual.pending){
+            tp_art_item *item=tp_menu_large_card();
+            if(item){
+                pixels=item->base;
+                id=item->id;
+                menu=1;
+            }
         }
         if(p->tex && (pressure || !pixels || memcmp(id,p->id,65) ||
                       (i==2 && g_ld_frames-p->started>450u))){
@@ -142,7 +151,7 @@ static void tp_page_stage(void){
         if((u64)start+TP_PAGE_STRIP*TP_PAGE_PITCH+(64u<<20)>UPLOAD_SIZE)return;
         if(!p->tex){
             if(!memcmp(id,p->id,65) && (!p->retry || g_ld_frames-p->started<60u))continue;
-            if(!tp_page_begin(p,id)){
+            if((menu && !tp_menu_spare(1536)) || !tp_page_begin(p,id)){
                 memcpy(p->id,id,65);
                 p->retry=1;
                 p->started=g_ld_frames;
