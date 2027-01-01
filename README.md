@@ -4,6 +4,8 @@ TrashCan is an unofficial **static recompilation** of **Trash Panic** (ゴミ箱
 
 **[Download TrashCan 0.6.3 for Windows x64](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-win64.zip)** · [SHA-256](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-win64.zip.sha256) · [Release notes and source](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3)
 
+**Want to send a bug report from 0.6.3?** Close the game and launcher. Extract the [reporting patch](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-Cloudflare-reporting.zip) into the folder that contains `TrashCanLauncher.exe` and replace `kit\report_issue.py` when Windows asks. Do this after extracting the main ZIP, including on a fresh install. No rebuild required. The game works without the patch.
+
 **TrashCan is still a work in progress.** Performance can be hit or miss depending on your PC. On some systems even opening a menu or getting to the Game Over screen can tank the framerate.
 
 **Already on 0.6.2?** [Back up your saves and follow the update instructions](docs/SETUP.md#updating). You’ll need to rebuild the game with the new launcher. You can use the copy you’ve already imported.
@@ -51,7 +53,7 @@ The original game is the work of **Japan Studio** and its collaborators, publish
 
 ## Help and development
 
-You can now open **Settings → Report a bug or performance issue** while playing. A note is optional. Check the diagnostics before clicking **Send report**. When the service is online, reports go to a public GitHub issue without signing in. [Check availability](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) or use the issue form below. [What gets sent](docs/TESTING.md#reporting-from-the-game)
+With the patch installed, open **Settings → Report a bug or performance issue** while playing. A note is optional. Check the diagnostics before clicking **Send report**. When the service is online, reports go to a public GitHub issue without signing in. [Check availability](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) or use the issue form below. [What gets sent](docs/TESTING.md#reporting-from-the-game)
 
 - [Setup help, upgrading and recovery](docs/SETUP.md) · [Report a bug](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml) · [Releases](https://github.com/elliottn73/TrashCan/releases)
 - [Verify or build the kit](docs/BUILDING.md) · [Runtime and preservation notes](docs/TECHNICAL.md) · [Test matrix](docs/TESTING.md) · [Changelog](CHANGELOG.md)

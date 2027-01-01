@@ -30,13 +30,15 @@ The airship test used an isolated save and a scripted queue of 20 airships. The 
 
 ### Reporting from the game
 
+**Want to send a bug report from 0.6.3?** Close the game and launcher. Extract the [reporting patch](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-Cloudflare-reporting.zip) into the folder that contains `TrashCanLauncher.exe` and replace `kit\report_issue.py` when Windows asks. Do this after extracting the main ZIP, including on a fresh install. No rebuild required. The game works without the patch. [Patch checksum](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-Cloudflare-reporting.zip.sha256) · [Source](https://github.com/elliottn73/TrashCan/blob/6e67500c885d03ac5bf82e213f4d414e4151381f/kit/report_issue.py)
+
 Check the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) for service availability. Sending requires an internet connection. The game never sends reports automatically. If the collector can’t reach GitHub for an extended period, the service stops accepting reports.
 
 Open **Settings** and select **Report a bug or performance issue**. Pick **Performance** or **Bug**. A note is optional. For a glitch, a few words about the item, effect or menu can help us reproduce it. Check the diagnostics and choose **Send report** or **Cancel**.
 
 **Reports are public.** The game sends only the displayed diagnostics and your note to the reporting service. You don’t need a GitHub account. Leave out personal details. The report doesn’t include raw logs, save files, screenshots, computer names, account names or folder paths. The GPU field is the primary Windows display adapter and may differ from the one doing the rendering.
 
-The service limits submissions, groups identical reports and queues them for GitHub. Cloudflare hosts the queue. The 0.6.3 download uses its original ChatGPT Sites address to forward reports to Cloudflare. Newer builds contact Cloudflare directly. Hosting providers receive the connection address. The queue uses a daily hash of the address to limit spam. It doesn’t put the address or hash in the issue. A receipt means the service accepted the report. Once the workflow has run, search [the issue tracker](https://github.com/elliottn73/TrashCan/issues) for the receipt code. If the service is offline, you can still [file a report yourself](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).
+The service limits submissions, groups identical reports and queues them for GitHub. The patch sends reports straight to Cloudflare. The original 0.6.3 reporting address has been retired. Cloudflare receives the connection address. The queue uses a daily hash of the address to limit spam. It doesn’t put the address or hash in the issue. A receipt means the service accepted the report. Once the workflow has run, search [the issue tracker](https://github.com/elliottn73/TrashCan/issues) for the receipt code. If the service is offline, you can still [file a report yourself](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).
 
 ## 0.6.2 checks
 
