@@ -644,15 +644,16 @@ extern "C" int tp_pace_init(void* device,void* queue,void* swap,unsigned sw,unsi
 }
 extern "C" int tp_live_lens(){return tp_live::state().lens.load(std::memory_order_relaxed);}
 extern "C" int tp_pose_active(){return output && output->poses;}
-extern "C" int tp_menu_upload_budget(){
+extern "C" int tp_menu_spare(unsigned mib){
     DXGI_QUERY_VIDEO_MEMORY_INFO info{};
     if(!output || !output->memoryAdapter ||
        FAILED(output->memoryAdapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&info)))
         return 0;
     // Leave room for the initial stage targets and Windows. No speculative
     // allocation on a device with a small or unknown remaining budget.
-    return info.Budget>info.CurrentUsage && info.Budget-info.CurrentUsage>=(1024ull<<20);
+    return info.Budget>info.CurrentUsage && info.Budget-info.CurrentUsage>=(uint64_t(mib)<<20);
 }
+extern "C" int tp_menu_upload_budget(){return tp_menu_spare(1024);}
 extern "C" void* tp_pace_surface(unsigned id){return output?output->acquire(id):nullptr;}
 // Reserve one complete set of render targets per independently drawn pose.
 // Account for the six output slots per bank and leave space for the game,

@@ -46,6 +46,8 @@ enum {UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8};
 static u32 g_ld_frames=300,copies,ready,retired,allocated,budget;
 static ID3D12Resource texture;
 static int tp_menu_upload_budget(void){return budget;}
+static unsigned spare=2048,queries;
+int tp_menu_spare(unsigned mb){++queries;return spare>=mb;}
 static void ld_profile_note_ring_highwater(void){}
 static void retire_texture(ID3D12Resource *t){assert(t==&texture);++retired;}
 static HRESULT STDMETHODCALLTYPE create(ID3D12Device *dev,const D3D12_HEAP_PROPERTIES *heap,
@@ -114,12 +116,20 @@ int main(void){
     // its slot for the results card, even after the menu prefetch cutoff.
     g_ld_frames=750;copies=0;
     advance();assert(copies==1 && allocated==5);
+    for(int i=1;i<16;i++)advance();
+    g_ld_frames=2400;advance();assert(ready==3 && retired==2);
+    unsigned polls=queries;
+    for(int i=0;i<89;i++)advance();
+    assert(polls==queries && retired==2);
+    spare=900;advance();assert(retired==3 && !tp_pages[0].tex);
+    spare=1120;g_ld_frames+=100;advance();assert(allocated==5);
+    spare=1800;g_ld_frames+=100;copies=0;advance();
+    assert(allocated==6 && copies==1);
     next.base=first.base;tp_art.gameover=&next;tp_art.outlamp=&first;
     first.seen=1;copies=0;advance();
-    assert(retired==3 && allocated==6 && copies==1);
-    g_ld_frames=1800;
+    assert(retired==4 && allocated==7 && copies==1);
     for(int i=1;i<16;i++)advance();
-    assert(tp_page_finish(next.id,next.base)==&texture && ready==3);
+    assert(tp_page_finish(next.id,next.base)==&texture && ready==4);
     tp_page_close();free(g.upload_mapped);free(first.base);
 }
 """

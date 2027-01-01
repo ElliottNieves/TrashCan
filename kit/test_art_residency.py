@@ -46,6 +46,7 @@ static u32 g_ld_frames;
 enum { UPLOAD_SIZE=256u<<20, MAX_RETIRED_TEXTURES=8, DXGI_FORMAT_R8G8B8A8_UNORM=28 };
 static int budget,creates,drops;
 int tp_menu_upload_budget(void){return budget;}
+int tp_menu_spare(unsigned mib){return budget;}
 static void *create_texture_mipped(int fmt,const tex_level_t *t,int n){
     assert(fmt==28 && n==1 && t->w*4==t->pitch && t->rows==t->h);
     ++creates;return &creates;
@@ -102,6 +103,7 @@ int main(void){
     for(int i=11;i<18;i++)a[i].staged=NULL;
     tp_art.staged_bytes=16u<<20;
     tp_menu_stage();assert(a[10].staged && creates==14 && tp_art.staged_bytes==32u<<20);
+    g_ld_frames=2400;tp_menu_stage();assert(!drops && tp_art.staging && a[10].staged);
     tp_art.outlamp=a+19;tp_art.outlamp->seen=1;g.n_retired_textures=MAX_RETIRED_TEXTURES;
     tp_menu_stage();assert(!drops);
     g.n_retired_textures=0;

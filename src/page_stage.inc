@@ -3,6 +3,7 @@
  * Keep the texture private in COPY_DEST until all
  * rows have been copied. An early turn takes the ordinary upload path.
  * All state here belongs to the renderer, never the decompression worker. */
+#include "menu_residency.h"
 enum { TP_PAGE_ROWS=4096, TP_PAGE_STRIP=256, TP_PAGE_PITCH=4096*4 };
 typedef struct {
     ID3D12Resource *tex;
@@ -108,6 +109,7 @@ static void tp_page_stage(void){
     if(!tp_art.page_stage)return;
     const int startup=g_ld_frames<70;
     const int playing=tp_art.outlamp && tp_art.outlamp->seen;
+    const int pressure=!playing && !tp_menu_can_keep(g_ld_frames);
     for(int i=0;i<3;i++){
         tp_page_transfer *p=&tp_pages[i];
         const u8 *pixels=NULL;
@@ -115,7 +117,7 @@ static void tp_page_stage(void){
         if(i<2){
             tp_art_item *item=playing?(i?NULL:tp_art.gameover):
                 startup?tp_art.boot_first[i]:tp_art.manual_first[i];
-            if(item && !item->seen && (playing || startup || (g_ld_frames>=250 && g_ld_frames<1800))){
+            if(item && !item->seen && (playing || startup || g_ld_frames>=250)){
                 pixels=item->base;
                 id=item->id;
             }
@@ -126,15 +128,16 @@ static void tp_page_stage(void){
             pixels=tp_manual.pixels;
             id=tp_manual.pending->id;
         }
-        if(p->tex && (!pixels || memcmp(id,p->id,65) ||
+        if(p->tex && (pressure || !pixels || memcmp(id,p->id,65) ||
                       (i==2 && g_ld_frames-p->started>450u))){
             if(g.n_retired_textures>=MAX_RETIRED_TEXTURES)continue;
             retire_texture(p->tex);
             /* Do not repeatedly upload a page the player hasn't requested. */
             p->tex=NULL;
             p->row=0;
+            if(pressure){p->retry=1;p->started=g_ld_frames;}
         }
-        if(!pixels || p->row==TP_PAGE_ROWS || g.upload_used>(4u<<20))continue;
+        if(pressure || !pixels || p->row==TP_PAGE_ROWS || g.upload_used>(4u<<20))continue;
         const u32 start=(g.upload_used+511u)&~511u;
         if((u64)start+TP_PAGE_STRIP*TP_PAGE_PITCH+(64u<<20)>UPLOAD_SIZE)return;
         if(!p->tex){

@@ -5,6 +5,7 @@
  * Manifest labels are hints only. Lookup still requires the full content
  * key, original dimensions, mip count and normal prompt override checks. */
 extern int tp_menu_upload_budget(void);
+#include "menu_residency.h"
 enum { TP_MAIN_END=10, TP_DIFFICULTY_END=18, TP_HUD_END=24, TP_CARDS_END=27 };
 _Static_assert(sizeof(tp_art.cards)/sizeof(tp_art.cards[0])==TP_CARDS_END,"art slot count");
 static int tp_menu_slot(const char *label) {
@@ -47,8 +48,15 @@ static int tp_menu_retire_from(int first){
 }
 static void tp_menu_stage(void){
     if(!tp_art.staging)return;
-    if(g_ld_frames>=1800 || (tp_art.outlamp && tp_art.outlamp->seen)){
+    if(tp_art.outlamp && tp_art.outlamp->seen){
         if(tp_menu_retire_from(0))tp_art.staging=0;
+        return;
+    }
+    if(!tp_menu_can_keep(g_ld_frames)){
+        if(tp_menu_retire_from(0)){
+            tp_art.next_title=0;
+            tp_art.next_card=TP_MAIN_END;
+        }
         return;
     }
     if(g_ld_frames<70){
