@@ -60,7 +60,32 @@ static inline void tp_water_run(u128 *g,tp_water_fn ref,tp_water_fn fast,const c
     else if(mode==2)tp_water_check(g,ref,fast,name);
     else ref(g);
 }
+#include "water_repeat.h"
 '''
+
+
+def repeat_region(rows, first):
+    """Wrap a register-only run. Never combine loads or the exit test."""
+    inputs, outputs = set(), set()
+    for dest, op, args, _ in rows:
+        if not op:
+            continue
+        if op not in {'fs', 'fm', 'fma', 'rotqbyi', 'fcgt'}:
+            raise ValueError('Unexpected operation in liquid comparison')
+        inputs.update({int(r) for r in REG.findall(args)} - outputs)
+        outputs.add(dest)
+    if outputs != set(range(first, first + 9)) or inputs != {9, 11, first + 9, first + 10}:
+        raise ValueError('Review the live registers in the liquid comparison')
+    return ['        {',
+            '            static __declspec(thread) tp_water_memo memo;',
+            f'            u128 *dst=ctx->gpr+{first};',
+            '            int hit=tp_water_hit(&memo,ctx->gpr,dst);',
+            '            if(hit && tp_water_mode==1) memcpy(dst,memo.out,sizeof memo.out);',
+            '            else {',
+            *('        ' + line for _, _, _, line in rows),
+            '                tp_water_remember(&memo,ctx->gpr,dst,hit);',
+            '            }',
+            '        }']
 
 
 def generate(source,eastern=False):
@@ -71,10 +96,19 @@ def generate(source,eastern=False):
     # Exclude the short estimate chains in either layout.
     polynomial, tail, estimate = ('1870','1E7C','2788') if eastern else ('17A0','1DC4','26E0')
     rows, out, definitions, fixtures = [], [], [HEADER], []
+    repeated = []
     pc = None
 
     def flush():
         arithmetic = sum(op in ARITH for _, op, _, _ in rows)
+        # Only the first two comparisons at this site have demonstrated
+        # repeated inputs. The third uses overlapping sources and outputs.
+        if pc == '0824' and arithmetic == 4 and len(repeated) < 2:
+            first = (18, 29)[len(repeated)]
+            out.extend(repeat_region(rows, first))
+            repeated.append(first)
+            rows.clear()
+            return
         # Keep the short reciprocal-square-root chain and marginal regions on
         # their original paths. The MXCSR switch is expensive in short runs.
         if (arithmetic < 6 or (eastern and pc == '0DB8' and arithmetic == 8)
@@ -125,6 +159,8 @@ def generate(source,eastern=False):
                 pc = line.split('(')[0][-4:]
             out.append(line)
     flush()
+    if repeated != [18, 29]:
+        raise ValueError('Review the repeated liquid comparisons')
     if eastern:
         if len(fixtures)!=9 or not any('water_0DB8_' in f and ',80,0}' in f for f in fixtures):
             raise ValueError('Review eastern arithmetic coverage')

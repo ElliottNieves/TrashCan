@@ -28,6 +28,57 @@ class WaterInsert(unittest.TestCase):
         self.assertIn("tp_insert_pair(", water_codegen.insert_masks(mask.replace("cwd","cdd")+shuffle))
 
     @unittest.skipUnless(C.is_file(), "Requires the kit compiler")
+    def test_repeat_guard(self):
+        # A separate synthetic expression tests the wrapper without a game.
+        rows = [(d, 'fm', f'ctx->gpr[{r}], ctx->gpr[9]',
+                 f'ctx->gpr[{d}] = spu_fm(ctx->gpr[{r}], ctx->gpr[9]);')
+                for d, r in zip(range(18, 27), [11, 27, 28, 18, 19, 20, 21, 22, 23])]
+        with self.assertRaises(ValueError):
+            water_codegen.repeat_region(rows[1:], 18)
+        with self.assertRaises(ValueError):
+            water_codegen.repeat_region([(18, 'fm', 'ctx->gpr[8]', '')] + rows[1:], 18)
+        with self.assertRaises(ValueError):
+            water_codegen.repeat_region([(18, 'ls_read128', '', '')] + rows, 18)
+        code = '#include "spu_helpers.h"\n' + water_codegen.HEADER
+        code += 'typedef struct { u128 gpr[128]; } registers;\n'
+        for name, body in [('reference', [row[3] for row in rows]),
+                           ('cached', water_codegen.repeat_region(rows, 18))]:
+            code += f'void {name}(registers *ctx) {{\n' + '\n'.join(body) + '\n}\n'
+        self.compile_check(code + r"""
+int main(void) {
+    registers a={0},b;
+    int keys[]={9,11,27,28};
+    for(unsigned i=0;i<4;i++)for(unsigned j=0;j<4;j++)
+        a.gpr[keys[i]]._u32[j]=0x3f800000;
+    for(int mode=0;mode<=2;mode++){
+        tp_water_mode=mode;
+        for(int i=0;i<1024;i++){
+            // Change one input lane at a time, then poison every output.
+            if(i%4==0)a.gpr[keys[(i>>2)&3]]._u32[(i>>4)&3]^=1<<((i>>6)%16);
+            memset(a.gpr+18,i,9*sizeof(u128));
+            b=a; reference(&a);cached(&b);
+            if(memcmp(&a,&b,sizeof(a)) || tp_water_mode!=mode)return 1;
+        }
+    }
+    tp_water_memo memo={0};
+    u128 *dst=a.gpr+18;
+    tp_water_remember(&memo,a.gpr,dst,0);
+    if(!tp_water_hit(&memo,a.gpr,dst))return 2;
+    unsigned csr=_mm_getcsr();
+    _mm_setcsr(csr^0x2000);
+    if(tp_water_hit(&memo,a.gpr,dst))return 3;
+    _mm_setcsr(csr);
+    for(unsigned i=0;i<4;i++)for(int j=0;j<128;j++){
+        uint32_t *v=&a.gpr[keys[i]]._u32[j/32];
+        *v^=1u<<(j%32);
+        if(tp_water_hit(&memo,a.gpr,dst))return 4;
+        *v^=1u<<(j%32);
+    }
+    return 0;
+}
+""")
+
+    @unittest.skipUnless(C.is_file(), "Requires the kit compiler")
     def test_helpers_match_spu(self):
         code = r"""
 #include "spu_helpers.h"
@@ -58,6 +109,9 @@ int main(void) {
     return 0;
 }
 """
+        self.compile_check(code)
+
+    def compile_check(self, code):
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp)/"check.c", Path(tmp)/"check.exe"
             src.write_text(code, encoding="utf-8")
