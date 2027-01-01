@@ -21,6 +21,41 @@ def record(profile, half=0, depth=0):
 
 
 class ShaderBank(unittest.TestCase):
+    def test_invalid_cached_entries(self):
+        name = "V_E16801510DB89EFD_00000003.hlsl"
+        header = shader_bank.cache_header(name, b"abc", 32)
+        code = b"DXBC" + bytes(20) + struct.pack("<II", 32, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp)/"shader.bin"
+            for contents in (b"", header+b"abc"+code[:-1], header+b"def"+code,
+                             header+b"abc"+bytes(32), header+b"abc"+code+bytes(12)):
+                file.write_bytes(contents)
+                self.assertFalse(shader_bank.cached(file, name, b"abc"))
+            file.write_bytes(header+b"abc"+code)
+            self.assertTrue(shader_bank.cached(file, name, b"abc"))
+
+    @unittest.skipUnless(os.name=="nt" and (ROOT/".tools/mingw/bin/clang.exe").is_file(),
+                         "Requires Windows kit tools")
+    def test_compile_repair_and_defer(self):
+        source = b"float4 main() : SV_Target {return 1;}"
+        files = shader_bank.sources([(b"P",0,b"")],struct.pack("<I",len(source))+source)
+        name, = files
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp)
+            target = local/"run/scratch/rsx_shader_cache_v2"/(name[:-5]+".bin")
+            shader_bank.compile_missing(ROOT,local,files)
+            self.assertTrue(shader_bank.cached(target,name,source))
+            good = target.read_bytes()
+            with patch.object(shader_bank.subprocess,"run",side_effect=OSError("unavailable")) as run:
+                shader_bank.compile_missing(ROOT,local,files)
+                run.assert_not_called()
+                target.write_bytes(good[:-8])
+                shader_bank.compile_missing(ROOT,local,files)
+                run.assert_called_once()
+                self.assertEqual(target.read_bytes(),good[:-8])
+            shader_bank.compile_missing(ROOT,local,files)
+            self.assertEqual(target.read_bytes(),good)
+
     def test_control_and_order(self):
         data = record(7003) + record(7004) + record(7004,1)
         v, p, h = shader_bank.programs(data)

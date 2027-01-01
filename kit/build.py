@@ -1,5 +1,6 @@
 """Compile from verified local inputs. Run with the kit's own Python."""
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import argparse
 import artwork
 from discovery import Collection
@@ -139,9 +140,14 @@ def main():
     toolchain.prepare()
     artwork.interface(primary,primary,artwork.default_language(primary))
     lift(elf_path,local,primary)
-    shader_bank.seed(ROOT,local,elf_path,regions.RELEASES[primary]["elf"][1])
+    files=shader_bank.seed(ROOT,local,elf_path,regions.RELEASES[primary]["elf"][1])
     from prepare import build
-    build(ROOT,local,elf_path,JOBS,run,primary)
+    # The shader worker only consumes in-memory translations. Overlap its
+    # single compiler with configuration, then join before marking ready.
+    with ThreadPoolExecutor(max_workers=1) as compiler:
+        shaders=compiler.submit(shader_bank.compile_missing,ROOT,local,files)
+        build(ROOT,local,elf_path,JOBS,run,primary)
+        shaders.result()
     version=ROOT/".local/build-edition.txt"
     tmp=version.with_suffix(".tmp")
     tmp.write_text(primary,encoding="ascii")
