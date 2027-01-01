@@ -19,7 +19,7 @@ jobs:
     steps:
       - name: Publish queued in-game reports
         env:
-          READER: ${{ secrets.TRASHCAN_REPORT_READER }}
+          READER: ${{ secrets.TRASHCAN_CF_READER }}
           GH_TOKEN: ${{ github.token }}
         shell: python
         run: |
@@ -35,7 +35,7 @@ jobs:
               if host == "api.github.com":
                   headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
               else:
-                  headers["X-TrashCan-Queue"] = os.environ["READER"]
+                  headers["X-TrashCan-Queue"] = os.environ["READER"].strip()
               conn = http.client.HTTPSConnection(host, timeout=15)
               try:
                   conn.request("GET" if payload is None else "POST", path,
@@ -47,7 +47,7 @@ jobs:
               finally:
                   conn.close()
 
-          queue = "trashcan-reports.daintyquince2.chatgpt.site"
+          queue = "trashcan-reports.gomibako-recomp.workers.dev"
           api = "api.github.com"
           path = "/repos/elliottn73/TrashCan/issues"
           pending = request(queue, "/v1/pending")["reports"][:3]

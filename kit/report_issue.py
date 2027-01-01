@@ -13,7 +13,7 @@ else:
     from frame_report import play_report
 
 ROOT = Path(__file__).resolve().parents[1]
-HOST = "trashcan-reports.daintyquince2.chatgpt.site"
+HOST = "trashcan-reports.gomibako-recomp.workers.dev"
 BASES = ("NPUA80247", "NPEA00122", "NPJA00042", "NPHA80058")
 AA = ("Off", "FXAA", "MSAA2x", "SMAA", "MSAA4x")
 

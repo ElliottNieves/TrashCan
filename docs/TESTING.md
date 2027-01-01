@@ -36,7 +36,7 @@ Open **Settings** and select **Report a bug or performance issue**. Pick **Perfo
 
 **Reports are public.** The game sends only the displayed diagnostics and your note to the reporting service. You don’t need a GitHub account. Leave out personal details. The report doesn’t include raw logs, save files, screenshots, computer names, account names or folder paths. The GPU field is the primary Windows display adapter and may differ from the one doing the rendering.
 
-The service limits submissions, groups identical reports and queues them for GitHub. The hosting provider receives the connection address. The queue uses a daily hash of the address to limit spam. It doesn’t put the address or hash in the issue. A receipt means the service accepted the report. Once the workflow has run, search [the issue tracker](https://github.com/elliottn73/TrashCan/issues) for the receipt code. If the service is offline, you can still [file a report yourself](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).
+The service limits submissions, groups identical reports and queues them for GitHub. Cloudflare hosts the queue. The 0.6.3 download uses its original ChatGPT Sites address to forward reports to Cloudflare. Newer builds contact Cloudflare directly. Hosting providers receive the connection address. The queue uses a daily hash of the address to limit spam. It doesn’t put the address or hash in the issue. A receipt means the service accepted the report. Once the workflow has run, search [the issue tracker](https://github.com/elliottn73/TrashCan/issues) for the receipt code. If the service is offline, you can still [file a report yourself](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).
 
 ## 0.6.2 checks
 
