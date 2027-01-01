@@ -100,6 +100,17 @@ class Layout:
                 addr=hex(int(worker,16)+0x10000).encode()
                 return raw.replace(b"381876067",b"304359539").replace(
                     b"0x65ea80",addr).replace(b"0x03750008",b"0x037d0008")
+            if name in ("fast.cmake","stage_workload.cmake","stage_job.cmake",
+                        "stage_store.inc","job_timing.inc"):
+                # Both eastern programs dispatch the same 81,408-byte
+                # graphics worker at different addresses. Keep the cache
+                # lookup, full-byte validation, runner and dispatch guard in
+                # sync. This does not enable western FIFO or DMA shortcuts.
+                key = "spujob_6DFBD85FE76CEB3F_81408.bin"
+                address = int(self.jobs[key], 16) + 0x10000
+                raw = raw.replace(b"664d80", f"{address:x}".encode())
+                raw = raw.replace(b"309104537", b"303656094")
+                raw = raw.replace(b"0xA4084A2A2EE2BFB4ull", b"0x6DFBD85FE76CEB3Full")
             if name=="water_ppu.cmake":
                 # The extra actor diagnostics are for US replay fixtures only.
                 raw=raw[:raw.index(b"# Observe the isolated")]
