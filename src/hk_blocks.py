@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import havok_codegen as hk
 import hk_collision_axes as loops
+import hk_collision_loops
 from build_havok import change_unit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,10 +118,13 @@ def task_sync(source,kind,eastern):
 
 
 def eastern_wait(kind,source):
-    # These workers have different register allocations. Reuse only
-    # synchronization and checked parameter writes, never western arithmetic.
+    # The axes block has a different layout. Only use the two collision
+    # loops with checked operations and register mappings on this image.
     if sha256(source.encode()).hexdigest()!=EAST_IMAGES[kind][1] or source.count(hk.INCLUDE)!=1:
         raise ValueError("Review changed eastern ticket loop image")
+    refs = ""
+    if kind=="collide":
+        source,refs = hk_collision_loops.emit(source,eastern=True)
     out = []
     latches = 0
     for line in task_sync(source,kind,True).splitlines():
@@ -132,7 +136,7 @@ def eastern_wait(kind,source):
     if latches != {"collide":429,"integrate":470}[kind]:
         raise ValueError("Review eastern parameter writes")
     include = hk.INCLUDE+f'\n#define HK_UNIT_NAME "{kind}"\n#define HK_EASTERN_TASK 1\n#include "hk_blocks.h"'
-    return "\n".join(out).replace(hk.INCLUDE,include)+"\n"
+    return "\n".join(out).replace(hk.INCLUDE,include+"\n"+refs)+"\n"
 
 
 def emit(kind, source, blocks=True, fixture=None):

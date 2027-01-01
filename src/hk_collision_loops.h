@@ -5,6 +5,21 @@
 
 typedef struct { u128 yx, tmp, result; } tp_hkc_dot;
 
+// Only the eight support temporaries move. The matrix uses the same
+// registers on both layouts, including its own writes to r20..28.
+#ifdef TP_HKC_EAST
+enum { TP_HKC_TEMP = 19 };
+#define TP_HKC_PC(matrix) ((matrix) ? "EB88" : "C480")
+#else
+enum { TP_HKC_TEMP = 18 };
+#define TP_HKC_PC(matrix) ((matrix) ? "E868" : "C1B0")
+#endif
+static inline void tp_hkc_finish(u128 *g,u128 again,u128 select,tp_hkc_dot dot,u128 x,u128 y,u128 z){
+    u128 *t=g+TP_HKC_TEMP;
+    t[0]=again;t[1]=select;t[2]=dot.result;t[3]=z;
+    t[4]=dot.tmp;t[5]=x;t[6]=dot.yx;t[7]=y;
+}
+
 /* Use one range check across each projection. No candidate store occurs
  * before the check. Re-evaluate extended lanes via the existing helpers. */
 static inline __attribute__((always_inline)) tp_hkc_dot tp_hkc_project(
@@ -61,11 +76,11 @@ static __declspec(noinline) void tp_hkc_ordered(u128 *g,uint8_t *ls) {
     } while(again._u32[0]);
     _mm_setcsr(prev);
     g[6]=p;g[7]=i;g[8]=indices;g[9]=best;
-    g[18]=again;g[19]=select;g[20]=dot.result;g[21]=z;
-    g[22]=dot.tmp;g[23]=x;g[24]=dot.yx;g[25]=y;g[80]=index;
+    tp_hkc_finish(g,again,select,dot,x,y,z);
+    g[80]=index;
 }
 
-// 0xC1B0 only, after tp_hkc_eligible: 1..5 groups of four. Both
+// C1B0/C480, after tp_hkc_eligible: 1..5 groups of four. Both
 // outputs are stack scratch. Defer them until the complete support point
 // has been selected, except when a later row can read an earlier store.
 // This also lets every intermediate share one extended-range check.
@@ -114,8 +129,8 @@ static inline __attribute__((always_inline)) void tp_hkc_support(u128 *g,uint8_t
     tp_store(ls,stack+0x30,indices);
     tp_store(ls,stack+0x20,best);
     g[6]=spu_ai(g[6],size);g[7]=spu_ai(g[7],n);g[8]=indices;g[9]=best;
-    g[18]=spu_cgt(g[10],g[7]);g[19]=select;g[20]=dot.result;g[21]=z;
-    g[22]=dot.tmp;g[23]=x;g[24]=dot.yx;g[25]=y;g[80]=index;
+    tp_hkc_finish(g,spu_cgt(g[10],g[7]),select,dot,x,y,z);
+    g[80]=index;
 }
 
 static inline __attribute__((always_inline)) void tp_hkc_matrix(u128 *g,uint8_t *ls) {
@@ -189,14 +204,14 @@ static __declspec(noinline) void tp_hkc_compare(spu_context *ctx,int matrix){
     }
     if(failed){
         fprintf(stderr,"[tp-hk-collision] mismatch pc=%s initial=%08x csr=%04x/%04x\n",
-                matrix?"E868":"C1B0",start,before,after);
+                TP_HKC_PC(matrix),start,before,after);
         tp_hkc_mode=0;
         return;
     }
     unsigned long long n=++tp_hkc_checks[matrix];
     if(!(n&(n-1)))
         fprintf(stderr,"[tp-hk-collision] pc=%s matched=%llu on this thread\n",
-                matrix?"E868":"C1B0",n);
+                TP_HKC_PC(matrix),n);
 }
 
 #define TP_HKC_RUN(which,matrix) \

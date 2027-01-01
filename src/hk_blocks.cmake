@@ -18,6 +18,7 @@ if(TP_HAVOK_TASKS AND TP_GRID_SIMD AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     execute_process(COMMAND python -B "${CMAKE_CURRENT_LIST_DIR}/hk_blocks.py" ${hk_mode} "${CMAKE_CURRENT_BINARY_DIR}"
                     COMMAND_ERROR_IS_FATAL ANY)
     get_target_property(hk_sources ${PORT_TARGET} SOURCES)
+    list(GET hk_ids 0 hk_collide)
     foreach(id IN LISTS hk_ids)
         set(orig "${hk_dir}/${id}/spu_recomp.c")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${orig}")
@@ -28,8 +29,8 @@ if(TP_HAVOK_TASKS AND TP_GRID_SIMD AND CMAKE_C_COMPILER_ID MATCHES "Clang")
         endif()
         list(REMOVE_AT hk_sources ${idx})
         list(INSERT hk_sources ${idx} "${clone}")
-        if(TP_EASTERN_RELEASE)
-            # Keep the original code generation flags on these two tasks.
+        if(TP_EASTERN_RELEASE AND NOT id STREQUAL hk_collide)
+            # The eastern integration task still uses its original flags.
             get_source_file_property(hk_flags "${orig}" COMPILE_OPTIONS)
             if(NOT hk_flags)
                 set(hk_flags "")

@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 from havok_codegen import IMAGES
 
+SUPPORT_DIGEST = "4f9b69232258a00c24b97ed8fc92fdf66263c24cd2a102e92f55d47099bf66ab"
+
 
 def scan(source):
     if sha256(source.encode()).hexdigest() != IMAGES["collide"][1]:
@@ -12,7 +14,7 @@ def scan(source):
     branch = "goto loc_0000C1B0;"
     end = source.index(branch,begin)+len(branch)
     loop = source[begin:end]
-    if sha256(loop.encode()).hexdigest() != "4f9b69232258a00c24b97ed8fc92fdf66263c24cd2a102e92f55d47099bf66ab":
+    if sha256(loop.encode()).hexdigest() != SUPPORT_DIGEST:
         raise ValueError("Review changed support-point scan")
     return loop
 
