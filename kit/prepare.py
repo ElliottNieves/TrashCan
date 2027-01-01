@@ -31,8 +31,7 @@ def materialise(root, local, title=regions.US):
         path = root/"probe"/item.relative_to(root/"src")
         if title!=regions.US and item.name=="hk_name_test.inc":
             continue
-        if layout.profile.get("eastern") and item.name in (
-                "hk_blocks.cmake","gate_patch.cmake"):
+        if layout.profile.get("eastern") and item.name=="gate_patch.cmake":
             continue
         data = layout.apply(item.name,item.read_bytes())
         if b"@@LOCAL(" in data:

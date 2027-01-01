@@ -82,6 +82,39 @@ def grouped(lines):
     yield from flush()
 
 
+EAST_IMAGES = {
+    "collide": ("spu_aa55af02edf070135f3bf8ff5e837863eeaf549350ecd1f1ab8565672ba86fb5",
+                "12ce3f9a799ead23d6f1456f7e4b680fcabeda539a271d955cd309eebb90a2de"),
+    "integrate": ("spu_85e0f9afa98144475c9cb3eb2797b0658b85beb3eba5c05b139facddc5d0d8ba",
+                  "f3a44c743a0f2bf7906fe505c94c67a434e970806c56f7d77e4c7997dc4b3240"),
+}
+
+
+def ticket_wait(source,kind,eastern):
+    # GETLLAR followed by a halfword owner comparison. The failure branch
+    # retries the whole loop. Parking after repeated failures never changes
+    # the comparison or grants a ticket, even on timeout or a spurious wake.
+    offsets = ({"collide":"11DFC","integrate":"17ADC"} if eastern else
+               {"collide":"119B4","integrate":"173AC"})
+    label = "loc_000" + offsets[kind]
+    test = f"if (ctx->gpr[{36 if eastern else 30}]._u16[0] == 0)"
+    branch = f"{test} goto {label};"
+    if source.count(branch)!=1 or source.count(label+":")!=1:
+        raise ValueError("Review Havok ticket owner comparison")
+    source=source.replace(label+":","    unsigned tp_ticket_spins=0;\n"+label+":")
+    return source.replace(branch,
+        f"{test} {{ if (++tp_ticket_spins >= 12) hk_ticket_wait(ctx); goto {label}; }}")
+
+
+def eastern_wait(kind,source):
+    # The eastern programs use different register allocations. No western
+    # arithmetic, channel or collision-loop substitutions apply to them.
+    if sha256(source.encode()).hexdigest()!=EAST_IMAGES[kind][1] or source.count(hk.INCLUDE)!=1:
+        raise ValueError("Review changed eastern ticket loop image")
+    return ticket_wait(source,kind,True).replace(
+        hk.INCLUDE,hk.INCLUDE+"\nextern void hk_ticket_wait(spu_context *ctx);")
+
+
 def emit(kind, source, blocks=True, fixture=None):
     if sha256(source.encode()).hexdigest()!=hk.IMAGES[kind][1]:
         raise ValueError("Review changed image")
@@ -96,17 +129,7 @@ def emit(kind, source, blocks=True, fixture=None):
                      r"        hk_ack(ctx, \1);",source)
     if n!={"collide":6,"integrate":2}[kind]:
         raise ValueError("Review event acknowledgement sites")
-    # Two matching Havok loops read the lock owner with GETLLAR, then
-    # compare a halfword with this worker's ticket. They never poll the
-    # event channel, so the empty-acknowledgement backoff cannot help.
-    # Yield only on the failed branch. Always execute the original retry.
-    label="loc_000"+{"collide":"119B4","integrate":"173AC"}[kind]
-    branch=f"if (ctx->gpr[30]._u16[0] == 0) goto {label};"
-    if source.count(branch)!=1 or source.count(label+":")!=1:
-        raise ValueError("Review Havok ticket owner comparison")
-    source=source.replace(label+":","    unsigned tp_ticket_spins=0;\n"+label+":")
-    source=source.replace(branch,
-        f"if (ctx->gpr[30]._u16[0] == 0) {{ if (++tp_ticket_spins >= 12) hk_ticket_wait(ctx); goto {label}; }}")
+    source=ticket_wait(source,kind,False)
     out, pending, sites=[], [], []
     latches=ops=runs=0
     def flush():
@@ -159,14 +182,16 @@ def write(path, data):
     if not path.exists() or path.read_text(encoding="utf-8")!=data:
         path.write_text(data,encoding="utf-8")
 
-def production(out):
+def production(out,eastern=False):
     """Keep both original images and the experiment-only task harness out of the patch."""
     verify_channels(out/"tp_channels.c")
     dest=out/"tp_havok"
     dest.mkdir(exist_ok=True)
-    for name,(image,_) in hk.IMAGES.items():
+    images = EAST_IMAGES if eastern else hk.IMAGES
+    for name,(image,_) in images.items():
         source=out/"generated_spu"/image/"spu_recomp.c"
-        write(dest/(image+".c"),emit(name,source.read_text()))
+        transform = eastern_wait if eastern else emit
+        write(dest/(image+".c"),transform(name,source.read_text()))
 
 def prepare():
     import havok_local_mfc as mfc
@@ -194,7 +219,7 @@ if __name__=="__main__":
     import sys
     if len(sys.argv)==1:
         prepare()
-    elif len(sys.argv)==3 and sys.argv[1]=="--production":
-        production(Path(sys.argv[2]))
+    elif len(sys.argv)==3 and sys.argv[1] in ("--production","--production-east"):
+        production(Path(sys.argv[2]),sys.argv[1]=="--production-east")
     else:
-        raise SystemExit("usage: hk_blocks.py [--production BUILD]")
+        raise SystemExit("usage: hk_blocks.py [--production BUILD | --production-east BUILD]")
