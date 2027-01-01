@@ -9,7 +9,8 @@
 - The launcher can reuse unchanged parts of the last build when you update. Setup also compiles the shaders it can find in your copy of the game.
 - Generating Enhanced artwork takes less time. The game keeps the instruction pages and menu images ready for longer when there’s enough video memory.
 - Controller discovery and vibration no longer hold up input reads. There are also CPU improvements for loading and physics, including older processors without AVX2.
-- Fixed long waits in the Japanese and Asian physics workers on machines with fewer CPU threads. The Japanese version also had a shader hitch when Stage 1 started.
+- The Japanese and Asian versions spend less CPU time polling for physics work. Setup now prepares a shader used as Stage 1 opens in the Japanese version.
+- The game reuses memory from old scenes when the texture cache fills up. It also prepares more menu images ahead of time and uploads some large images in a single pass.
 - Added support for the RecompLauncher setup and play commands. Testing in the RecompLauncher app is still pending.
 
 There’s still a noticeable hitch going into Stage 1. The sustained slowdowns reported on the Ryzen 7 5800X still need checking on that CPU. See the [test results](docs/TESTING.md).
