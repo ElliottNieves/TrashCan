@@ -1,10 +1,14 @@
 """Synthetic timing logs. No game data or graphics device required."""
+import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
 
 if __package__:
-    from .frame_report import report
+    from .frame_report import newest_play_log, play_report, report
 else:
-    from frame_report import report
+    from frame_report import newest_play_log, play_report, report
 
 
 def present(flip, returned, status=0):
@@ -12,6 +16,50 @@ def present(flip, returned, status=0):
 
 
 class FrameReportTests(unittest.TestCase):
+    def test_local_play_records(self):
+        where = "id=21 stage=0 menu_hz=30 settings=1 aa=4 target=60"
+        lines = [
+            "unrelated device name",
+            "[tp-prep] begin lanes=2",
+            "[tp-prep] loaded=117 compiled=0 ready=117 failed=0 ms=234.500",
+            "[tp-pso] recipes=99 ready=77 ms=24.000 aliases=19 skipped=0 failed=0 unavailable=3",
+            f"[tp-slow] {where} fps=24.10 source_hz=12.05 peak_ms=58.00 late_source=3/24 "
+            "display_work_ms=2.25 present_ms=1.12 vram_mib=4567 budget_mib=7890",
+            "[tp-gap] id=broken",
+            f"[tp-gap] {where} gap_ms=50.00 source_wait_ms=10 display_work_ms=1 present_ms=1 private",
+            f"[tp-gap] {where} gap_ms=50.00 source_wait_ms=10 display_work_ms=1 present_ms=private",
+        ]
+        lines.extend(f"[tp-gap] {where} gap_ms={n}.00 source_wait_ms=3.00 "
+                     "display_work_ms=1.00 present_ms=0.23" for n in range(50,58))
+        result = play_report(lines)
+        self.assertEqual(result["malformed_records"], 3)
+        self.assertEqual(result["startup_shaders"]["loaded"], 117)
+        self.assertEqual(result["startup_pipelines"]["aliases"], 19)
+        self.assertEqual(result["lowest_rates"][0]["late_source"], 3)
+        self.assertEqual(result["lowest_rates"][0]["frames"], 24)
+        self.assertEqual(result["gap_reports"], 8)
+        self.assertEqual([g["gap_ms"] for g in result["largest_gaps"]], list(range(57,52,-1)))
+        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn("device", json.dumps(result))
+        self.assertIsNone(play_report([])["startup_shaders"])
+
+    def test_default_session_skips_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(ValueError):
+                newest_play_log(root)
+            for i, (title, filename) in enumerate([
+                ("NPJA00042", "20270101-120000-123.err"),
+                ("NPUA80247", "20270101-120002-003.err"),
+                ("NPUA80247", "unrelated.err"),
+                ("private", "20270101-160002-003.err"),
+            ]):
+                f = root/title/"run"/filename
+                f.parent.mkdir(exist_ok=True, parents=True)
+                f.touch()
+                os.utime(f, (1700000000+i,)*2)
+            self.assertEqual(newest_play_log(root).name, "20270101-120002-003.err")
+
     def test_multiple_presents_and_duplicate_host_records(self):
         lines = [
             "[tp-guest] 7 1 6000", "[tp-shader] 0 0 pipeline 0.3 00000000",

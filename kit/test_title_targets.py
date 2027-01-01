@@ -134,4 +134,3 @@ int main(void){
     assert(created==released);
 }
 """
-

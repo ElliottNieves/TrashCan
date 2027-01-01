@@ -54,6 +54,19 @@ int main(){
         }
     }
     PresentHealth h;
+    PresentGap gap;
+    auto check=[&](int tick,bool moving=true,bool ok=true,int ready=0){
+        return gap.observe(ok,moving,1000,ready,tick-6,tick-4,tick-1,tick);
+    };
+    assert(!check(100,false) && !check(300,false));
+    assert(check(350,true,true,330));
+    assert(gap.sample.gapMs==50 && gap.sample.sourceWaitMs==30);
+    assert(gap.sample.displayMs==2 && gap.sample.presentMs==1);
+    assert(!check(600) && !check(3200) && !check(5301));
+    assert(!check(5350));
+    assert(check(5400) && gap.sample.sourceWaitMs==0);
+    assert(!check(14000) && !check(14100,true,false) && !check(14200));
+    assert(check(14300,false));
     int t=0;
     auto run=[&](int target,int fps,int seconds){
         int reports=0;

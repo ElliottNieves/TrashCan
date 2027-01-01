@@ -1,4 +1,32 @@
 #pragma once
+// Capture a single long interval even if the other frames were on time.
+// Retain the boundary between a loading screen and the first animated
+// frame. Ignore long holds on still pages and failed or occluded presents.
+struct PresentGap {
+    using Stamp=long long;
+    Stamp previous=0,lastReport=0;
+    bool animated=false;
+    struct Sample {
+        double gapMs,sourceWaitMs,displayMs,presentMs;
+    } sample{};
+
+    bool observe(bool ok,bool pose,Stamp hz,Stamp ready,Stamp started,
+                 Stamp prepared,Stamp submitted,Stamp returned){
+        const auto prior=previous;
+        const bool moving=animated || pose;
+        previous=ok?returned:0;
+        animated=pose;
+        if(!prior || !ok || !moving || returned<=prior || hz<=0)return false;
+        const auto gap=returned-prior;
+        if(gap>2*hz || gap*20<hz || (lastReport && returned-lastReport<5*hz))return false;
+        lastReport=returned;
+        const double ms=1000./hz;
+        sample={gap*ms,ready>prior?(ready-prior)*ms:0.,
+                (prepared-started)*ms,(returned-submitted)*ms};
+        return true;
+    }
+};
+
 // Display thread only. Use existing presentation timestamps instead of
 // enabling per-draw profiling. Sample two consecutive seconds below 90%
 // of the target, capped at 60 Hz so high-refresh driver caps stay quiet.
