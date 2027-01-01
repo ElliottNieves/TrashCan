@@ -48,7 +48,9 @@ static void tp_pose_retire(ID3D12Resource *r) {
     for(unsigned j=0;j<TP_VIEW_LIMIT-1;j++)if(p->twin[j])p->twin[j]->lpVtbl->Release(p->twin[j]);
     free(p);
 }
+#include "title_targets.inc"
 static void tp_pose_drop(void) {
+    tp_title_clear();
     tp_bank=1;
     for(unsigned i=0;i<256;i++)
         while(tp_pose_map[i])tp_pose_retire(tp_pose_map[i]->original);
@@ -57,12 +59,12 @@ static void tp_pose_drop(void) {
 static HRESULT tp_pose_resource(ID3D12Device *dev, const D3D12_HEAP_PROPERTIES *heap,
         D3D12_HEAP_FLAGS flags, const D3D12_RESOURCE_DESC *desc, D3D12_RESOURCE_STATES state,
         const D3D12_CLEAR_VALUE *clear, REFIID iid, void **out) {
-    HRESULT hr=dev->lpVtbl->CreateCommittedResource(dev,heap,flags,desc,state,clear,iid,out);
+    HRESULT hr=tp_title_create(dev,heap,flags,desc,state,clear,iid,out);
     if(!tp_pose_on || FAILED(hr))return hr;
     tp_pose_pair *p=(tp_pose_pair*)calloc(1,sizeof(*p));
     HRESULT extra=p?S_OK:E_OUTOFMEMORY;
     for(unsigned j=0;j+1<tp_banks && SUCCEEDED(extra);j++)
-        extra=dev->lpVtbl->CreateCommittedResource(dev,heap,flags,desc,state,clear,iid,(void**)&p->twin[j]);
+        extra=tp_title_create(dev,heap,flags,desc,state,clear,iid,(void**)&p->twin[j]);
     if(FAILED(extra)){
         fprintf(stderr,"[tp-pose-bank] allocation failed %08lx %llux%u fmt=%u, disabling second render\n",
                 (unsigned long)extra,(unsigned long long)desc->Width,desc->Height,(unsigned)desc->Format);

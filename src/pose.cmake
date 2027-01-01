@@ -50,7 +50,9 @@ tp_edit("    tp_gpu_start();" [=[
         }
     }
     if(tp_pose_on)fprintf(stderr,"[tp-display] buffers=%u separate=%d\n",scd.BufferCount,tp_display_queue!=NULL);
+    tp_title_prepare(g.dev);
     tp_gpu_start();]=])
+tp_edit("    ld_flush(LD_FLUSH_PRESENT);" "    tp_title_expire();\n    ld_flush(LD_FLUSH_PRESENT);")
 tp_edit("    if (composite && !ld_movie_overlay_ensure()) {" [=[    if(tp_display_queue){
         ld_flush(LD_FLUSH_MOVIE);
         tp_display_restore();
