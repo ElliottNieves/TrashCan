@@ -8,10 +8,12 @@ typedef struct {
     u64 hash;
     const u8 *watched;
     const u8 *busy;
-    u32 busy_frame;
+    u32 busy_frame,last_request;
 } tp_snapshot;
 static tp_snapshot tp_textures[MAX_TEXTURES];
 static size_t tp_reserved;
+static u32 tp_short_frame,tp_short_need;
+static u64 tp_reclaims,tp_recycles,tp_uncached;
 static u64 tp_hits,tp_misses,tp_proved,tp_bytes;
 static int tp_snapshots,tp_verify_textures;
 #include "texture_watch.h"
@@ -19,14 +21,83 @@ static void tp_release_textures(void){
     for(unsigned i=0;i<MAX_TEXTURES;i++)free(tp_textures[i].bytes);
     memset(tp_textures,0,sizeof(tp_textures));
     tp_reserved=0;
+    tp_short_need=0;
+    tp_reclaims=tp_recycles=tp_uncached=0;
+}
+
+// A stage or language change can leave most of the snapshot budget in
+// inactive slots. Only reclaim CPU storage. GPU descriptors and resources
+// have their own lifetime, independent of these verification copies.
+static int tp_snapshot_idle(const tp_snapshot *other,const tp_snapshot *current){
+    return other!=current && other->capacity &&
+        (u32)(g_ld_frames-other->last_request)>=120u &&
+        (!other->busy || (u32)(g_ld_frames-other->busy_frame)>=30u);
+}
+static void tp_forget_copy(tp_snapshot *s){
+    tp_reserved-=s->capacity;
+    memset(s,0,sizeof *s);
+    ++tp_reclaims;
+}
+static int tp_grow_copy(tp_snapshot *s,u32 span,size_t budget){
+    if(span<=s->capacity)return 1;
+    if(span>budget || tp_reserved>budget)return 0;
+    const size_t grow=span-s->capacity;
+    if(grow>budget-tp_reserved){
+        const u32 need=(u32)(grow-(budget-tp_reserved));
+        if(tp_short_need && (u32)g_ld_frames==tp_short_frame && need>=tp_short_need)return 0;
+        // Check availability first. A full working set must not discard
+        // valid copies if the new view would still be too big.
+        size_t idle=0;
+        tp_snapshot *best=NULL;
+        for(unsigned i=0;i<MAX_TEXTURES;i++){
+            tp_snapshot *other=&tp_textures[i];
+            if(!tp_snapshot_idle(other,s))continue;
+            idle+=other->capacity;
+            if(other->capacity>=span && (!best || other->capacity<best->capacity)){
+                best=other;
+                if(best->capacity==span)break;
+            }
+        }
+        if(idle<need){
+            tp_short_frame=(u32)g_ld_frames;
+            tp_short_need=need;
+            return 0;
+        }
+        if(best && best->capacity-span<=span/2){
+            // Move just the allocation. Neither the old hash nor the
+            // old write-watch state applies to a different texture.
+            u8 *bytes=best->bytes;
+            const u32 capacity=best->capacity;
+            tp_forget_copy(best);
+            tp_reserved-=s->capacity;
+            free(s->bytes);
+            *s=(tp_snapshot){.bytes=bytes,.capacity=capacity,.last_request=(u32)g_ld_frames};
+            tp_reserved+=capacity;
+            ++tp_recycles;
+            return 1;
+        }
+        for(unsigned i=0;i<MAX_TEXTURES && grow>budget-tp_reserved;i++){
+            tp_snapshot *other=&tp_textures[i];
+            if(!tp_snapshot_idle(other,s))continue;
+            free(other->bytes);
+            tp_forget_copy(other);
+        }
+    }
+    u8 *p=(u8*)realloc(s->bytes,span);
+    if(!p)return 0;
+    tp_reserved+=grow;
+    s->capacity=span;
+    s->bytes=p;
+    return 1;
 }
 static u64 tp_texture_hash(u32 index,const rsx_dsp_texture *t,int *readable,const u8 **upload){
     *upload=NULL;
     if(!tp_snapshots || index>=MAX_TEXTURES)return texture_content_hash(t,readable);
+    tp_snapshot *s=tp_textures+index;
+    s->last_request=(u32)g_ld_frames;
     u32 span=texture_source_span(t);
     const u8 *src=span>=4096?guest_ptr(t->location,t->offset,span):NULL;
     if(!src)return texture_content_hash(t,readable);
-    tp_snapshot *s=tp_textures+index;
     if(s->busy){
         if(s->busy==src && g_ld_frames-s->busy_frame<30u)
             return texture_content_hash(t,readable);
@@ -42,13 +113,9 @@ retry:
         tp_hits++;
         tp_bytes+=span;
     }else{
-        if(s->capacity<span){
-            if(span-s->capacity>(96u<<20)-tp_reserved)return texture_content_hash(t,readable);
-            u8 *p=(u8*)realloc(s->bytes,span);
-            if(!p)return texture_content_hash(t,readable);
-            tp_reserved+=span-s->capacity;
-            s->capacity=span;
-            s->bytes=p;
+        if(s->capacity<span && !tp_grow_copy(s,span,96u<<20)){
+            ++tp_uncached;
+            return texture_content_hash(t,readable);
         }
         memcpy(s->bytes,src,span);
         s->hash=tp_source_hash(s->bytes,span);

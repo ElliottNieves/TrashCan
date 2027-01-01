@@ -39,6 +39,10 @@ tp_edit("    ld_flush(LD_FLUSH_PRESENT);" [=[
     if(tp_snapshots && (tp_draw_check || tp_gpu.enabled) && g_ld_frames%120==0)
         fprintf(stderr,"[tp-texture] frame=%u hits=%llu misses=%llu checked=%llu bytes=%llu reserved=%zu\n",
             g_ld_frames,tp_hits,tp_misses,tp_proved,tp_bytes,tp_reserved);
+    if(tp_snapshots && (tp_draw_check || tp_gpu.enabled) && g_ld_frames%120==0 &&
+       (tp_reclaims || tp_uncached))
+        fprintf(stderr,"[tp-texture-budget] frame=%u reclaimed=%llu reused=%llu fallback=%llu\n",
+                g_ld_frames,tp_reclaims,tp_recycles,tp_uncached);
     if(tp_watch_enabled && (tp_draw_check || tp_gpu.enabled) && g_ld_frames%120==0)
         fprintf(stderr,"[tp-texture-watch] frame=%u clean=%llu skipped_bytes=%llu dirty=%llu\n",
             g_ld_frames,tp_watch_hits,tp_watch_bytes,tp_watch_dirty);
