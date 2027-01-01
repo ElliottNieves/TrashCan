@@ -1,4 +1,4 @@
-"""Ticket retries keep the guest owner check, even after a host wake."""
+"""Reviewed physics tasks preserve retry conditions and arithmetic boundaries."""
 from pathlib import Path
 import subprocess
 import sys
@@ -9,10 +9,33 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 C = ROOT / ".tools/mingw/bin/clang.exe"
 with patch.object(sys, "path", [str(ROOT / "src"), *sys.path]):
+    from havok_codegen import INCLUDE
     import hk_blocks as hk
 
 
 class Ticket(unittest.TestCase):
+    def test_eastern_register_groups_stop_before_local_store_and_branches(self):
+        op = "        ctx->gpr[3] = spu_fa(ctx->gpr[4], ctx->gpr[3]);\n"
+        read = "        ctx->gpr[4] = spu_ls_read128(ctx, 0);\n"
+        write = "        spu_ls_write128(ctx, 16, ctx->gpr[3]);\n"
+        branch = "        if (ctx->gpr[3]._u32[0]) goto loc_00000020;\n"
+        latch = "        spu_wrch(ctx, MFC_LSA, ctx->gpr[3]);\n"
+        source = INCLUDE + "\n" + (op*3 + read + op*3 + write + op*3 + branch)*56 + latch*429
+        blocks = []
+        with patch.dict(hk.EAST_COVERAGE, collide=(504,168)):
+            result = hk.arithmetic("collide", source, "", blocks, eastern=True)
+        self.assertEqual(len(blocks),168)
+        self.assertEqual(len(set(blocks)),1)
+        self.assertIn("tp_begin_rz()",blocks[0])
+        self.assertIn("_mm_setcsr(hk_prev)",blocks[0])
+        self.assertIn("tp_havok_fa(",blocks[0])
+        self.assertIn("#define HK_EASTERN_TASK 1",result)
+        for outside in (read, write, branch):
+            self.assertEqual(result.count(outside),56)
+            self.assertNotIn(outside,blocks[0])
+        with self.assertRaisesRegex(ValueError, "arithmetic boundaries"):
+            hk.arithmetic("collide",source,"",None,eastern=True)
+
     def test_require_reviewed_layout(self):
         for task in hk.EAST_IMAGES:
             with self.assertRaisesRegex(ValueError, "changed eastern"):

@@ -1,7 +1,5 @@
 #pragma once
-#ifndef HK_EASTERN_TASK
 #include "havok_math.h"
-#endif
 #include "hk_retry.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +31,6 @@ static __declspec(noinline) void hk_report(unsigned long long *total,const char*
           failed?"mismatch":"verified",what,count,HK_UNIT_NAME,line);
     if(failed)abort();
 }
-#ifndef HK_EASTERN_TASK
 static __declspec(thread) unsigned long long hk_ops_checked;
 static __declspec(noinline) u128 hk_compare(u128 out,u128 a,u128 b,u128 c,int op,int line){
     u128 ref=op==0?spu_fa_ref(a,b):op==1?spu_fs_ref(a,b):op==2?spu_fm_ref(a,b):
@@ -49,4 +46,3 @@ static __declspec(noinline) u128 hk_compare(u128 out,u128 a,u128 b,u128 c,int op
 #define hk_fma(a,b,c) HK_DO(fma,3,a,b,c,a,b,c)
 #define hk_fms(a,b,c) HK_DO(fms,4,a,b,c,a,b,c)
 #define hk_fnms(a,b,c) HK_DO(fnms,5,a,b,c,a,b,c)
-#endif

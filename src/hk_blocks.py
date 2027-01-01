@@ -1,4 +1,4 @@
-"""Guarded trial for two reviewed Havok tasks. Generate only project-local copies."""
+"""Generate local collision and integration helpers from reviewed SPU images."""
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -13,6 +13,7 @@ LATCH = re.compile(r"        spu_wrch\(ctx, MFC_(LSA|EAH|EAL|Size|TagID|WrTagMas
 FIELDS = dict(LSA="lsa", EAH="eah", EAL="eal", Size="size", TagID="tag", WrTagMask="tag_mask")
 ALLOWED = hk.REGISTER | {"ls_read128"}
 OPS = re.compile(r"spu_(fa|fs|fm|fma|fms|fnms)\(")
+EAST_COVERAGE = {"collide": (1440,246), "integrate": (1298,252)}
 
 def verify_channels(path=OUT/"tp_channels.c"):
     s=path.read_text(encoding="utf-8")
@@ -117,7 +118,7 @@ def task_sync(source,kind,eastern):
     return ticket_wait(source,kind,eastern)
 
 
-def eastern_wait(kind,source):
+def eastern_wait(kind,source,fixture=None):
     # The axes block has a different layout. Only use the two collision
     # loops with checked operations and register mappings on this image.
     if sha256(source.encode()).hexdigest()!=EAST_IMAGES[kind][1] or source.count(hk.INCLUDE)!=1:
@@ -125,18 +126,7 @@ def eastern_wait(kind,source):
     refs = ""
     if kind=="collide":
         source,refs = hk_collision_loops.emit(source,eastern=True)
-    out = []
-    latches = 0
-    for line in task_sync(source,kind,True).splitlines():
-        m = LATCH.fullmatch(line)
-        if m:
-            line = latch(m)
-            latches += 1
-        out.append(line)
-    if latches != {"collide":429,"integrate":470}[kind]:
-        raise ValueError("Review eastern parameter writes")
-    include = hk.INCLUDE+f'\n#define HK_UNIT_NAME "{kind}"\n#define HK_EASTERN_TASK 1\n#include "hk_blocks.h"'
-    return "\n".join(out).replace(hk.INCLUDE,include+"\n"+refs)+"\n"
+    return arithmetic(kind,task_sync(source,kind,True),refs,fixture,eastern=True)
 
 
 def emit(kind, source, blocks=True, fixture=None):
@@ -147,7 +137,13 @@ def emit(kind, source, blocks=True, fixture=None):
         source,refs=loops.emit(source)
     if not blocks:
         return source.replace(hk.INCLUDE,hk.INCLUDE+"\n"+refs)
-    source=task_sync(source,kind,False)
+    return arithmetic(kind,task_sync(source,kind,False),refs,fixture,eastern=False)
+
+
+def arithmetic(kind,source,refs,fixture,*,eastern):
+    # On the Japanese and Asian layout a local store access always closes
+    # the rounding scope. All reads and writes stay outside each group.
+    allowed = hk.REGISTER if eastern else ALLOWED
     out, pending, sites=[], [], []
     latches=ops=runs=0
     def flush():
@@ -174,8 +170,8 @@ def emit(kind, source, blocks=True, fixture=None):
         pending.clear()
     for line in source.splitlines():
         m=hk.EXPR.fullmatch(line)
-        if (m and m[2] in ALLOWED and not re.search(r"\w+\(",m[3])) or \
-            re.fullmatch(r"        spu_ls_write128\(ctx, [^();]+\);",line) or \
+        if (m and m[2] in allowed and not re.search(r"\w+\(",m[3])) or \
+            (not eastern and re.fullmatch(r"        spu_ls_write128\(ctx, [^();]+\);",line)) or \
             line.strip() in ("/* nop */;", "/* branch hint (ignored) */;"):
             if m and m[2] in hk.ARITH:
                 if not re.fullmatch(r"ctx->gpr\[\d+\](?:, ctx->gpr\[\d+\]){1,2}",m[3]):
@@ -193,7 +189,10 @@ def emit(kind, source, blocks=True, fixture=None):
     print(kind,ops,"ops in",runs,"regions,",latches,"parameter writes")
     if latches!={"collide":429,"integrate":470}[kind] or ops<500:
         raise ValueError("Unexpected coverage")
-    include=hk.INCLUDE+f'\n#define HK_UNIT_NAME "{kind}"\n#include "hk_blocks.h"\n'+refs
+    if eastern and (ops,runs) != EAST_COVERAGE[kind]:
+        raise ValueError("Review eastern arithmetic boundaries")
+    regional = "#define HK_EASTERN_TASK 1\n" if eastern else ""
+    include=hk.INCLUDE+f'\n#define HK_UNIT_NAME "{kind}"\n'+regional+'#include "hk_blocks.h"\n'+refs
     return "\n".join(out).replace(hk.INCLUDE,include)+"\n"
 
 def write(path, data):
