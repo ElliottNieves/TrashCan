@@ -106,14 +106,18 @@ def compare_names(body, *, outline=False):
     # the rest of the translation, using the same post-store VM snapshot.
     # Resume after any completed reads so a hook or a concurrent update
     # is observed in precisely the original order.
-    resume = """enum class tp_name_entry { start, word_equal, next_byte };
+    resume = """enum class tp_name_entry { start, word_equal, next_byte, done };
 static __declspec(noinline) void tp_name_rest(ppu_context* ctx, const ppu_mm& _mm, tp_name_entry entry) {
     if(entry==tp_name_entry::word_equal) goto tp_name_word_equal;
     if(entry==tp_name_entry::next_byte) goto """ + next_byte + ";"
-    prefix = prefix.replace("TP_WORD_EQUAL", "return tp_name_rest(ctx, _mm, tp_name_entry::word_equal);")
-    prefix = prefix.replace("TP_NEXT_BYTE", "return tp_name_rest(ctx, _mm, tp_name_entry::next_byte);")
-    return "\n".join([resume, *lines[2:], *lines[:2], prefix,
-                      "    tp_name_rest(ctx, _mm, tp_name_entry::start);", "}"])
+    prefix = prefix.replace("TP_WORD_EQUAL", "return tp_name_entry::word_equal;")
+    prefix = prefix.replace("TP_NEXT_BYTE", "return tp_name_entry::next_byte;")
+    prefix = prefix.replace("return;", "return tp_name_entry::done;")
+    return "\n".join([resume, *lines[2:],
+                      "static __forceinline tp_name_entry tp_name_prefix(ppu_context* ctx,const ppu_mm& _mm) {",
+                      prefix, "    return tp_name_entry::start;", "}", *lines[:2],
+                      "    const auto resume=tp_name_prefix(ctx,_mm);",
+                      "    if(resume!=tp_name_entry::done) tp_name_rest(ctx,_mm,resume);", "}"])
 
 
 def expand(body, memory):

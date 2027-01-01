@@ -76,6 +76,79 @@ LAYOUTS = {
 }
 
 
+def scan_loop(rows, call, address):
+    """Split a pinned table walk at exactly the operations that may call out.
+
+    Keep the caller's original pointer math, CR updates and loop test. In the
+    raw path the host register file cannot alias guest RAM. Before calling
+    any hook or translated continuation we leave that restricted scope.
+    """
+    read = call - 9
+    item = rows[call-6].split(" = ")[0].strip()
+    empty = rows[call-4].split("goto ")[1].removesuffix(";")
+    forward = rows[call-14] == empty + ":"
+    step = call-13 if forward else call+5
+    end = rows[call-10 if forward else call+9].split("goto ")[1].removesuffix(";")
+    if (not rows[read].startswith("loc_") or rows[step-1] != empty + ":"
+            or "cr_val" not in rows[step+2] or not end.startswith("loc_")):
+        raise ValueError("Unexpected name scan layout")
+    # Pass the post-store snapshot to the slow comparison. A failed store
+    # guard must go to the real hook, even if the watch changes immediately.
+    # A failed table guard hasn't read anything and can use the usual path.
+    rows[read] += f"""
+#if !defined(PPU_NO_INLINE_LOADS) && !defined(PPU_NO_INLINE_STORES)
+    {{
+        enum class Exit {{ table, store, compare, match, exhausted }};
+        ppu_mm after;
+        tp_name_entry resume;
+        const auto scan=[&](ppu_context* __restrict ctx) __attribute__((noinline)) -> Exit {{
+            const uint32_t sp=uint32_t(ctx->gpr[1]+0x28);
+            if((sp&7) || !vm_mm_ok(&_mm,sp,8)) return Exit::table;
+            for(;;){{
+{chr(10).join(rows[read+1:read+3])}
+                const uint32_t table=uint32_t(ctx->gpr[9]);
+                if(__builtin_expect((table&3) || table==_mm.poll || !vm_mm_ok(&_mm,table,4),0))
+                    return Exit::table;
+                {item}=__builtin_bswap32(__atomic_load_n((const uint32_t*)(_mm.vb+table),__ATOMIC_RELAXED));
+{rows[call-5]}
+                if(__builtin_expect({item}!=0,1)){{
+{chr(10).join(rows[call-3:call])}
+                    ctx->lr=0x{address};
+                    const auto store=ppu_mm_take();
+                    if(__builtin_expect(!vm_mm_st_ok(&store,sp,8),0)) return Exit::store;
+                    __atomic_store_n((uint64_t*)(store.vb+sp),__builtin_bswap64(ctx->gpr[2]),__ATOMIC_RELAXED);
+                    tp_name_adjust(ctx);
+                    const auto snapshot=ppu_mm_take();
+                    const auto entry=tp_name_prefix(ctx,snapshot);
+                    if(__builtin_expect(entry!=tp_name_entry::done,0)){{
+                        after=snapshot; resume=entry; return Exit::compare;
+                    }}
+                    ctx->gpr[2]=__builtin_bswap64(__atomic_load_n((const uint64_t*)(_mm.vb+sp),__ATOMIC_RELAXED));
+                    if(__builtin_expect(!ctx->gpr[3],0)) return Exit::match;
+                }}
+{chr(10).join(rows[step:step+3])}
+                if((ctx->cr>>1)&1) return Exit::exhausted;
+            }}
+        }};
+        switch(scan(ctx)){{
+        case Exit::table: break;
+        case Exit::store:
+            (vm_write64)(ctx->gpr[1]+0x28,ctx->gpr[2]);
+            tp_name_adjust(ctx);
+            tp_name_compare(ctx);
+            goto tp_drain_{address};
+        case Exit::compare:
+            tp_name_rest(ctx,after,resume);
+            goto tp_drain_{address};
+        case Exit::match: goto tp_check_{address};
+        case Exit::exhausted: goto {end};
+        }}
+    }}
+#endif"""
+    rows[call] = rows[call].replace(" DRAIN_TRAMPOLINE", f"\ntp_drain_{address}:\n        DRAIN_TRAMPOLINE")
+    rows[call+1] += f"\ntp_check_{address}:"
+
+
 def lookup(folder):
     """Return a modified unit only if all three functions and VM helpers match."""
     def read(index):
@@ -111,14 +184,19 @@ def lookup(folder):
         fast = checked.replace(f"void func_{target}", "static __forceinline void tp_name_compare")
         warm = direct.replace("inline void tp_name_call", "__forceinline void tp_name_hot")
         warm = warm.replace(f"func_{target}(ctx);", "tp_name_compare(ctx);")
+        adjust = "\n".join(["static __forceinline void tp_name_adjust(ppu_context* ctx) {",
+                            *lines[3:5], "        g_trampoline_fn = nullptr;", "}"])
         match = f"func_{entry}(ctx); DRAIN_TRAMPOLINE(ctx);"
         modified = body.replace(match, "tp_name_call(ctx); DRAIN_TRAMPOLINE(ctx);")
+        rows = modified.splitlines()
         for address in hot:
             site = f"ctx->lr = 0x{address}; tp_name_call(ctx);"
             if modified.count(site) != 1:
                 return None
-            modified = modified.replace(site, site.replace("tp_name_call", "tp_name_hot"))
-        return index, source.replace(body, "\n".join((direct, fast, warm, modified)))
+            call = next(i for i, line in enumerate(rows) if site in line)
+            rows[call] = rows[call].replace("tp_name_call", "tp_name_hot")
+            scan_loop(rows,call,address)
+        return index, source.replace(body, "\n".join((direct, fast, warm, adjust, *rows)))
     return None
 
 

@@ -41,11 +41,17 @@ class MemoryHooks(unittest.TestCase):
                 # Each hot call shares one slow continuation. It must reuse
                 # the comparison's VM snapshot, even after a byte reread.
                 rest, fast = result.split("static __declspec(noinline) void tp_name_rest(", 1)[1].split(
-                    "static __forceinline void tp_name_compare(", 1)
+                    "static __forceinline tp_name_entry tp_name_prefix(", 1)
                 self.assertNotIn("PPU_MM_SNAP", rest)
                 self.assertIn("tp_name_word_equal:", rest)
-                for entry in ("start", "word_equal", "next_byte"):
-                    self.assertEqual(fast.count(f"tp_name_rest(ctx, _mm, tp_name_entry::{entry});"), 1)
+                for entry in ("start", "word_equal", "next_byte", "done"):
+                    self.assertEqual(fast.count(f"return tp_name_entry::{entry};"), 1)
+                self.assertEqual(fast.count("tp_name_rest(ctx,_mm,resume);"), 1)
+                sites = result.count("tp_name_hot(ctx);")
+                self.assertEqual(fast.count("tp_name_rest(ctx,after,resume);"), sites)
+                self.assertEqual(fast.count("after=snapshot; resume=entry;"), sites)
+                self.assertEqual(fast.count("!vm_mm_st_ok(&store,sp,8)"), sites)
+                self.assertEqual(fast.count("(vm_write64)(ctx->gpr[1]+0x28,ctx->gpr[2]);"), sites)
                 self.assertGreater(result.count("tp_name_call(ctx);"), 20)
                 with patch.object(ppu_fill, "digest", return_value="unknown"):
                     self.assertIsNone(hk_name_call.lookup(folder))
