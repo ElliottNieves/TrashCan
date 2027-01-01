@@ -80,8 +80,10 @@ def scan_loop(rows, call, address):
     """Split a pinned table walk at exactly the operations that may call out.
 
     Keep the caller's original pointer math, CR updates and loop test. In the
-    raw path the host register file cannot alias guest RAM. Before calling
-    any hook or translated continuation we leave that restricted scope.
+    raw path guest RAM is separate from the host register file, TLS and
+    VM configuration. Use the same guest pointer for every access, even
+    if a table or name aliases the guest stack. Leave this scope before
+    any hook, changed mapping or translated continuation.
     """
     read = call - 9
     item = rows[call-6].split(" = ")[0].strip()
@@ -98,10 +100,10 @@ def scan_loop(rows, call, address):
     rows[read] += f"""
 #if !defined(PPU_NO_INLINE_LOADS) && !defined(PPU_NO_INLINE_STORES)
     {{
-        enum class Exit {{ table, store, compare, match, exhausted }};
+        enum class Exit {{ table, call, store, compare, match, exhausted }};
         ppu_mm after;
         tp_name_entry resume;
-        const auto scan=[&](ppu_context* __restrict ctx) __attribute__((noinline)) -> Exit {{
+        const auto scan=[&](ppu_context* __restrict ctx,uint8_t* __restrict guest) __attribute__((noinline)) -> Exit {{
             const uint32_t sp=uint32_t(ctx->gpr[1]+0x28);
             if((sp&7) || !vm_mm_ok(&_mm,sp,8)) return Exit::table;
             for(;;){{
@@ -109,29 +111,37 @@ def scan_loop(rows, call, address):
                 const uint32_t table=uint32_t(ctx->gpr[9]);
                 if(__builtin_expect((table&3) || table==_mm.poll || !vm_mm_ok(&_mm,table,4),0))
                     return Exit::table;
-                {item}=__builtin_bswap32(__atomic_load_n((const uint32_t*)(_mm.vb+table),__ATOMIC_RELAXED));
+                {item}=__builtin_bswap32(__atomic_load_n((const uint32_t*)(guest+table),__ATOMIC_RELAXED));
 {rows[call-5]}
                 if(__builtin_expect({item}!=0,1)){{
 {chr(10).join(rows[call-3:call])}
                     ctx->lr=0x{address};
                     const auto store=ppu_mm_take();
+                    if(__builtin_expect(store.vb!=guest,0)) return Exit::call;
                     if(__builtin_expect(!vm_mm_st_ok(&store,sp,8),0)) return Exit::store;
-                    __atomic_store_n((uint64_t*)(store.vb+sp),__builtin_bswap64(ctx->gpr[2]),__ATOMIC_RELAXED);
+                    __atomic_store_n((uint64_t*)(guest+sp),__builtin_bswap64(ctx->gpr[2]),__ATOMIC_RELAXED);
                     tp_name_adjust(ctx);
-                    const auto snapshot=ppu_mm_take();
+                    auto snapshot=ppu_mm_take();
+                    if(__builtin_expect(snapshot.vb!=guest,0)){{
+                        after=snapshot; resume=tp_name_entry::start; return Exit::compare;
+                    }}
+                    snapshot.vb=guest;
                     const auto entry=tp_name_prefix(ctx,snapshot);
                     if(__builtin_expect(entry!=tp_name_entry::done,0)){{
                         after=snapshot; resume=entry; return Exit::compare;
                     }}
-                    ctx->gpr[2]=__builtin_bswap64(__atomic_load_n((const uint64_t*)(_mm.vb+sp),__ATOMIC_RELAXED));
+                    ctx->gpr[2]=__builtin_bswap64(__atomic_load_n((const uint64_t*)(guest+sp),__ATOMIC_RELAXED));
                     if(__builtin_expect(!ctx->gpr[3],0)) return Exit::match;
                 }}
 {chr(10).join(rows[step:step+3])}
                 if((ctx->cr>>1)&1) return Exit::exhausted;
             }}
         }};
-        switch(scan(ctx)){{
+        switch(scan(ctx,_mm.vb)){{
         case Exit::table: break;
+        case Exit::call:
+            tp_name_call(ctx);
+            goto tp_drain_{address};
         case Exit::store:
             (vm_write64)(ctx->gpr[1]+0x28,ctx->gpr[2]);
             tp_name_adjust(ctx);
