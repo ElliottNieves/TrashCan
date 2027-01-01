@@ -56,6 +56,18 @@ class ShaderBank(unittest.TestCase):
             shader_bank.compile_missing(ROOT,local,files)
             self.assertEqual(target.read_bytes(),good)
 
+    def test_second_export_requires_recognised_program(self):
+        half = record(7004, 1)
+        original, = shader_bank.programs(half)
+        digest = hashlib.sha256(original[2]).hexdigest()
+        with patch.object(shader_bank, "DUAL_EXPORT_PROGRAM", digest):
+            self.assertEqual(list(shader_bank.programs(half)),
+                             [original, (b"P", 0x40, original[2])])
+            self.assertEqual(len(list(shader_bank.programs(record(7004)))), 1)
+            self.assertEqual(list(shader_bank.programs(record(7004, 1, 1))), [])
+            changed = half[:-1] + bytes([half[-1]^1])
+            self.assertEqual(len(list(shader_bank.programs(changed))), 1)
+
     def test_control_and_order(self):
         data = record(7003) + record(7004) + record(7004,1)
         v, p, h = shader_bank.programs(data)

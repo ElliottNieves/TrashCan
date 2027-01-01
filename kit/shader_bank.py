@@ -8,6 +8,12 @@ import subprocess
 import tempfile
 
 
+# The first playable scene also requests this program with full-width
+# exports to two colour targets. The Cg header describes only its half
+# export. Generate both from the supplied copy. Never change the live key.
+DUAL_EXPORT_PROGRAM = "5fd67f98323d617d7aec2b695c60df48ed5aec6b51b28621eff4c58cc20f0a7a"
+
+
 def programs(data):
     # Big-endian Cg revision 6. Require a complete header, parameter table,
     # program descriptor and instruction range, even on a verified input.
@@ -31,6 +37,8 @@ def programs(data):
                 half, depth = data[i+desc+19:i+desc+21]
                 if half <= 1 and not depth:
                     yield b"P", 0 if half else 0x40, body
+                    if half and hashlib.sha256(body).hexdigest() == DUAL_EXPORT_PROGRAM:
+                        yield b"P", 0x40, body
 
 
 def translate(root, records):
