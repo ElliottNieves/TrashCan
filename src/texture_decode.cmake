@@ -1,3 +1,29 @@
+# Let the normal resource allocation, ring accounting, copy and transition
+# handle the upload. Only replace how a checked one-level surface is filled.
+tp_edit("static ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n)"
+        "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_linear.h\"\nstatic ID3D12Resource* tp_upload_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n, u32 source_pitch, u32 remap)")
+tp_edit("        if (pitch == lv[m].row_bytes)"
+[=[        if (source_pitch)
+            tp_linear_upload(g.upload_mapped+start,pitch,lv[m].data,source_pitch,lv[m].w,lv[m].h,remap);
+        else if (pitch == lv[m].row_bytes)]=])
+tp_edit("static ID3D12Resource* create_texture_cube("
+[=[static ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt,const tex_level_t* lv,u32 n){
+    return tp_upload_mipped(fmt,lv,n,0,0);
+}
+static ID3D12Resource* create_texture_cube(]=])
+tp_edit("    u8* rgba[14] = {0};"
+[=[    if(snapshot && linear && base_fmt==TEX_FMT_A8R8G8B8 && !t->cubemap && n_mips==1){
+        const u32 pitch=t->pitch?t->pitch:w*4;
+        const u32 start=(g.upload_used+511u)&~511u;
+        const u32 dp=(w*4+255u)&~255u;
+        if(tp_direct_linear(w,h,pitch,span,remap) &&
+           (u64)start+(u64)dp*h<=UPLOAD_SIZE && !getenv("LD_TEXRGBA_DUMP")){
+            const tex_level_t level={w,h,src,w*4,h};
+            return tp_upload_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,&level,1,pitch,remap);
+        }
+    }
+    u8* rgba[14] = {0};]=])
+
 tp_edit("static ID3D12Resource* decode_guest_texture("
         "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_decode.inc\"\nstatic ID3D12Resource* decode_guest_texture(")
 tp_edit([=[        for (u32 y = 0; y < mh; y++)

@@ -39,6 +39,7 @@ typedef uint32_t u32;
 """
 BODY=r"""
 #include "texture_decode.inc"
+#include "texture_linear.h"
 int main(void){
     const u32 formats[][2]={{TEX_FMT_A8R8G8B8,4},{TEX_FMT_B8,1},{TEX_FMT_G8B8,2},
         {TEX_FMT_R5G6B5,2},{TEX_FMT_A1R5G5B5,2},{TEX_FMT_A4R4G4B4,2},
@@ -46,6 +47,24 @@ int main(void){
     const u32 remaps[]={0xaae4,0,0xffff,0x4268,0xaa1b};
     u8 src[8*128*128+20*128],dst[4*128*128+2];
     for(size_t i=0;i<sizeof(src);i++)src[i]=(u8)(i*3359+(i>>7));
+    for(u32 w=1;w<=128;w++)for(u32 i=0;i<2;i++){
+        const u32 remap=i?0xaa1b:0xaae4,sp=4*w+7,dp=(4*w+255)&~255u,h=23;
+        assert(tp_direct_linear(w,h,sp,sp*h,remap));
+        assert(!tp_direct_linear(w,h,sp,sp*h-1,remap));
+        assert(!tp_direct_linear(w,h,4*w-1,sp*h,remap));
+        assert(!tp_direct_linear(w,h,sp,sp*h,0));
+        memset(dst,0xcd,sizeof(dst));
+        tp_linear_upload(dst+1,dp,src+3,sp,w,h,remap);
+        for(u32 y=0;y<h;y++){
+            for(u32 x=0;x<w;x++){
+                u8 ref[4];
+                decode_texel(TEX_FMT_A8R8G8B8,src+3+y*sp+4*x,remap,ref);
+                assert(!memcmp(dst+1+y*dp+4*x,ref,4));
+            }
+            for(u32 x=w*4;x<dp;x++)assert(dst[1+y*dp+x]==0xcd);
+        }
+        assert(dst[0]==0xcd && dst[1+dp*h]==0xcd);
+    }
     for(u32 lw=0;lw<=7;lw++)for(u32 lh=0;lh<=7;lh++)
     for(int linear=0;linear<=1;linear++)for(u32 f=0;f<7;f++)for(u32 r=0;r<5;r++){
         const u32 w=1u<<lw,h=1u<<lh,b=formats[f][1],fmt=formats[f][0],pitch=w*b+13;
