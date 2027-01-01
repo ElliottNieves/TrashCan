@@ -12,6 +12,16 @@ CC = ROOT/".tools/mingw/bin/clang.exe" if os.name == "nt" else shutil.which("cc"
 
 @unittest.skipUnless(CC and Path(CC).is_file(), "Requires a C compiler")
 class ArtResidency(unittest.TestCase):
+    @unittest.skipUnless(os.name=="nt","Requires Windows thread pool")
+    def test_splash_disposal_and_shutdown(self):
+        with tempfile.TemporaryDirectory() as temp:
+            src = Path(temp)/"disposal.c"
+            src.write_text(DISPOSAL, encoding="ascii")
+            exe = src.with_suffix(".exe")
+            subprocess.run([CC,"-std=c11","-Wall","-Werror","-O2","-I",ROOT/"src",
+                            src,"-o",exe], check=True)
+            subprocess.run([exe],check=True,timeout=5)
+
     def test_menu_upload_bounds_and_retirement(self):
         with tempfile.TemporaryDirectory() as temp:
             src=Path(temp)/"stage.c"
@@ -30,6 +40,37 @@ class ArtResidency(unittest.TestCase):
                             src, "-o", exe], check=True)
             subprocess.run([exe], check=True, timeout=5)
 
+
+DISPOSAL = r"""
+#include <windows.h>
+#include <assert.h>
+static HANDLE gate;
+static volatile LONG seen[4];
+static void release_page(void *p){
+    unsigned i=*(unsigned*)p;
+    assert(i<4);
+    assert(InterlockedIncrement(&seen[i])==1);
+    if(i<2)assert(WaitForSingleObject(gate,2000)==WAIT_OBJECT_0);
+}
+#define free release_page
+#include "art_release.h"
+#undef free
+int main(void){
+    unsigned id[]={0,1,2,3};
+    gate=CreateEventW(NULL,TRUE,FALSE,NULL);
+    assert(gate);
+    tp_drop_splash(NULL);
+    for(unsigned i=0;i<3;i++)tp_drop_splash(id+i);
+    assert(seen[2]==1);
+    SetEvent(gate);
+    tp_drain_splashes();
+    tp_drop_splash(id+3);
+    tp_drain_splashes();
+    tp_drain_splashes();
+    for(unsigned i=0;i<4;i++)assert(seen[i]==1);
+    CloseHandle(gate);
+}
+"""
 
 STAGING = r"""
 #include <assert.h>

@@ -49,6 +49,7 @@ static void tp_art_prime(void);
 static void tp_manual_close(void);
 static void tp_page_close(void);
 #include "art_start.inc"
+#include "art_release.h"
 static void tp_art_init(HANDLE *reader) {
     tp_art_directory(tp_art.pack,L"TP_ART_PACK",0);
     tp_art_directory(tp_art.dump,L"TP_ART_DUMP",1);
@@ -73,6 +74,7 @@ static void tp_art_init(HANDLE *reader) {
     fprintf(stderr,"[tp-art] enabled dump=%d pack=%d\n",!!tp_art.dump[0],!!tp_art.pack[0]);
 }
 static void tp_art_close(void) {
+    tp_drain_splashes();
     tp_page_close();
     tp_manual_close();
     tp_art_codec_close();
@@ -422,18 +424,17 @@ static ID3D12Resource *tp_art_replace(tp_art_item *item,const rsx_dsp_texture *t
         tp_art.staged_bytes-=item->w*item->h*4;
         if(tp_art.timing)fprintf(stderr,"[tp-menu-use] frame=%u id=%.12s\n",g_ld_frames,item->id);
     }else if(!tex)tex=tp_art_upload(levels,count,end);
-    if (!(tex && count==1 && tp_manual_after_upload(item,data)) &&
-        data!=item->pixels && data!=item->base) free(data);
     if(tex && count==1 && tp_art_residency_kind(item,mips)==TP_ART_SPLASH){
-        /* Upload copied the pixels into the fenced ring. A later re-entry
-           can read the same file again after the GPU entry is evicted. */
-        if(item->pixels){
-            free(item->pixels);
-            item->pixels=NULL;
-            tp_art.cached-=bytes;
-        }
-        free(item->base);
+        u8 *cached=item->pixels,*base=item->base;
+        if(cached)tp_art.cached-=bytes;
+        item->pixels=NULL;
         item->base=NULL;
+        if(data!=base && data!=cached)tp_drop_splash(data);
+        if(cached!=base)tp_drop_splash(cached);
+        tp_drop_splash(base);
+    }else if(!(tex && count==1 && tp_manual_after_upload(item,data)) &&
+             data!=item->pixels && data!=item->base){
+        free(data);
     }
     if(tp_art.timing){
         LARGE_INTEGER hz;QueryPerformanceCounter(&done);QueryPerformanceFrequency(&hz);
