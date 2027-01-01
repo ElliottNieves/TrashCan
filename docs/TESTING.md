@@ -4,9 +4,9 @@
 
 A **lookup** checks data or import names. A **launch** confirms a screen or a save operation. **Gameplay** covers only the route and interval listed. No full playthrough or independent certification is documented here.
 
-## 0.7.0 development checks
+## 0.6.3 checks
 
-These results are from local builds. They don’t describe the current download.
+These checks used the individual builds listed below while working on 0.6.3. See the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) for checks on the downloadable ZIP.
 
 | Build and route | What happened |
 | --- | --- |
@@ -28,9 +28,9 @@ These short runs used Windows 11, an i9-12900KF and an RTX 5090. Unless specifie
 
 The airship test used an isolated save and a scripted queue of 20 airships. The sample covers game updates 835–1529, with 18 selections reached. The last 320 updates are the busiest section. This is a stress test. A full playthrough, older hardware and the reported Ryzen 7 5800X slowdown still need checking.
 
-### Reporting from the game in development builds
+### Reporting from the game
 
-**Activation pending.** The report window and receiving service are ready. Until the GitHub workflow connects, sending will show an unavailable message. The current public download doesn't include this feature.
+Sending requires an internet connection. The game never sends reports automatically. If the collector can’t reach GitHub for an extended period, the service stops accepting reports.
 
 Open **Settings** and select **Report a bug or performance issue**. Pick **Performance** or **Bug**. A note is optional. For a glitch, a few words about the item, effect or menu can help us reproduce it. Check the diagnostics and choose **Send report** or **Cancel**.
 

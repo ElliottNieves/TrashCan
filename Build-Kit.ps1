@@ -1,5 +1,5 @@
 # Developer release command. End users open the included TrashCanLauncher.exe.
-param([switch]$Package,[string]$Version='0.6.2')
+param([switch]$Package,[string]$Version='0.6.3')
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if($Version -notmatch '^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$'){throw 'Invalid version'}
@@ -30,7 +30,7 @@ $inputs=git ls-tree -r --name-only HEAD
 if($LASTEXITCODE -or !$inputs){throw 'No source tree to package'}
 foreach($entry in $inputs){
     if($entry -ceq 'src/trashcan.png' -or $entry -ceq 'Verify-Kit.py' -or $entry -ceq 'recomplauncher.json'){continue}
-    if($entry -cmatch '^docs/[A-Za-z0-9_.-]+\.md$|^\.github/ISSUE_TEMPLATE/bug\.yml$'){continue}
+    if($entry -cmatch '^docs/[A-Za-z0-9_.-]+\.md$|^\.github/ISSUE_TEMPLATE/bug\.yml$|^\.github/workflows/reports\.yml$'){continue}
     if($entry -cmatch '^(\.gitignore|\.gitattributes|README\.md|THIRD_PARTY\.md|CHANGELOG\.md|Build-Kit\.ps1|av-options\.ps1|play\.ps1|prepare-shaders\.ps1|smoke\.ps1)$'){continue}
     if($entry -cnotmatch '^(kit|launcher|src)/[a-zA-Z0-9_./-]+\.(py|json|cs|xaml|c|cpp|cmake|h|hlsl|md|txt|ps1|inc|in)$' -or
        $entry -match '(^|/)(ppu_recomp|spu_recomp|tp_codec_.*\.inc|EBOOT|generated|\.local|\.cache|original)'){

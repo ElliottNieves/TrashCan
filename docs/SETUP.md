@@ -62,9 +62,13 @@ The kit includes processing instructions only. Retail images and generated textu
 
 Variants in the same installation share identical textures. The first launch with a different language or asset set can take longer while the launcher prepares missing textures. The losslessly compressed cache grows with the number of distinct textures used.
 
+## Reporting a problem
+
+Open Settings with **F1** or your chosen shortcut and choose **Report a bug or performance issue**. Check the preview and select **Send report**. You can leave the note blank. The report will be public. [What gets sent](TESTING.md#reporting-from-the-game)
+
 ## Audio
 
-In the development build, **Master volume** changes everything you hear. **Music** and **Sound effects** let you turn one down without turning down the other. All three start at 100%. You can adjust them in the launcher or open Settings while playing. The game keeps your changes for next time.
+**Master volume** changes everything you hear. **Music** and **Sound effects** let you turn one down without turning down the other. All three start at 100%. You can adjust them in the launcher or open Settings while playing. The game keeps your changes for next time.
 
 Sound follows **Game assets** when matching data is available. The original scene controls cues, event timing and mixing. A replacement clip must match the stream format and size. Across the four checked releases, all 347 named clips had identical audio wherever they matched. Japanese and Asian title scenes use three additional drum clips. Changing the logo cannot add new scene events.
 
@@ -74,7 +78,7 @@ A North American replay checked 5,013 decoder calls. Overlapping PCM windows sta
 
 ## Leaving the game
 
-The development build adds **Quit game** to the in-game Settings menu. Press F1 by default to open Settings, choose **Quit game** and confirm. You can also use Alt+F4. Choose a different quit shortcut in **Controls** if you’d prefer a single key. That key opens the confirmation prompt. Wait for the game to finish saving before you quit.
+Press F1 by default to open Settings, choose **Quit game** and confirm. You can also use Alt+F4. Choose a different quit shortcut in **Controls** if you’d prefer a single key. That key opens the confirmation prompt. Wait for the game to finish saving before you quit.
 
 ## Saves and backups
 
@@ -105,7 +109,7 @@ Use up to 30 letters A–Z, digits, spaces, hyphens or underscores. Start with a
 
 **Rollback.** Extract a previously saved kit into an empty folder and rebuild from a supported game copy. Check that the kit supports the intended region. Restore the backup made with that kit. Older installations may lack named slots or fail to read newer data.
 
-The development build reuses unchanged files when updating the same base in the same folder. Moving the installation, changing the base or changing compilers can trigger a full rebuild. Keep the `original` folder inside the installation even if you delete the separate copy you imported.
+The launcher reuses unchanged files when updating the same base in the same folder. Moving the installation, changing the base or changing compilers can trigger a full rebuild. Keep the `original` folder inside the installation even if you delete the separate copy you imported.
 
 ## Troubleshooting
 

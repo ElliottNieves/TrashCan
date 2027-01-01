@@ -2,11 +2,15 @@
 
 [Windows downloads](https://github.com/elliottn73/TrashCan/releases) · [Updating an installation](docs/SETUP.md#updating) · [Test results](docs/TESTING.md)
 
-## 0.7.0 · Work in progress
+## 0.6.3 · Windows preview
+
+[Download 0.6.3](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3)
+
+This update adds sound controls, an option to quit from the game and a way to report a problem as soon as you see it. I’ve also been working on loading times and the framerate when the bin gets crowded.
 
 - Added separate volume controls for music, sound effects and the whole game. You can change them in the launcher or while playing.
 - Added **Quit game** to Settings and a shortcut you can change in Controls. The default is Alt+F4.
-- Added **Report a bug or performance issue** to Settings. You can review the diagnostics and add an optional note. Sending to the public issue tracker is pending activation.
+- Added **Report a bug or performance issue** to Settings. You can review the diagnostics and add an optional note. **Send report** queues a public GitHub issue. No account needed. [What gets sent](docs/TESTING.md#reporting-from-the-game)
 - On graphics cards with enough free memory, the game prepares common render targets before the title screen.
 - The launcher can reuse unchanged parts of the last build when you update. Setup also compiles the shaders it can find in your copy of the game.
 - Generating Enhanced artwork takes less time. The game keeps the instruction pages and menu images ready for longer when there’s enough video memory.
@@ -14,6 +18,8 @@
 - The Japanese and Asian versions spend less CPU time polling for physics work. Setup now prepares a shader used as Stage 1 opens in the Japanese version.
 - The game reuses memory from old scenes when the texture cache fills up. It also prepares more menu images ahead of time and uploads some large images in a single pass.
 - Added support for the RecompLauncher setup and play commands. Testing in the RecompLauncher app is still pending.
+
+**Updating from 0.6.2** requires a rebuild. [Back up your saves](docs/SETUP.md#updating), extract the ZIP over the existing installation and open `TrashCanLauncher.exe`. You can use the game files you already imported.
 
 There’s still a noticeable hitch going into Stage 1. The sustained slowdowns reported on the Ryzen 7 5800X still need checking on that CPU. See the [test results](docs/TESTING.md).
 

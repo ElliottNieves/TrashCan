@@ -2,13 +2,13 @@
 
 TrashCan is an unofficial **static recompilation** of **Trash Panic** (ゴミ箱 / Gomibako) built on [ps3recomp](https://github.com/sp00nznet/ps3recomp/tree/e85647a33ce5f9391788f0e3f52ab395a7fe6a89). The launcher currently builds the game on Windows.
 
-**[Download TrashCan 0.6.2 for Windows x64](https://github.com/elliottn73/TrashCan/releases/download/v0.6.2/TrashCan-0.6.2-win64.zip)** · [SHA-256](https://github.com/elliottn73/TrashCan/releases/download/v0.6.2/TrashCan-0.6.2-win64.zip.sha256) · [Release notes and source](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.2)
+**[Download TrashCan 0.6.3 for Windows x64](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-win64.zip)** · [SHA-256](https://github.com/elliottn73/TrashCan/releases/download/v0.6.3/TrashCan-0.6.3-win64.zip.sha256) · [Release notes and source](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3)
 
 **TrashCan is still a work in progress.** Performance can be hit or miss depending on your PC. On some systems even opening a menu or getting to the Game Over screen can tank the framerate.
 
-**Already on 0.6.1?** [Back up your saves and follow the update instructions](docs/SETUP.md#updating). You’ll need to rebuild the game with the new launcher. You can use the copy you’ve already imported.
+**Already on 0.6.2?** [Back up your saves and follow the update instructions](docs/SETUP.md#updating). You’ll need to rebuild the game with the new launcher. You can use the copy you’ve already imported.
 
-All four retail variants of the game work, but the main build is based on the US/English version (which is almost identical to the Europe / Australia version). One build is made from whichever base game you have, and additional regional variants can be added to provide more language and asset options. Online services are unavailable. [Test results and known issues](docs/TESTING.md)
+All four retail variants of the game work, but the main build is based on the US/English version (which is almost identical to the Europe / Australia version). One build is made from whichever base game you have, and additional regional variants can be added to provide more language and asset options. The original online services are unavailable. [Test results and known issues](docs/TESTING.md)
 
 ## Install
 
@@ -50,6 +50,8 @@ I genuinely think this game is a bit of a hidden gem that's worth preserving. It
 The original game is the work of **Japan Studio** and its collaborators, published by **Sony Computer Entertainment**. Thank you to **Ned Heller**, **Caner Saka** and the [ps3recomp contributors](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/CONTRIBUTORS.md). See [credits, versions and licences](THIRD_PARTY.md). TrashCan is independent of Sony and the original developers.
 
 ## Help and development
+
+You can now open **Settings → Report a bug or performance issue** while playing. A note is optional. Check the diagnostics before clicking **Send report**. Reports are public on GitHub and you don’t need an account. [What gets sent](docs/TESTING.md#reporting-from-the-game)
 
 - [Setup help, upgrading and recovery](docs/SETUP.md) · [Report a bug](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml) · [Releases](https://github.com/elliottn73/TrashCan/releases)
 - [Verify or build the kit](docs/BUILDING.md) · [Runtime and preservation notes](docs/TECHNICAL.md) · [Test matrix](docs/TESTING.md) · [Changelog](CHANGELOG.md)
