@@ -40,10 +40,17 @@ MASKS_6694 = {
 }
 
 
-def specialize_6694(orig, writes):
+def specialize_6694(orig, writes, sse=False):
     selectors = re.findall(r'tp_shuffle\(v\d+, v\d+, v(\d+)\)', orig)
     if len(selectors)!=25 or set(map(int,selectors))!=set(MASKS_6694):
         raise ValueError('Review 6694 shuffles')
+    headers = []
+    if sse:
+        if orig.count('spu_frest(')!=1 or orig.count('spu_fi(')!=1:
+            raise ValueError('Review 6694 reciprocal sites')
+        headers.append('#include "spu_reciprocal.h"')
+        orig = orig.replace('spu_frest(', 'tp_recip_estimate(')
+        orig = orig.replace('spu_fi(', 'tp_fraction_interpolate(')
     guard = []
     fast = orig
     for r, mask in MASKS_6694.items():
@@ -65,7 +72,7 @@ def specialize_6694(orig, writes):
     entry = '    uint8_t *ls=ctx->ls;'
     if fast.count(entry)!=1:
         raise ValueError('Missing 6694 guard point')
-    return [orig.replace('void fast_6694(', 'void baseline_6694('),
+    return [*headers, orig.replace('void fast_6694(', 'void baseline_6694('),
             fast.replace(entry, '\n'.join(guard+[entry]))]
 
 
@@ -220,7 +227,7 @@ def prepare(code,sse=False,eastern=False):
             methods[pos:]=specialize("\n".join(methods[pos:]))
         if pc=="6694":
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_6694("))
-            methods[pos:]=specialize_6694("\n".join(methods[pos:]),writes)
+            methods[pos:]=specialize_6694("\n".join(methods[pos:]),writes,sse=sse)
         if pc=="8558":
             from worker_8558 import specialize_8558
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_8558("))
