@@ -127,7 +127,17 @@ static void sample(ULONGLONG ms,bool fresh=false) {
     auto observe=[&](unsigned port,const XINPUT_STATE& packet,bool live){
         if(!live){previousInput[port]=0;selectKey[port]={};return;}
         unsigned mask=tp_controls::activity(packet.Gamepad,(std::max)(profile.zone(),9000));
-        if((armed || ui.open) && (mask&~previousInput[port]))profile.noteInput(int(port));
+        if((armed || ui.open) && (mask&~previousInput[port])){
+            profile.noteInput(int(port));
+            // Pad-only play can outlast the Windows display idle timer.
+            // Count real, focused button/stick edges like keyboard activity.
+            // No continuous power request, and no idle or replay keepalive.
+            static ULONGLONG nextDisplayActivity=0;
+            if(ms>=nextDisplayActivity && tp_live::interactive()){
+                SetThreadExecutionState(ES_DISPLAY_REQUIRED);
+                nextDisplayActivity=ms+15000;
+            }
+        }
         previousInput[port]=mask;
         // The title registers SELECT as a chord modifier. Pass it through
         // and use only an unmodified release, never a reassigned button.
