@@ -22,7 +22,26 @@ static inline __attribute__((always_inline)) u128 tp_396c_splice(u128 a,u128 b) 
     return r;
 }
 
-/* Each pair uses the same SPU truncation scope and operand order as
+"""
+
+
+SSE_SHIFT = """
+static inline int tp_396c_standard_shift(u128 a){
+    __m128i shifts=_mm_loadu_si128((const __m128i_u*)&a);
+    return _mm_testz_si128(_mm_xor_si128(shifts,_mm_setr_epi32(59,62,0,0)),
+                           _mm_set1_epi32(63));
+}
+static inline __attribute__((always_inline)) u128 tp_396c_shift(u128 a){
+    __m128i x=_mm_loadu_si128((const __m128i_u*)&a);
+    __m128i y=_mm_blend_epi16(x,_mm_srli_epi32(x,5),0x03);
+    u128 result;
+    _mm_storeu_si128((__m128i_u*)&result,_mm_blend_epi16(y,_mm_srli_epi32(x,2),0x0c));
+    return result;
+}
+"""
+
+
+PAIRS = """/* Each pair uses the same SPU truncation scope and operand order as
  * tp_fma. Canonicalize signed zero, delegating extended lanes and sampled
  * arithmetic checks to tp_round. These four FMA results, the CFLTS 142
  * conversions and the shifted words all have live register exits. */
@@ -72,7 +91,7 @@ def once(src,old,new):
     return src.replace(old,new)
 
 
-def specialize_396c(orig,writes):
+def specialize_396c(orig,writes,*,sse=False):
     selectors=re.findall(r'tp_shuffle\(v\d+, v\d+, v(\d+)\)',orig)
     if len(selectors)!=12 or selectors.count('33')!=4 or set(map(int,selectors))!={20,33,47,49,51,52,54}:
         raise ValueError('Review 396C shuffles')
@@ -99,6 +118,25 @@ def specialize_396c(orig,writes):
                   f'v{dest} = (v72._u32[0]&8u) ? tp_396c_splice(v{a},v{b}) : v{a};')
     fast=once(fast,'v8 = spu_rotqby(v38, v72);',
               'v8 = (v72._u32[0]&8u) ? tp_396c_splice(v38,v38) : v38;')
+    if sse:
+        if '27' in writes:
+            raise ValueError('Review 396C shift register')
+        # ROTM shifts right by (-word)&63. Verify all four counts before
+        # replacing the per-lane shifts. Keep SSE arithmetic unchanged.
+        guard.append('    if(!tp_396c_standard_shift(ctx->gpr[27])){baseline_396C(ctx);return;}')
+        for cv,rot in [(69,58),(68,59),(67,60),(38,6)]:
+            fast=once(fast,f'v{rot} = spu_rotm(v{cv}, v27);',f'v{rot} = tp_396c_shift(v{cv});')
+    else:
+        fast=pair_math(fast)
+    fast,count=re.subn(r'(v\d+ = tp_shuffle\()',r'[[clang::always_inline]] \1',fast)
+    if count!=8:
+        raise ValueError('Review 396C fixed shuffles')
+    head='    uint8_t *ls=ctx->ls;'
+    return [once(orig,'void fast_396C(','void baseline_396C('),SPLICE+(SSE_SHIFT if sse else PAIRS),
+            once(fast,head,'\n'.join(guard+[head]))]
+
+
+def pair_math(fast):
     # Save the second pair's conversion until v8 has consumed old v38.
     # The two pairs retain the original FMA sampling order.
     fast=once(fast,'unsigned prev=tp_begin_rz();','u128 t38; unsigned prev=tp_begin_rz();')
@@ -110,9 +148,4 @@ def specialize_396c(orig,writes):
         fast=once(fast,f'v{fp} = tp_fma(v36, v{arg}, v35);',groups.get(arg,''))
         fast=once(fast,f'v{cv} = tp_scaled_int(v{fp}, 142);','v38=t38;' if cv==38 else '')
         fast=once(fast,f'v{rot} = spu_rotm(v{cv}, v27);','')
-    fast,count=re.subn(r'(v\d+ = tp_shuffle\()',r'[[clang::always_inline]] \1',fast)
-    if count!=8:
-        raise ValueError('Review 396C fixed shuffles')
-    head='    uint8_t *ls=ctx->ls;'
-    return [once(orig,'void fast_396C(','void baseline_396C('),SPLICE,
-            once(fast,head,'\n'.join(guard+[head]))]
+    return fast

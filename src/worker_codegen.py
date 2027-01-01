@@ -232,10 +232,10 @@ def prepare(code,sse=False,eastern=False):
             from worker_8558 import specialize_8558
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_8558("))
             methods[pos:]=specialize_8558("\n".join(methods[pos:]),writes,sse=sse)
-        if pc=="396C" and not sse:
+        if pc=="396C":
             from worker_396c import specialize_396c
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_396C("))
-            methods[pos:]=specialize_396c("\n".join(methods[pos:]),writes)
+            methods[pos:]=specialize_396c("\n".join(methods[pos:]),writes,sse=sse)
         if pc=="8254":
             # Four shuffles share a loop-invariant selector. The observed
             # identity case forwards operand A. Keep the full shuffle for
