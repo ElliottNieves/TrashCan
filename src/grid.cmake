@@ -20,7 +20,11 @@ if((TP_GRID_SIMD OR TP_EASTERN_RELEASE) AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(script "${CMAKE_CURRENT_LIST_DIR}/grid_codegen.py")
     # Generate the same guest arithmetic for the fallback CPU image.
     set(pair_grid_options ${grid_codegen_options} --sse)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/worker_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/hk_vertex_head.py" "${CMAKE_CURRENT_LIST_DIR}/worker_8558.py" "${CMAKE_CURRENT_LIST_DIR}/worker_6a8c.py" "${CMAKE_CURRENT_LIST_DIR}/worker_396c.py" "${CMAKE_CURRENT_LIST_DIR}/water_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/grid_interior.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_LIST_DIR}/worker_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/hk_vertex_head.py"
+        "${CMAKE_CURRENT_LIST_DIR}/worker_8558.py" "${CMAKE_CURRENT_LIST_DIR}/worker_8254.py"
+        "${CMAKE_CURRENT_LIST_DIR}/worker_6a8c.py" "${CMAKE_CURRENT_LIST_DIR}/worker_396c.py"
+        "${CMAKE_CURRENT_LIST_DIR}/water_codegen.py" "${CMAKE_CURRENT_LIST_DIR}/grid_interior.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${script}" "${CMAKE_CURRENT_LIST_DIR}/jobs.json" "${CMAKE_CURRENT_LIST_DIR}/parallel.inc")
     execute_process(COMMAND python "${script}" "${grid_dir}" ${grid_codegen_options}
                     COMMAND_ERROR_IS_FATAL ANY OUTPUT_VARIABLE grid_ids OUTPUT_STRIP_TRAILING_WHITESPACE)

@@ -231,12 +231,15 @@ def prepare(code,sse=False,eastern=False):
             methods[pos:]=specialize_396c("\n".join(methods[pos:]),writes)
         if pc=="8254":
             # Four shuffles share a loop-invariant selector. The observed
-            # identity case forwards operand A. Other masks use the existing
-            # fast loop unchanged. Inputs and every register exit are tested.
+            # identity case forwards operand A. Keep the full shuffle for
+            # arbitrary masks. Only SSE lacks per-lane variable word shifts.
             if "17" in writes:
                 raise ValueError("Control is no longer invariant")
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_8254("))
             orig="\n".join(methods[pos:])
+            if sse:
+                from worker_8254 import vector_shifts
+                orig=vector_shifts(orig)
             candidate,n=re.subn(r"tp_shuffle\((v\d+), v\d+, v17\)",r"\1",orig)
             if n!=4:
                 raise ValueError("Review identity shuffle count")
