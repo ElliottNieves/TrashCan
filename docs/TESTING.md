@@ -30,7 +30,7 @@ The airship test used an isolated save and a scripted queue of 20 airships. The 
 
 ### Reporting from the game
 
-Sending requires an internet connection. The game never sends reports automatically. If the collector can’t reach GitHub for an extended period, the service stops accepting reports.
+Check the [release notes](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) for service availability. Sending requires an internet connection. The game never sends reports automatically. If the collector can’t reach GitHub for an extended period, the service stops accepting reports.
 
 Open **Settings** and select **Report a bug or performance issue**. Pick **Performance** or **Bug**. A note is optional. For a glitch, a few words about the item, effect or menu can help us reproduce it. Check the diagnostics and choose **Send report** or **Cancel**.
 

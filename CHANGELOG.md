@@ -10,7 +10,7 @@ This update adds sound controls, an option to quit from the game and a way to re
 
 - Added separate volume controls for music, sound effects and the whole game. You can change them in the launcher or while playing.
 - Added **Quit game** to Settings and a shortcut you can change in Controls. The default is Alt+F4.
-- Added **Report a bug or performance issue** to Settings. You can review the diagnostics and add an optional note. **Send report** queues a public GitHub issue. No account needed. [What gets sent](docs/TESTING.md#reporting-from-the-game)
+- Added **Report a bug or performance issue** to Settings. You can review the diagnostics and add an optional note. When the service is online, **Send report** queues a public GitHub issue. No account needed. [Check availability](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3). [What gets sent](docs/TESTING.md#reporting-from-the-game)
 - On graphics cards with enough free memory, the game prepares common render targets before the title screen.
 - The launcher can reuse unchanged parts of the last build when you update. Setup also compiles the shaders it can find in your copy of the game.
 - Generating Enhanced artwork takes less time. The game keeps the instruction pages and menu images ready for longer when there’s enough video memory.

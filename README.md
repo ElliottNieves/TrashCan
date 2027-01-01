@@ -51,7 +51,7 @@ The original game is the work of **Japan Studio** and its collaborators, publish
 
 ## Help and development
 
-You can now open **Settings → Report a bug or performance issue** while playing. A note is optional. Check the diagnostics before clicking **Send report**. Reports are public on GitHub and you don’t need an account. [What gets sent](docs/TESTING.md#reporting-from-the-game)
+You can now open **Settings → Report a bug or performance issue** while playing. A note is optional. Check the diagnostics before clicking **Send report**. When the service is online, reports go to a public GitHub issue without signing in. [Check availability](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.3) or use the issue form below. [What gets sent](docs/TESTING.md#reporting-from-the-game)
 
 - [Setup help, upgrading and recovery](docs/SETUP.md) · [Report a bug](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml) · [Releases](https://github.com/elliottn73/TrashCan/releases)
 - [Verify or build the kit](docs/BUILDING.md) · [Runtime and preservation notes](docs/TECHNICAL.md) · [Test matrix](docs/TESTING.md) · [Changelog](CHANGELOG.md)
