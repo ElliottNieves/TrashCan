@@ -101,7 +101,7 @@ def lookup(folder):
                 or ppu_fill.digest(compare) != ppu_fill.NAMES[target]):
             return None
         header = (folder/"ppu_recomp.h").read_text(encoding="utf-8")
-        checked = ppu_fill.transform(compare, header)
+        checked = ppu_fill.transform(compare, header, outline_names=True)
         if checked == compare:
             return None
         # Keep the import's stack store and TOC adjustment before the

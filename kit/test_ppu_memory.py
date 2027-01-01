@@ -38,6 +38,14 @@ class MemoryHooks(unittest.TestCase):
                                  source.count("DRAIN_TRAMPOLINE(ctx)"))
                 self.assertIn(result.count("tp_name_hot(ctx);"), (2, 3))
                 self.assertEqual(result.count("tp_name_word_equal:"), 1)
+                # Each hot call shares one slow continuation. It must reuse
+                # the comparison's VM snapshot, even after a byte reread.
+                rest, fast = result.split("static __declspec(noinline) void tp_name_rest(", 1)[1].split(
+                    "static __forceinline void tp_name_compare(", 1)
+                self.assertNotIn("PPU_MM_SNAP", rest)
+                self.assertIn("tp_name_word_equal:", rest)
+                for entry in ("start", "word_equal", "next_byte"):
+                    self.assertEqual(fast.count(f"tp_name_rest(ctx, _mm, tp_name_entry::{entry});"), 1)
                 self.assertGreater(result.count("tp_name_call(ctx);"), 20)
                 with patch.object(ppu_fill, "digest", return_value="unknown"):
                     self.assertIsNone(hk_name_call.lookup(folder))

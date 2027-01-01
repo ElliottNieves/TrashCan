@@ -30,7 +30,7 @@ def digest(s):
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def transform(source, header):
+def transform(source, header, *, outline_names=False):
     memory = re.search(r"^typedef struct ppu_mm .*?^static inline void vm_write64_mm.*?^\}",
                        header, re.DOTALL | re.MULTILINE)
     if not memory or digest(memory[0]) != HEADER:
@@ -41,12 +41,12 @@ def transform(source, header):
         if digest(match[0]) != known[match[1]]:
             return match[0]
         if match[1] in NAMES:
-            return compare_names(match[0])
+            return compare_names(match[0], outline=outline_names)
         return expand(match[0], memory[0])
     return re.sub(pattern, replace, source, flags=re.DOTALL | re.MULTILINE)
 
 
-def compare_names(body):
+def compare_names(body, *, outline=False):
     # Almost all first-stage object names use the aligned 32-bit path.
     # Keep the original atomic word and byte reads, including their order.
     # No string or pointer survives a call. All other alignments, hooks
@@ -54,7 +54,7 @@ def compare_names(body):
     lines = body.splitlines()
     next_byte = lines[39].removesuffix(":")
     lines[67] = "tp_name_word_equal:\n" + lines[67]
-    lines[2:2] = [r"""
+    prefix = r"""
 #ifndef PPU_NO_INLINE_LOADS
     {
         const uint64_t a=ctx->gpr[3],b=ctx->gpr[4];
@@ -62,13 +62,15 @@ def compare_names(body):
             vm_mm_ok(&_mm,uint32_t(a),4) && vm_mm_ok(&_mm,uint32_t(b),4) &&
             uint32_t(a)!=_mm.poll && uint32_t(b)!=_mm.poll,1)){
             ctx->gpr[11]=a|b;
-            uint32_t x=vm_read32(a);
-            uint32_t y=vm_read32(b);
+            // Both addresses are aligned and checked above, including
+            // the poll word. Only equality matters until a word is kept.
+            uint32_t x=__atomic_load_n((const uint32_t*)(_mm.vb+uint32_t(a)),__ATOMIC_RELAXED);
+            uint32_t y=__atomic_load_n((const uint32_t*)(_mm.vb+uint32_t(b)),__ATOMIC_RELAXED);
             const unsigned so=(ctx->xer>>31)&1;
             if(__builtin_expect(x==y,0)){
-                ctx->gpr[0]=x;ctx->gpr[9]=y;
+                ctx->gpr[0]=__builtin_bswap32(x);ctx->gpr[9]=__builtin_bswap32(y);
                 ctx->cr=(ctx->cr&~15u)|2u|so;
-                goto tp_name_word_equal;
+                TP_WORD_EQUAL
             }
             for(unsigned i=0;i!=4;i++){
                 // Both four-byte ranges have already passed vm_mm_ok.
@@ -86,7 +88,7 @@ def compare_names(body):
                         // Input changed between the word and byte loads.
                         // Resume the original byte loop at its back edge.
                         ctx->gpr[3]=a+i;
-                        goto TP_NEXT_BYTE;
+                        TP_NEXT_BYTE
                     }
                     ctx->gpr[3]=x==y?0:x<y?UINT64_MAX:1;
                     return;
@@ -94,8 +96,24 @@ def compare_names(body):
             }
         }
     }
-#endif""".replace("TP_NEXT_BYTE", next_byte)]
-    return "\n".join(lines)
+#endif"""
+    if not outline:
+        prefix = prefix.replace("TP_WORD_EQUAL", "goto tp_name_word_equal;")
+        prefix = prefix.replace("TP_NEXT_BYTE", f"goto {next_byte};")
+        return "\n".join([*lines[:2], prefix, *lines[2:]])
+
+    # The object lookup inlines this prefix at several call sites. Share
+    # the rest of the translation, using the same post-store VM snapshot.
+    # Resume after any completed reads so a hook or a concurrent update
+    # is observed in precisely the original order.
+    resume = """enum class tp_name_entry { start, word_equal, next_byte };
+static __declspec(noinline) void tp_name_rest(ppu_context* ctx, const ppu_mm& _mm, tp_name_entry entry) {
+    if(entry==tp_name_entry::word_equal) goto tp_name_word_equal;
+    if(entry==tp_name_entry::next_byte) goto """ + next_byte + ";"
+    prefix = prefix.replace("TP_WORD_EQUAL", "return tp_name_rest(ctx, _mm, tp_name_entry::word_equal);")
+    prefix = prefix.replace("TP_NEXT_BYTE", "return tp_name_rest(ctx, _mm, tp_name_entry::next_byte);")
+    return "\n".join([resume, *lines[2:], *lines[:2], prefix,
+                      "    tp_name_rest(ctx, _mm, tp_name_entry::start);", "}"])
 
 
 def expand(body, memory):
