@@ -102,6 +102,11 @@ def main():
             raise ValueError(best.problem()+hint)
         if not args.inspect and not args.add_assets and len(checked)>1:
             raise ValueError("Choose a base regional variant before building. Use --edition followed by its title ID.")
+        if not args.inspect and not args.add_assets:
+            # The selected copy is valid. Invalidate the old completion marker
+            # before writing any build output so a cancelled upgrade is retried.
+            print("Preparing game build",flush=True)
+            (ROOT/".local/installed.txt").unlink(missing_ok=True)
         if args.preview or not args.inspect:
             for item in available:
                 artwork.preview(scan,item)

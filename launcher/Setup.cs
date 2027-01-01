@@ -374,22 +374,45 @@ internal sealed partial class Launcher {
         }
         UpdateBuildButton();
     }
+    class SetupProgress {
+        int textures;
+        public int Parse(ref string message){
+            if(message.StartsWith("Checking game files"))return 2;
+            if(message.StartsWith("Verified "))return 4;
+            if(message=="Preparing game build"){message="Copying the verified game files";return 6;}
+            if(message.StartsWith("Preparing Enhanced UI") && textures>0){
+                var done=Regex.Match(message,@"^Preparing Enhanced UI\s+(\d+) textures$");
+                if(done.Success){
+                    int count=int.Parse(done.Groups[1].Value);
+                    message="Preparing Enhanced UI   "+count+" / "+textures;
+                    return Math.Min(26,9+17*count/textures);
+                }
+            }
+            if(message.StartsWith("Preparing ")){
+                var total=Regex.Match(message,@"^Preparing (\d+) new UI textures$");
+                if(total.Success){textures=int.Parse(total.Groups[1].Value);return 9;}
+                if(message=="Preparing graphics shaders")return 32;
+                if(message=="Preparing Enhanced UI from local game data")return 8;
+            }
+            if(message.StartsWith("Translating "))return 28;
+            if(message.StartsWith("Matching "))return 37;
+            var m=Regex.Match(message,@"^Compiling (\d+)/(\d+)");
+            if(m.Success){
+                int count=int.Parse(m.Groups[1].Value),total=int.Parse(m.Groups[2].Value);
+                message="Compiling the game   "+count+" / "+total;
+                return Math.Min(99,42+57*count/Math.Max(1,total));
+            }
+            if(message.StartsWith("Build complete"))return 100;
+            return 0;
+        }
+    }
+    SetupProgress buildSteps=new SetupProgress();
     void Step(string message){
         if(!settingUp || !checking)return;
         if(message.StartsWith("BaseOptions ")){ShowBases(message.Substring("BaseOptions ".Length));return;}
         if(message.StartsWith("Detected "))return;
         var bar=Find<ProgressBar>("buildProgress");
-        double progress=bar.Value;
-        var m=Regex.Match(message,@"^Compiling (\d+)/(\d+)");
-        if(m.Success){
-            progress=42+57*double.Parse(m.Groups[1].Value)/Math.Max(1,double.Parse(m.Groups[2].Value));
-            message="Compiling the game   "+m.Groups[1].Value+" / "+m.Groups[2].Value;
-        }else if(message.StartsWith("Build complete"))progress=100;
-        else if(message.StartsWith("Matching "))progress=37;
-        else if(message.StartsWith("Translating "))progress=28;
-        else if(message.StartsWith("Preparing "))progress=12;
-        else if(message.StartsWith("Verified "))progress=6;
-        bar.Value=Math.Max(bar.Value,progress);
+        bar.Value=Math.Max(bar.Value,buildSteps.Parse(ref message));
         Feedback(message);
     }
     async void CheckSelection(){
@@ -420,6 +443,7 @@ internal sealed partial class Launcher {
             Feedback("Close the running game before building.",true);
             return;
         }
+        buildSteps=new SetupProgress();
         Busy(true,false);
         try{
             await Task.Run(()=>Install(sources[0],Notify,false,preferredBuild,false,sources.Skip(1).ToArray()));

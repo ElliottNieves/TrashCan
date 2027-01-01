@@ -13,7 +13,7 @@ if((Get-FileHash $python).Hash -ne 'D1F04D990AEE1253D8569E8E5104E30FA9F5FA830899
     throw 'Python archive failed verification'
 }
 $refs=@('WPF\PresentationCore','WPF\PresentationFramework','WPF\WindowsBase','System.Xaml','System.Windows.Forms','System.IO.Compression','System.IO.Compression.FileSystem')|ForEach-Object{"/r:$fx\$_.dll"}
-$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions','Saves')|ForEach-Object{"launcher\$_.cs"}
+$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions','Saves','RecompLauncher')|ForEach-Object{"launcher\$_.cs"}
 $scripts=@('play.ps1','smoke.ps1','av-options.ps1','prepare-shaders.ps1')|ForEach-Object{"/resource:$_,$_"}
 $scripts+='/resource:launcher\pso_history.py,pso_history.py'
 $scripts+='/resource:THIRD_PARTY.md,THIRD_PARTY.md'
@@ -28,7 +28,7 @@ if($LASTEXITCODE){throw 'A clean source checkout is required'}
 $inputs=git ls-tree -r --name-only HEAD
 if($LASTEXITCODE -or !$inputs){throw 'No source tree to package'}
 foreach($entry in $inputs){
-    if($entry -ceq 'src/trashcan.png' -or $entry -ceq 'Verify-Kit.py'){continue}
+    if($entry -ceq 'src/trashcan.png' -or $entry -ceq 'Verify-Kit.py' -or $entry -ceq 'recomplauncher.json'){continue}
     if($entry -cmatch '^docs/[A-Za-z0-9_.-]+\.md$|^\.github/ISSUE_TEMPLATE/bug\.yml$'){continue}
     if($entry -cmatch '^(\.gitignore|\.gitattributes|README\.md|THIRD_PARTY\.md|CHANGELOG\.md|Build-Kit\.ps1|av-options\.ps1|play\.ps1|prepare-shaders\.ps1|smoke\.ps1)$'){continue}
     if($entry -cnotmatch '^(kit|launcher|src)/[a-zA-Z0-9_./-]+\.(py|json|cs|xaml|c|cpp|cmake|h|hlsl|md|txt|ps1|inc|in)$' -or
@@ -38,7 +38,7 @@ foreach($entry in $inputs){
 }
 $dest=Join-Path $PSScriptRoot "TrashCan-$Version-win64.zip"
 # Only committed source in the public tree, the clean launcher and version marker.
-git archive --format=zip "--output=$dest" HEAD -- README.md CHANGELOG.md THIRD_PARTY.md docs kit src ':(exclude)kit/portable.py'
+git archive --format=zip "--output=$dest" HEAD -- README.md CHANGELOG.md THIRD_PARTY.md recomplauncher.json docs kit src ':(exclude)kit/portable.py'
 if($LASTEXITCODE){throw 'Release archive failed'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($dest,'Update')

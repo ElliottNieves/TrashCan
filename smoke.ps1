@@ -305,5 +305,12 @@ $proc = Start-Process -FilePath "$gameRoot\$program" -ArgumentList ('"'+$elf+'"'
 if ($Interactive) {
  "pid=$($proc.Id) result=interactive" | Add-Content "$log.settings"
  "Running the offline game in its own window. PID $($proc.Id). Logs at $log"
+ if ($env:TP_WAIT_FOR_GAME -eq '1') {
+    # The library should back up the save after the game closes.
+    $proc.WaitForExit()
+    if ($null -ne $proc.ExitCode -and $proc.ExitCode -ne 0) {
+        throw "The game exited with code $($proc.ExitCode). See the local game log."
+    }
+ }
  return
 }

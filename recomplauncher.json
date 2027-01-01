@@ -1,0 +1,116 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "TrashCan",
+  "repo": "elliottn73/TrashCan",
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "d3d12": "11_0" },
+      "minimum": {
+        "os": "Windows 10 or 11 x64 with .NET Framework 4.8",
+        "cpu": "x64 with SSSE3 and SSE4.1",
+        "storage": "About 8 GB free for one regional variant"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Decrypted PS3 game",
+      "help": "Choose one regional variant. Select the folder with PARAM.SFO and USRDIR, or an archive of it. Include EBOOT.elf and decrypted data packs.",
+      "formats": [
+        { "type": "folder" },
+        { "type": "file", "extensions": ["zip", "tar", "tgz", "tbz", "tbz2", "txz"] }
+      ],
+      "check": { "ids": ["NPUA80247", "NPEA00122", "NPJA00042", "NPHA80058"] }
+    }
+  ],
+  "prepare": {
+    "program": ["TrashCanLauncher.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "done": [
+      "{install}/build-probe/TrashCan.exe",
+      "{install}/.local/build-edition.txt",
+      "{install}/.local/installed.txt"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["TrashCanLauncher.exe"],
+    "args": ["--play"],
+    "opens": "game"
+  },
+  "folders": {
+    "game": [{ "path": "{install}/original" }]
+  },
+  "saves": ["{install}/saves"],
+  "config": [
+    { "format": "ini", "file": [{ "path": "{install}/.local/launcher.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "size", "label": "Resolution", "group": "Display",
+      "choices": [
+        { "label": "960 × 540 (PS3)", "set": { "size": "960x540" } },
+        { "label": "1280 × 720", "set": { "size": "1280x720" } },
+        { "label": "1600 × 900", "set": { "size": "1600x900" } },
+        { "label": "1920 × 1080", "set": { "size": "1920x1080" } },
+        { "label": "2560 × 1440", "set": { "size": "2560x1440" } },
+        { "label": "3840 × 2160", "set": { "size": "3840x2160" } }
+      ],
+      "defaults": { "size": "3840x2160" }
+    },
+    {
+      "id": "fps", "label": "Frame rate", "group": "Display",
+      "help": "Object physics run at the original PS3 rate of 30 Hz.",
+      "choices": [
+        { "label": "30 FPS", "set": { "fps": "30" } },
+        { "label": "60 FPS", "set": { "fps": "60" } },
+        { "label": "75 FPS", "set": { "fps": "75" } },
+        { "label": "90 FPS", "set": { "fps": "90" } },
+        { "label": "120 FPS", "set": { "fps": "120" } },
+        { "label": "144 FPS", "set": { "fps": "144" } },
+        { "label": "165 FPS", "set": { "fps": "165" } },
+        { "label": "180 FPS", "set": { "fps": "180" } },
+        { "label": "240 FPS", "set": { "fps": "240" } },
+        { "label": "360 FPS", "set": { "fps": "360" } },
+        { "label": "Unlimited", "set": { "fps": "0" } }
+      ],
+      "defaults": { "fps": "60" }
+    },
+    {
+      "id": "focus", "label": "Depth of field", "group": "Display",
+      "choices": [
+        { "label": "Original", "set": { "focus": "0" } },
+        { "label": "No Blur", "set": { "focus": "2" } }
+      ],
+      "defaults": { "focus": "0" }
+    },
+    {
+      "id": "counter", "label": "FPS counter", "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "counter": "0" } },
+        { "label": "Compact", "set": { "counter": "1" } },
+        { "label": "Detailed", "set": { "counter": "2" } }
+      ],
+      "defaults": { "counter": "0" }
+    },
+    {
+      "id": "masterVolume", "label": "Master volume", "group": "Sound",
+      "slider": { "key": "masterVolume", "min": 0, "max": 100, "step": 1, "format": "%d" },
+      "defaults": { "masterVolume": "100" }
+    },
+    {
+      "id": "musicVolume", "label": "Music volume", "group": "Sound",
+      "slider": { "key": "musicVolume", "min": 0, "max": 100, "step": 1, "format": "%d" },
+      "defaults": { "musicVolume": "100" }
+    },
+    {
+      "id": "effectsVolume", "label": "Sound effects volume", "group": "Sound",
+      "slider": { "key": "effectsVolume", "min": 0, "max": 100, "step": 1, "format": "%d" },
+      "defaults": { "effectsVolume": "100" }
+    }
+  ]
+}

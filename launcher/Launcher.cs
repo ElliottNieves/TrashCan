@@ -132,7 +132,7 @@ internal sealed partial class Launcher {
         if(On("rumble"))args+=" -Rumble";
         return args;
     }
-    async Task<string> RunGameScript(bool check){
+    async Task<string> RunGameScript(bool check,bool waitForGame=false){
         string shell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
         if(!File.Exists(shell))
             shell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"PowerShell\7\pwsh.exe");
@@ -148,6 +148,8 @@ internal sealed partial class Launcher {
         // Let the child shell initialize the default path for its own edition.
         info.EnvironmentVariables.Remove("PSModulePath");
         ControlEnvironment(info);
+        if(waitForGame)info.EnvironmentVariables["TP_WAIT_FOR_GAME"]="1";
+        else info.EnvironmentVariables.Remove("TP_WAIT_FOR_GAME");
         using(var guard=new FileStream(At(@".local\setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
         using(var p=Process.Start(info)){
             var log=p.StandardOutput.ReadToEndAsync();
@@ -666,6 +668,8 @@ internal sealed partial class Launcher {
             (sync?" In-game changes, launcher refresh, simultaneous edits and next launch passed.":""));
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length>0 && (args[0]=="--prepare" || args[0]=="--play"))
+            return RunLibraryCommand(args);
         bool sync=args.Length==1 && args[0]=="--test-sync";
         bool testSetup=args.Length==1 && args[0]=="--test-setup";
         bool test=sync || testSetup || (args.Length==1 && args[0]=="--test");

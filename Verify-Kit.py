@@ -27,7 +27,7 @@ def digest(data):
 def check(path, version):
     rev = git("rev-parse", "HEAD").decode().strip()
     source = git("archive", "--format=zip", rev, "--", "README.md", "CHANGELOG.md",
-                 "THIRD_PARTY.md", "docs", "kit", "src", ":(exclude)kit/portable.py")
+                 "THIRD_PARTY.md", "recomplauncher.json", "docs", "kit", "src", ":(exclude)kit/portable.py")
     result = {"commit": rev, "version": version, "asset": path.name,
               "sha256": digest(path.read_bytes()), "size": path.stat().st_size}
     with zipfile.ZipFile(io.BytesIO(source)) as reference, zipfile.ZipFile(path) as kit:
