@@ -60,6 +60,21 @@ internal sealed partial class Launcher {
                 if(progress.Bases.Length!=1)
                     return RejectCopy("Choose a single regional variant or use TrashCanLauncher to select a base.");
                 ready=title==progress.Bases[0];
+                // Ready only checks the presence of the data directory. On
+                // explicit re-import, verify the retained files too before
+                // skipping a repair. Normal --play and --prepare without
+                // external input keep their inexpensive presence checks.
+                string retained=At(@"original\"+title);
+                if(ready && !string.Equals(Path.GetFullPath(path).TrimEnd('\\','/'),retained,StringComparison.OrdinalIgnoreCase)){
+                    try{
+                        Install(retained,progress.Step,true,title);
+                    }catch(IOException ex){
+                        // A failed input check here concerns the installed
+                        // copy. Reimport the already verified external one.
+                        if(!ex.Message.StartsWith("Setup failed. ",StringComparison.Ordinal))throw;
+                        ready=false;
+                    }
+                }
             }
             if(!ready){
                 progress.Report(3,"Checking the game files");

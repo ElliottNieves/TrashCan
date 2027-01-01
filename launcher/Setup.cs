@@ -15,7 +15,9 @@ using Forms=System.Windows.Forms;
 using System.Text.RegularExpressions;
 
 internal sealed partial class Launcher {
-    static readonly string home=AppDomain.CurrentDomain.BaseDirectory;
+    // Windows can supply an 8.3 alias in the launch path. Use the same
+    // canonical form as each extracted file in the containment check.
+    static readonly string home=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
     static string At(string name){return Path.Combine(home,name);}
     static string Installed {get{return At(@".local\installed.txt");}}
     static string Revision {get{return File.ReadAllText(At("revision.txt")).Trim();}}

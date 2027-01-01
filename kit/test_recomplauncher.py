@@ -86,7 +86,10 @@ class LibraryCLI(unittest.TestCase):
                 proc = subprocess.run([exe, *args], cwd=root, capture_output=True,
                                       timeout=12, encoding="utf-8",
                                       env={**os.environ, "RECOMPLAUNCHER": "1"})
-                self.assertEqual(proc.returncode, code, (proc.stdout, proc.stderr))
+                if proc.returncode != code:
+                    errors = [path.read_text(encoding="utf-8", errors="replace")[-800:]
+                              for path in (root/".local").glob("*.log")]
+                    self.fail((proc.returncode, proc.stdout, proc.stderr, errors))
                 return proc.stdout.splitlines()
 
             self.assertTrue(run("--play", code=1))
@@ -109,6 +112,39 @@ class LibraryCLI(unittest.TestCase):
             for name, value in state.items():
                 (root/name).write_text(value, encoding="ascii")
             self.assertEqual(run("--prepare", code=0)[-1], "progress 1 Already built")
+            # Exercise the launcher's real setup protocol with a tiny fake
+            # importer. No game files, compiler or installed saves are used.
+            # The retained DATA_PACK directory exists but its file is gone.
+            (root/"kit").mkdir()
+            (root/"kit/build.py").write_text("""
+from pathlib import Path
+import sys
+src = Path(sys.argv[1]) / 'USRDIR/DATA_PACK/test.dat'
+if not src.is_file() or src.read_bytes() != b'good':
+    print('Setup failed. The selected regional variant is incomplete. Check the setup log.')
+    sys.exit(1)
+if '--inspect' in sys.argv:
+    print('BaseOptions NPJA00042=ready')
+else:
+    print('Preparing game build')
+    Path('original/NPJA00042/USRDIR/DATA_PACK/test.dat').write_bytes(src.read_bytes())
+    with open('repairs.log', 'a') as stream:
+        stream.write('1')
+""", encoding="utf-8")
+            supplied = root/"external"
+            pack = Path("USRDIR/DATA_PACK/test.dat")
+            (supplied/pack).parent.mkdir(parents=True)
+            (supplied/pack).write_bytes(b"good")
+            retained = root/"original/NPJA00042"/pack
+            option = "--game="+str(supplied)
+            self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Ready to play")
+            self.assertEqual(retained.read_bytes(), b"good")
+            self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Already built")
+            self.assertEqual((root/"repairs.log").read_text(), "1")
+            retained.write_bytes(b"oops")
+            self.assertEqual(run("--prepare", option, code=0)[-1], "progress 1 Ready to play")
+            self.assertEqual(retained.read_bytes(), b"good")
+            self.assertEqual((root/"repairs.log").read_text(), "11")
             for name, value in state.items():
                 self.assertEqual((root/name).read_text(encoding="ascii"), value)
 
