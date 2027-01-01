@@ -56,6 +56,19 @@ Check the full commit ID printed by `git rev-parse HEAD` against the release not
 
 For an independent source comparison, extract the ZIP separately. Compare `src/`, `kit/` except `portable.py`, Markdown files and `docs/` byte for byte with `git archive` at the same revision. Check each file under `tools/` against `kit/portable.json`. Build the launcher locally to inspect code generation and embedded resources. Compiler metadata, timestamps and ZIP headers can differ. Byte-identical builds remain unverified. The package checks cannot establish the origin of compiled instructions or guarantee legal clearance.
 
+### RecompLauncher support in development
+
+The [library manifest](../recomplauncher.json) describes the installer, settings and save locations. The regular launcher still works on its own. To check the integration from PowerShell in a disposable Windows kit, use one complete regional variant.
+
+```powershell
+.\TrashCanLauncher.exe --prepare "--game=D:\Games\My decrypted copy"
+.\TrashCanLauncher.exe --play
+```
+
+`--prepare` accepts one folder or supported archive. Use the graphical launcher to select a base if you have several in the same folder. After updating the kit in place, `--prepare` on its own uses the local copy. To repair missing game files, give it the original folder again. `--play` waits for the game to close so the library can back up the active save.
+
+The local command tests used a stand-in for the game to check that the launcher waits for the final save write. A listing, automated library update and cloud restore through the external app are still unverified.
+
 ### Smoke checks in a disposable installation
 
 Use a separate kit folder and a read-only copy of the input files. Substitute the game folder and the title ID of the chosen base in these examples.

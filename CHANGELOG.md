@@ -2,6 +2,17 @@
 
 [Windows downloads](https://github.com/elliottn73/TrashCan/releases) · [Updating an installation](docs/SETUP.md#updating) · [Test results](docs/TESTING.md)
 
+## 0.7.0 · Work in progress
+
+- Added separate volume controls for music, sound effects and the whole game. You can change them in the launcher or while playing.
+- Added **Quit game** to Settings and a shortcut you can change in Controls. The default is Alt+F4.
+- The launcher can reuse unchanged parts of the last build when you update. Setup also compiles the shaders it can find in your copy of the game.
+- Generating Enhanced artwork takes less time. The game keeps the instruction pages and menu images ready for longer when there’s enough video memory.
+- Controller discovery and vibration no longer hold up input reads. There are also CPU improvements for loading and physics, including older processors without AVX2.
+- Added support for the RecompLauncher setup and play commands. Testing in the RecompLauncher app is still pending.
+
+There’s still a noticeable hitch going into Stage 1. The sustained slowdowns reported on the Ryzen 7 5800X still need checking on that CPU. See the [test results](docs/TESTING.md).
+
 ## 0.6.2 · Windows preview
 
 [Download 0.6.2](https://github.com/elliottn73/TrashCan/releases/tag/v0.6.2)

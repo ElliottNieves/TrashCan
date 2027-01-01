@@ -29,11 +29,19 @@ Use the `.settings`, `.err` and `.out` files with the same timestamp from a sing
 
 ## Shader preparation
 
-During a build, [shader_bank.py](../kit/shader_bank.py) reads the verified executable and uses the ps3recomp shader translators to prepare local shader source. The game compiles missing programs at startup and [prepares common graphics pipelines](../src/pso_warm.inc) from available shaders. Unseen combinations can still compile during play. The generated shaders and caches stay in the installation.
+During a build, [shader_bank.py](../kit/shader_bank.py) reads the verified executable and uses the ps3recomp shader translators to prepare local shader source. The development kit also builds a small [compiler helper](../kit/shader_compile.c) with the renderer’s own [compiler settings](../src/shader_registers.inc). It calls the Windows shader compiler while the native game builds. The generated sources and bytecode stay in the installation.
+
+At startup the renderer compares each cached shader with the full source and compiles any missing programs. It then [prepares common graphics pipelines](../src/pso_warm.inc). Drivers can still need time to create a pipeline. Programs or combinations first encountered during play can still cause a hitch.
 
 The session log shows loaded and compiled shader counts under `[tp-prep]`. The `[tp-pso]` line counts ready pipelines, equivalent entries and recipes that are unavailable for the current copy. A regional recipe can be unavailable when the corresponding shader is absent. Use the [frame report](../kit/frame_report.py) on a diagnostic run to check whether a long interval coincided with a compilation event.
 
+## Volume controls in development
+
+Setup [indexes recognised audio packets](../src/audio_groups.py) from the supplied copy. The game applies the music or effects setting to matching audio before mixing. Unrecognised packets keep their original level. Master volume affects the whole mix. With all controls at 100% the game skips the extra scaling. A muted diagnostic can confirm the packet groups used in a scene, but checking the balance still requires listening.
+
 ## Checking CPU optimisations
+
+The [name lookup](../src/hk_name_call.py) keeps the table search on the CPU until a memory hook, special address or comparison needs the full translation. The [halfword loops](../src/ppu_halfword.py) use local vector registers only when the memory helpers and loop match the reviewed version. A change in a fingerprint leaves the affected optimisation out. The [8254 worker](../src/worker_8254.py) groups shifts across four inputs on SSE4.1. The AVX2 path already has variable shifts.
 
 - The [reservation lock](../src/hk_atomic.cmake) guards the same PPU writes, reservation checks and SPU conditional stores as upstream. On MinGW, a busy waiter could occupy the CPU needed by the owner. An exclusive Windows SRW lock lets the scheduler park contenders. To reproduce, constrain the process to four physical cores with one logical processor per core **before** starting the game. Compare opening ticks 40–90 before and after the lock change at `09bfe39`. With a 30 Hz game clock those 50 ticks should take about 1.67 seconds. Use only the CPUs actually available on your machine.
 - [Draw keys](../src/draw_keys.inc) compare the incoming hash and the actual shader or render-state bytes. A changed program at the same address misses the cache. The renderer still collects fragment constants every draw. [Pipeline selection](../src/draw_keys.cmake) checks the previous slot against the final key after all pass-specific changes. Set `TP_CHECK_DRAW_KEYS=1` before launching to compare hits with the original hashes and linear search. Look for `[tp-keys]` every 120 frames. A `[tp-draw-fail]` key or slot mismatch disables reuse. Set `TP_LEGACY_DRAW_KEYS=1` for the original path. Remove both variables for timing.

@@ -64,11 +64,17 @@ Variants in the same installation share identical textures. The first launch wit
 
 ## Audio
 
+In the development build, **Master volume** changes everything you hear. **Music** and **Sound effects** let you turn one down without turning down the other. All three start at 100%. You can adjust them in the launcher or open Settings while playing. The game keeps your changes for next time.
+
 Sound follows **Game assets** when matching data is available. The original scene controls cues, event timing and mixing. A replacement clip must match the stream format and size. Across the four checked releases, all 347 named clips had identical audio wherever they matched. Japanese and Asian title scenes use three additional drum clips. Changing the logo cannot add new scene events.
 
 The kit uses the native ATRAC3 decoder from ps3recomp. The translated game mixer controls voice timing, mixing and effects. Windows audio handles output. Setup and gameplay require no RPCS3 installation, PS3 firmware or additional audio download.
 
 A North American replay checked 5,013 decoder calls. Overlapping PCM windows stayed aligned. Small differences in decoded sample values remain. Other scenes may use additional audio paths.
+
+## Leaving the game
+
+The development build adds **Quit game** to the in-game Settings menu. Press F1 by default to open Settings, choose **Quit game** and confirm. You can also use Alt+F4. Choose a different quit shortcut in **Controls** if you’d prefer a single key. That key opens the confirmation prompt. Wait for the game to finish saving before you quit.
 
 ## Saves and backups
 
@@ -98,6 +104,8 @@ Use up to 30 letters A–Z, digits, spaces, hyphens or underscores. Start with a
 4. When upgrading from an installation without named slots, select **Main** on the first launch. The launcher copies a matching autosave from the old game directory when it first prepares Main. It leaves the old save in place. Check progress and make a ZIP backup before changing the base.
 
 **Rollback.** Extract a previously saved kit into an empty folder and rebuild from a supported game copy. Check that the kit supports the intended region. Restore the backup made with that kit. Older installations may lack named slots or fail to read newer data.
+
+The development build reuses unchanged files when updating the same base in the same folder. Moving the installation, changing the base or changing compilers can trigger a full rebuild. Keep the `original` folder inside the installation even if you delete the separate copy you imported.
 
 ## Troubleshooting
 

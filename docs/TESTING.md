@@ -4,6 +4,20 @@
 
 A **lookup** checks data or import names. A **launch** confirms a screen or a save operation. **Gameplay** covers only the route and interval listed. No full playthrough or independent certification is documented here.
 
+## 0.7.0 development checks
+
+These results are from local builds. They don’t describe the current download.
+
+| Build and route | What happened |
+| --- | --- |
+| `8b6dfbf` · US menu, Stage 1, three scripted spills and Game Over | With four physical cores the three steady sections each averaged 60 FPS. The 99th percentile frame times were 16.86, 16.93 and 16.77 ms respectively. Including transitions, game updates 30–1194 averaged 59.53 FPS. Five intervals took at least 25 ms. The longest was 167 ms while loading Stage 1. No shader compilation appeared after startup in this run. |
+| `8b6dfbf` · US menu, 120 FPS selected | With the existing driver limit, the menu averaged 117 FPS. The 99th percentile was 8.80 ms across game updates 48–231. |
+| `075733b` · Japanese install, same-base update | The launcher rebuilt from its own copy and passed `--check`. It preserved the settings file, selected save slot and a marker in that slot. This checks files and launcher behaviour. It doesn’t verify play progression or a cloud restore. |
+| Shader setup · all four bases | Setup compiled 116 shaders each for North America and Europe and 115 each for Japan and Asia. Every common entry matched the existing US cache byte for byte. The additional eastern programs still need their own runtime comparison. |
+| Audio · all four indexes, short US gameplay | Both volume groups were recognised in a muted run. Sample tests covered both mixer layouts. Listening and checking levels in every stage remain open. |
+
+The performance runs used the same 4K settings and hardware listed below with four physical cores, one thread per core and SSE4.1. They measure intervals between successful Present calls. A real Ryzen 7 5800X and a complete playthrough still need testing.
+
 ## 0.6.2 checks
 
 Short US development runs used an i9-12900KF and RTX 5090 at 3840 × 2160 with a 60 FPS target, enhanced artwork, soft shadows and 4× MSAA. Each run used a separate save, muted audio and no vibration. The test triggered three spills through the game’s drop handler to reach Game Over. The timings measure the application’s Present calls. They don’t establish how many unique images a monitor displayed.
@@ -15,7 +29,7 @@ Short US development runs used an i9-12900KF and RTX 5090 at 3840 × 2160 with a
 
 These are steady sections of two warm-cache runs. On eight cores the route averaged 59.37 FPS including transitions. Six of 2,321 intervals reached 25 ms. The longest was about 167 ms while loading Stage 1. The trace showed no shader compilation after startup on that route. Other stages and first runs can still hitch.
 
-The eight-core run used [3c12e2a](https://github.com/elliottn73/TrashCan/commit/3c12e2a6b82b3bf6fd3a5f163d70662de364420c, and the four-core run used [16c7ae2](https://github.com/elliottn73/TrashCan/commit/16c7ae214c1ad5dd3341a90451d2b6e12ff6654d. The last two CPU changes were checked separately. These results don’t verify performance on older processors or reproduce the reported Ryzen 7 5800X slowdown. The [frame report tool](../kit/frame_report.py) can summarise a diagnostic trace locally.
+The eight-core run used [3c12e2a](https://github.com/elliottn73/TrashCan/commit/3c12e2a6b82b3bf6fd3a5f163d70662de364420c), and the four-core run used [16c7ae2](https://github.com/elliottn73/TrashCan/commit/16c7ae214c1ad5dd3341a90451d2b6e12ff6654d). The last two CPU changes were checked separately. These results don’t verify performance on older processors or reproduce the reported Ryzen 7 5800X slowdown. The [frame report tool](../kit/frame_report.py) can summarise a diagnostic trace locally.
 
 ## 0.6.1 checks
 
