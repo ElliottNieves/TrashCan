@@ -39,8 +39,20 @@ typedef uint32_t u32;
 """
 BODY=r"""
 #include "texture_decode.inc"
+typedef struct { u32 w,h; const u8 *data; u32 row_bytes,rows; } tex_level_t;
 #include "texture_linear.h"
 int main(void){
+    // Blocks of four rows share one row in the BC upload. A final mip
+    // after an odd number of rows needs another 256 bytes of alignment.
+    tex_level_t levels[3]={{256,16,NULL,512,4},{128,4,NULL,256,1},{64,2,NULL,128,1}};
+    assert(tp_upload_bytes(levels,0)==0 && tp_upload_bytes(levels,1)==2048);
+    assert(tp_upload_bytes(levels,2)==2304 && tp_upload_bytes(levels,3)==2816);
+    levels[2].rows=UINT32_MAX;
+    assert(!tp_upload_bytes(levels,3));
+    levels[2].rows=0;
+    assert(!tp_upload_bytes(levels,3));
+    levels[2].rows=1;levels[2].row_bytes=UINT32_MAX;
+    assert(!tp_upload_bytes(levels,3));
     const u32 formats[][2]={{TEX_FMT_A8R8G8B8,4},{TEX_FMT_B8,1},{TEX_FMT_G8B8,2},
         {TEX_FMT_R5G6B5,2},{TEX_FMT_A1R5G5B5,2},{TEX_FMT_A4R4G4B4,2},
         {RSX_TEX_FMT_W16Z16Y16X16_FLOAT,8}};

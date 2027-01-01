@@ -1,6 +1,22 @@
 #pragma once
 #include <tmmintrin.h>
 
+// A copy level starts on a 512-byte boundary and a row starts on a
+// 256-byte boundary. A compressed surface supplies block rows. Validate
+// all levels before allocating the destination or recording the first copy.
+static uint64_t tp_upload_bytes(const tex_level_t *levels,u32 count){
+    uint64_t bytes=0;
+    for(u32 i=0;i<count;i++){
+        const uint64_t pitch=((uint64_t)levels[i].row_bytes+255u)&~255ull;
+        if(!pitch || !levels[i].rows || pitch>UINT32_MAX)return 0;
+        bytes=(bytes+511u)&~511ull;
+        const uint64_t size=pitch*levels[i].rows;
+        if(size>UINT32_MAX || bytes+size>UINT32_MAX)return 0;
+        bytes+=size;
+    }
+    return bytes;
+}
+
 // Only the two linear 32-bit channel orders which already have a fast
 // decoder. Each upload row may have a different alignment from its source.
 // The upload heap is write-combined. Never read or modify it in place.

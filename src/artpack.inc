@@ -312,14 +312,16 @@ static void tp_art_reduce(const tex_level_t *prev,u8 *dst,u32 w,u32 h) {
 static ID3D12Resource *tp_art_upload(const tex_level_t *levels,u32 count,u64 end) {
     if(end<=UPLOAD_SIZE && (!tp_art.pack[0] || end+(64u<<20)<=UPLOAD_SIZE))
         return create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count);
-    const u64 start=((u64)g.upload_used+511)&~511ull;
-    if(end<=start || end-start>UPLOAD_SIZE || g.n_retired_textures>=MAX_RETIRED_TEXTURES)
+    return tp_extra_upload(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count,0,0,tp_upload_bytes(levels,count));
+}
+static ID3D12Resource *tp_extra_upload(DXGI_FORMAT format,const tex_level_t *levels,u32 count,
+                                       u32 source_pitch,u32 remap,u64 bytes){
+    if(!bytes || bytes>UPLOAD_SIZE || g.n_retired_textures>=MAX_RETIRED_TEXTURES)
         return NULL; /* retire_texture must never flush in the middle of a draw */
-    const u32 bytes=(u32)(end-start);
     static u64 frame;
     static u32 extra;
     if(frame!=g_ld_frames){frame=g_ld_frames;extra=0;}
-    const u32 aligned=(bytes+65535u)&~65535u;
+    const u32 aligned=((u32)bytes+65535u)&~65535u;
     if(aligned>(128u<<20)-extra)return NULL;
     D3D12_HEAP_PROPERTIES heap={0};
     heap.Type=D3D12_HEAP_TYPE_UPLOAD;
@@ -339,12 +341,12 @@ static ID3D12Resource *tp_art_upload(const tex_level_t *levels,u32 count,u64 end
         return NULL;
     }
     /* This synchronous renderer-thread helper records copies only. The
-     * relative mip offsets are unchanged because start is 512-aligned. */
+     * relative mip offsets are unchanged because both starts are aligned. */
     ID3D12Resource *ring=g.upload;
     u8 *base=g.upload_mapped;
     const u32 used=g.upload_used;
     g.upload=stage; g.upload_mapped=mapped; g.upload_used=0;
-    ID3D12Resource *result=create_texture_mipped(DXGI_FORMAT_R8G8B8A8_UNORM,levels,count);
+    ID3D12Resource *result=tp_record_mipped(format,levels,count,source_pitch,remap);
     g.upload=ring; g.upload_mapped=base; g.upload_used=used;
     stage->lpVtbl->Unmap(stage,0,NULL);
     if(!result){stage->lpVtbl->Release(stage);return NULL;}
