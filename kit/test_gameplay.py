@@ -1,6 +1,7 @@
 """Every installation has one code source and one game executable, even with four sets of assets."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -48,6 +49,43 @@ class GameplayBuild(unittest.TestCase):
             before=len(self.calls)
             self.run_build(title)
             self.assertEqual(len(self.calls),before+1)
+
+    def test_only_byte_identical_generated_sources_keep_timestamps(self):
+        same=self.output/"tp_atrac_ppu.cpp"
+        other=self.output/"edited.inc"
+        removed=self.output/"removed.c"
+        obj=self.output/"object.obj"
+        for path in (same,other,removed,obj):
+            path.write_bytes(b"source")
+            os.utime(path,(1000000,1000000))
+        before=same.stat().st_mtime_ns
+        snapshot=prepare.generated_inputs(self.output)
+        removed.unlink()
+        same.write_bytes(b"source")
+        other.write_bytes(b"edited")
+        obj.write_bytes(b"source")
+        self.assertEqual(prepare.preserve_identical_inputs(snapshot),1)
+        self.assertEqual(same.stat().st_mtime_ns,before)
+        self.assertGreater(other.stat().st_mtime_ns,before)
+        self.assertGreater(obj.stat().st_mtime_ns,before)
+        self.assertFalse(removed.exists())
+
+    def test_reuse_requires_same_base_and_intact_toolchain(self):
+        self.run_build(regions.JP)
+        (self.root/".local").mkdir()
+        (self.root/".local/build-edition.txt").write_text(regions.JP)
+        source=self.root/"src"
+        source.mkdir()
+        with patch.object(prepare,"generated_inputs",return_value={}) as capture:
+            (source/"hook.inc").write_bytes(b"new version")
+            self.run_build(regions.JP)
+            capture.assert_called_once()
+            capture.reset_mock()
+            self.run_build(regions.US)
+            capture.assert_not_called()
+            os.utime(self.root/".tools/ready",(2000000000,2000000000))
+            self.run_build(regions.JP)
+            capture.assert_not_called()
 
     def setup_game(self,*args):
         with contextlib.ExitStack() as stack:

@@ -1,5 +1,6 @@
 """Resolve hooks against locally translated instructions and build the native game."""
 import hashlib
+import os
 import re
 import subprocess
 import regions
@@ -44,6 +45,41 @@ def materialise(root, local, title=regions.US):
             path.write_bytes(data)
 
 
+def generated_inputs(output):
+    """Record the last successful build's generated C/C++ inputs only."""
+    snapshot = {}
+    for path in output.resolve().rglob("*"):
+        if path.suffix not in (".c", ".cpp", ".h", ".hpp", ".inc", ".inl", ".rc"):
+            continue
+        if "CMakeFiles" in path.parts or not path.is_file() or path.resolve() != path:
+            continue
+        stat = path.stat()
+        if stat.st_nlink != 1:
+            continue
+        with path.open("rb") as stream:
+            snapshot[path] = stat, hashlib.file_digest(stream, "sha256").digest()
+    return snapshot
+
+
+def preserve_identical_inputs(snapshot):
+    # CMake's file(WRITE) retimestamps whole generated translation units even
+    # when the updated kit changed just one hook. Let Ninja still decide if
+    # the compile command, a dependency or a generated input has changed.
+    reused = 0
+    for path, (old, digest) in snapshot.items():
+        if not path.is_file() or path.resolve() != path:
+            continue
+        current = path.stat()
+        if current.st_nlink != 1 or current.st_size != old.st_size or current.st_mtime_ns == old.st_mtime_ns:
+            continue
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").digest() != digest:
+                continue
+        os.utime(path, ns=(current.st_atime_ns, old.st_mtime_ns))
+        reused += 1
+    return reused
+
+
 def build(root,local,elf,jobs,run,title=regions.US):
     print("Matching local code and preparing physics workers",flush=True)
     materialise(root,local,title)
@@ -80,9 +116,18 @@ def build(root,local,elf,jobs,run,title=regions.US):
     if regions.PROFILES[title].get("eastern"):
         args.extend(["-DTP_EASTERN_RELEASE=ON","-DTP_GRID_SIMD=ON"])
     args.append("-DTP_DIRECT_NAME=ON")
+    # Do not reuse across base switches, interrupted configurations or a
+    # replacement toolchain. These installations need a fresh compile.
+    marker=root/".local/build-edition.txt"
+    previous={}
+    if (stamp.is_file() and marker.is_file() and marker.read_text().strip()==title
+            and (root/".tools/ready").stat().st_mtime_ns<=stamp.stat().st_mtime_ns):
+        previous=generated_inputs(output)
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)
     run(*args)
+    if previous:
+        print(f"Preserved {preserve_identical_inputs(previous)} unchanged build inputs",flush=True)
     print("Compiling the native game. This can take several minutes.",flush=True)
     run("cmake","--build","build-probe","--target",target,"-j",jobs)
     if not (output/target).is_file():
