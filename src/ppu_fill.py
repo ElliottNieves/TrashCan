@@ -134,13 +134,13 @@ def expand(body, memory):
         "    {",
         "        const uint32_t first = uint32_t(ctx->gpr[8]);",
         "        if (__builtin_expect(!(first & 7u) && vm_mm_in(_mm.st_span, first, 64), 1)) {",
-        "            auto ok = [](uint32_t ea) __attribute__((always_inline)) " + check + ";",
         "            const uint64_t be = __builtin_bswap64(ctx->gpr[9]);",
     ]
+    stores = []
     for j, stmt in enumerate(original):
         offset = int(re.search(r"\+ (0x[0-9A-F]+),", stmt)[1], 16)
         fallback = stmt.strip().replace("vm_write64(", "(vm_write64)(")
-        hot.extend([
+        stores.extend([
             "            {",
             f"                const uint32_t ea = first + {offset};",
             "                if (__builtin_expect(!ok(ea), 0)) {",
@@ -149,7 +149,26 @@ def expand(body, memory):
             "                " + atomic,
             "            }",
         ])
-    hot.extend(["            goto tp_fill_resume_8;", "        }", "    }", "#endif"])
+    # A 64-byte block starting at byte 0..64 of a 128-byte reservation
+    # line uses one bitmap position. Cache only its index and bit mask.
+    # The bitmap pointer, byte and both watches must still be read before
+    # each individual store, even when a previous store used the same bit.
+    bit_test = "const uint32_t line = ea >> 7; if ((bits[line >> 3] >> (line & 7)) & 1u)"
+    same_line = check.replace(bit_test, "if (bits[index] & mask)")
+    if same_line == check:
+        raise ValueError("Review the reservation bitmap test")
+    hot.extend([
+        "            if ((first & 127u) > 64u) {",
+        "                auto ok = [](uint32_t ea) __attribute__((always_inline)) " + check + ";",
+        *("    " + line for line in stores),
+        "                goto tp_fill_resume_8;",
+        "            }",
+        "            const uint32_t index = first >> 10;",
+        "            const uint32_t mask = 1u << ((first >> 7) & 7u);",
+        "            auto ok = [index,mask](uint32_t ea) __attribute__((always_inline)) " + same_line + ";",
+        *stores,
+        "            goto tp_fill_resume_8;", "        }", "    }", "#endif",
+    ])
     for j, stmt in enumerate(original):
         if j:
             hot.append(f"tp_fill_resume_{j}:")
