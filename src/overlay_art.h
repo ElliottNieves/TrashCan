@@ -95,17 +95,17 @@ struct OverlayArt {
             label(L"\u00d7",615,14,57,52,31,white,false,1);
             block(32,78,640,2,0,rail);
             label(signals,34,86,636,45,23,green,true);
-            const wchar_t *tabs[]={L"Display",L"Controls",L"Cheats"};
-            for(int t=0;t<3;t++){
-                int x=28+216*t;bool active=t==group(page);
+            const wchar_t *tabs[]={L"Display",L"Sound",L"Controls",L"Cheats"};
+            for(int t=0;t<tabCount;t++){
+                int x=28+tabWidth*t;bool active=t==group(page);
                 if(active){
                     // Fit the accent to the label. The full column stays clickable.
-                    constexpr int underline[]={92,104,84};
-                    int w=underline[t],left=x+(216-w)/2;
+                    constexpr int underline[]={92,76,104,84};
+                    int w=underline[t],left=x+(tabWidth-w)/2;
                     block(left-15,145,w+30,56,10,0xff332d25);
                     block(left,197,w,4,2,amber);
                 }
-                label(tabs[t],x,143,216,56,23,active?0xfffff2d9:dim,true,1);
+                label(tabs[t],x,143,tabWidth,56,23,active?0xfffff2d9:dim,true,1);
             }
         }
         const int entry=s.rateEntry,cap=s.maxRate;
@@ -113,33 +113,46 @@ struct OverlayArt {
         else if(s.rate==0)wcscpy_s(limit,L"Unlimited");
         else swprintf_s(limit,L"%d FPS",s.rate.load());
         wchar_t zone[24],motor[24],slot[40],rateHelp[80];
+        wchar_t quit[24]=L"Alt+F4",master[12],music[12],effects[12];
+        if(p.quitKey)tp_controls::keyName(p.quitKey,quit);
+        swprintf_s(master,L"%d%%",s.master.load());
+        swprintf_s(music,L"%d%%",s.music.load());
+        swprintf_s(effects,L"%d%%",s.effects.load());
         swprintf_s(zone,L"%d%%",p.dead.load());swprintf_s(motor,L"%d%%",p.strength.load());
         const int editStyle=s.player?p.style2.load():p.style.load();
         const bool editSwap=s.player?p.swap2.load():p.swap.load();
         const int deviceSlot=p.physical(s.player);
         swprintf_s(slot,L"Pad %d%s",1+deviceSlot,s.connected?L"":L"  (offline)");
         if(cap<=30)wcscpy_s(rateHelp,L"Choose a higher rate at launch to unlock this setting.");
-        else swprintf_s(rateHelp,L"Type 30 to %d FPS and press Enter.%s",cap,p.hotkey=='U'?L"":L" U removes the cap.");
+        else swprintf_s(rateHelp,L"Type 30 to %d FPS and press Enter.%ls",cap,p.hotkey=='U'||p.quitKey=='U'?L"":L" U removes the cap.");
         auto on=[](bool value){return value?L"On":L"Off";};
-        const wchar_t *names[Bind]={L"FPS counter",L"Scene frame rate",L"Variable refresh",L"Fullscreen",
-            L"Anti-aliasing",L"Soft shadows",L"Depth of field",L"Settings hotkey",L"Edit controls for",L"Controller",L"Button icons",L"Swap face buttons",
+        const wchar_t *names[]={L"FPS counter",L"Scene frame rate",L"Variable refresh",L"Fullscreen",
+            L"Anti-aliasing",L"Soft shadows",L"Depth of field",L"Master volume",L"Music",L"Sound effects",
+            L"Settings hotkey",L"Quit game hotkey",L"Edit controls for",L"Controller",L"Button icons",L"Swap face buttons",
             L"Stick dead zone",L"Vibration",L"Vibration strength",L"Controller buttons",
-            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Weak objects",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults"};
-        const wchar_t *values[Bind]={
+            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Weak objects",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults",L"Quit game"};
+        const wchar_t *values[]={
             s.counter==0?L"Off":s.counter==1?L"Compact":L"Detailed",limit,
             s.rate==0?L"Uncapped":s.vrrSupport?on(s.vrr):L"Unavailable",on(s.fullscreen),
             s.aa==0?L"Off":s.aa==1?L"FXAA":s.aa==3?L"SMAA":s.aa==2?L"MSAA 2\u00d7":L"MSAA 4\u00d7",
             s.height>=1080?on(s.shadows):L"Unavailable",s.smoothFocus?(s.lens==2?L"No Blur":L"Original"):L"Unavailable",
-            s.capture && page==Controls?L"Press a key":hot,s.player?L"Player 2":L"Player 1",
+            master,music,effects,
+            s.capture && action(page,picked)==Shortcut?L"Press a key":hot,
+            s.capture && action(page,picked)==QuitShortcut?L"Press a key":quit,
+            s.player?L"Player 2":L"Player 1",
             slot,tp_controls::styles[editStyle],on(editSwap),zone,on(s.motors),motor,
-            L"Rebind  \u203a",L"Rebind  \u203a",on(s.drops),on(s.boss),on(s.smash),on(s.burn),on(s.rot),on(s.protect),on(s.reach),L""};
-        const wchar_t *help[Bind]={
+            L"Rebind  \u203a",L"Rebind  \u203a",on(s.drops),on(s.boss),on(s.smash),on(s.burn),on(s.rot),on(s.protect),on(s.reach),L"",L""};
+        const wchar_t *help[]={
             L"Detailed shows average frame time and source FPS.",rateHelp,
             L"Enable VRR on the display and in the driver first.",L"F11 switches between fullscreen and windowed.",
             s.msaaFailed?L"MSAA unavailable this session. Try SMAA or FXAA.":
               s.aa==3?L"SMAA 1× smooths edges in the final image.":L"Choose the MSAA sample count in the launcher.",
             L"Smooths shadow edges above the native resolution.",L"Keep the original depth of field or turn blur off.",
+            L"Adjust all sound. Set to 0% to mute the game.",
+            L"Adjust music in menus and during play.",
+            L"Adjust sound effects independently of music.",
             L"Select to rebind. Tap Select / View to open Settings.",
+            L"Choose a shortcut or press Alt+F4 to restore the default.",
             L"Each player has their own controller, icons and buttons.",
             L"Choose a connected controller. Occupied slots swap.",
             L"Changes the prompts without moving any buttons.",
@@ -151,7 +164,9 @@ struct OverlayArt {
             L"One hit clears it. Missed bosses break just in time.",
             L"Breakable objects shatter wherever they land.",L"Burning objects stay lit until they explode.",
             L"Decomposition balls work as if they are always underwater.",L"Protect Mottainai objects from destruction.",
-            L"Helpers can grab Mottainai at any height in the bin.",L"Restore defaults for this section only."};
+            L"Helpers can grab Mottainai at any height in the bin.",L"Restore defaults for this section only.",
+            s.confirmQuit?L"Unsaved progress will be lost. Select again to quit.":L"Return to the desktop."};
+        static_assert(std::size(names)==Bind && std::size(values)==Bind && std::size(help)==Bind);
         for(int i=0;i<n;i++){
             if(previous>=0 && i!=previous && i!=picked)continue;
             int r=action(page,i),x=remap&&i>=8?356:24,y=rowTop(remap?i%8:i),w=remap?324:656;
@@ -170,7 +185,7 @@ struct OverlayArt {
             }else{
                 label(names[r],43,y,345,56,24,text,chosen);
                 label(values[r],452,y,186,56,23,chosen?text:available?white:muted,true,1);
-                if(chosen && available && (r!=Shortcut && r!=PadMap && r!=KeyMap)){
+                if(chosen && available && (r!=Shortcut && r!=QuitShortcut && r!=PadMap && r!=KeyMap)){
                     label(L"\u2039",409,y-3,40,56,33,text,true,1);
                     label(L"\u203a",630,y-3,40,56,33,text,true,1);
                 }
@@ -178,8 +193,15 @@ struct OverlayArt {
         }
         const int y=220+visible(page)*62;
         if(previous>=0)background(20,y-1,664,120);
-        block(24,y,656,58,8,picked==n?amber:0xff202730);
-        label(names[Reset],24,y,656,56,22,picked==n?0xff14181d:muted,true,1);
+        int resetWidth=remap?656:324;
+        block(24,y,resetWidth,58,8,picked==n?amber:0xff202730);
+        label(names[Reset],24,y,resetWidth,56,22,picked==n?0xff14181d:muted,true,1);
+        if(!remap){
+            bool chosen=picked==n+1;
+            block(356,y,324,58,8,chosen?amber:0xff202730);
+            swprintf_s(info,L"Quit game    %ls",quit);
+            label(s.confirmQuit?L"Confirm quit":info,356,y,324,56,22,chosen?0xff14181d:muted,true,1);
+        }
         auto hint=picked==n?help[Reset]:remap?L"Choose an action. Existing assignments swap places.":help[action(page,picked)];
         wchar_t deviceName[96]{};
         if(page==Controls && action(page,picked)==Device && s.connected){
@@ -203,7 +225,7 @@ struct OverlayArt {
         const auto cancel=tp_controls::name(style,tp_controls::glyph(style,swap,1));
         swprintf_s(info,L"Enter / %ls    %ls",confirm,remap?L"Rebind":L"Select");
         label(info,33,y+176,318,40,20,muted,true);
-        swprintf_s(info,L"Esc / %ls    %ls",cancel,remap?L"Back":L"Close");
+        swprintf_s(info,L"Esc / %ls    %ls",cancel,s.confirmQuit?L"Cancel":remap?L"Back":L"Close");
         label(info,365,y+176,307,40,20,muted,true);
         const bool failed=s.saveError;
         block(36,y+254,10,10,5,failed?amber:green);

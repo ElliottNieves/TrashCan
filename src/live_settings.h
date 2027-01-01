@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <string>
@@ -11,11 +12,14 @@
 #include <Xinput.h>
 void tp_fullscreen(HWND);
 extern "C" void tp_motors_off();
+extern "C" void tp_audio_set_volumes(int master,int music,int effects);
 namespace tp_live {
-enum Page { Display, Controls, Cheats, Buttons, Keyboard };
+enum Page { Display, Sound, Controls, Cheats, Buttons, Keyboard };
+constexpr int tabCount=Cheats+1,tabWidth=648/tabCount;
 enum Row { Counter, Rate, Sync, Fullscreen, AA, Shadows, Lens,
-    Shortcut, Player, Device, Layout, SwapFaces, Deadzone, Rumble, Strength, PadMap, KeyMap,
-    Drops, Boss, Smash, Burn, Rot, Protect, Reach, Reset, Bind };
+    MasterVolume, MusicVolume, EffectsVolume,
+    Shortcut, QuitShortcut, Player, Device, Layout, SwapFaces, Deadzone, Rumble, Strength, PadMap, KeyMap,
+    Drops, Boss, Smash, Burn, Rot, Protect, Reach, Reset, ExitGame, Bind };
 inline bool option(const char *key){auto s=std::getenv(key);return s && std::strcmp(s,"1")==0;}
 inline bool interactive(){
     static const bool enabled=option("TP_INTERACTIVE") && !std::getenv("TP_GRID_BENCH") &&
@@ -29,7 +33,10 @@ inline int msaa(){
 }
 struct State {
     std::atomic<bool> ready{false},open{false},vrrSupport{false},fullscreen{false};
-    std::atomic<bool> saveError{false};
+    std::atomic<bool> saveError{false},confirmQuit{false};
+    std::atomic<int> master{tp_controls::envInt("TP_MASTER_VOLUME",0,100,100)};
+    std::atomic<int> music{tp_controls::envInt("TP_MUSIC_VOLUME",0,100,100)};
+    std::atomic<int> effects{tp_controls::envInt("TP_EFFECTS_VOLUME",0,100,100)};
     std::atomic<bool> capture{false},invalid{false},connected{false};
     std::atomic<int> page{Display},row{0},player{0},owner{0},counter{tp_controls::envInt("TP_FPS_COUNTER",0,2,0)},rate{60},maxRate{60},height{0};
     std::atomic<unsigned> connectedSlots{0};
@@ -56,17 +63,21 @@ struct State {
 };
 inline State &state(){static State data;return data;}
 constexpr UINT menuKey=WM_APP+0x348,menuSelect=WM_APP+0x349;
-constexpr int panelW=704,panelH=1148;
+constexpr int panelW=704,panelH=1210;
 inline bool binding(int page){return page==Buttons || page==Keyboard;}
-inline int rows(int page){return binding(page)?16:page==Display?7:page==Controls?10:Reset-Drops;}
+inline int rows(int page){
+    return binding(page)?16:page==Display?MasterVolume-Counter:page==Sound?Shortcut-MasterVolume:
+        page==Controls?Drops-Shortcut:Reset-Drops;
+}
+inline int lastRow(int page){return rows(page)+int(!binding(page));}
 inline int visible(int page){return binding(page)?8:rows(page);}
-inline int panelHeight(int page){return panelH-(10-visible(page))*62;}
+inline int panelHeight(int page){return panelH-(11-visible(page))*62;}
 inline int group(int page){return binding(page)?Controls:page;}
 inline int rowTop(int i){return 220+i*62;}
 inline int action(int page,int i){
-    if(i>=rows(page))return Reset;
+    if(i>=rows(page))return i==rows(page)||binding(page)?Reset:ExitGame;
     if(binding(page))return Bind+i;
-    return (page==Controls?Shortcut:page==Cheats?Drops:Counter)+i;
+    return (page==Controls?Shortcut:page==Cheats?Drops:page==Sound?MasterVolume:Counter)+i;
 }
 #include "live_save.inc"
 inline bool usable(int row){
@@ -79,6 +90,7 @@ inline bool usable(int row){
 }
 inline void selectPage(int page,int i=0){
     auto &s=state();
+    s.confirmQuit=false;
     s.row=i;s.page=page;s.capture=false;s.invalid=false;s.rateEntry=-1;++s.revision;
 }
 // Moving the highlight alone changes two rows and the hint. Closing an
@@ -86,15 +98,22 @@ inline void selectPage(int page,int i=0){
 inline void selectRow(int row){
     auto &s=state();
     s.row=row;
-    if(s.rateEntry.exchange(-1)>=0)++s.revision;
+    const bool disarmed=s.confirmQuit.exchange(false);
+    if(s.rateEntry.exchange(-1)>=0 || disarmed)++s.revision;
+}
+inline void updateVolume(){
+    auto &s=state();
+    tp_audio_set_volumes(s.master,s.music,s.effects);
 }
 inline void resetSection(HWND w,int page){
     auto &s=state();auto &p=tp_controls::profile();
-    const int oldKey=p.hotkey;
+    const int oldKey=p.hotkey,oldQuit=p.quitKey;
     if(page==Display){
         s.counter=0;s.rate=s.maxRate>=60?60:s.maxRate.load();
         s.vrr=false;s.aa=0;s.shadows=true;s.lens=0;
         if(!s.fullscreen)tp_fullscreen(w);
+    }else if(page==Sound){
+        s.master=100;s.music=100;s.effects=100;updateVolume();
     }else if(page==Controls){
         if(s.motors)tp_motors_off();
         s.motors=false;s.player=0;p.reset();
@@ -102,8 +121,9 @@ inline void resetSection(HWND w,int page){
     else if(page==Keyboard){
         p.resetKeys();
         if(p.used(p.hotkey))p.hotkey=VK_F1;
+        if(p.used(p.quitKey)||p.quitKey==p.hotkey)p.quitKey=0;
     }else{s.drops=false;s.boss=false;s.smash=false;s.burn=false;s.rot=false;s.protect=false;s.reach=false;}
-    saveEdit(Reset,page,p.hotkey!=oldKey);
+    saveEdit(Reset,page,p.hotkey!=oldKey,p.quitKey!=oldQuit);
     s.rateEntry=-1;s.capture=false;s.invalid=false;++s.revision;
 }
 inline void change(HWND window,int dir,bool activate){
@@ -146,7 +166,13 @@ inline void change(HWND window,int dir,bool activate){
         case Deadzone:p.dead=(p.dead+dir*2+52)%52;break;
         case Strength:p.strength=((p.strength/10+dir+9)%10+1)*10;break;
         case Rumble:s.motors=!s.motors;if(!s.motors)tp_motors_off();break;
-        case Shortcut:if(activate)s.capture=true;break;
+        case MasterVolume:case MusicVolume:case EffectsVolume:{
+            auto &level=row==MasterVolume?s.master:row==MusicVolume?s.music:s.effects;
+            int next=std::clamp(level.load()+dir*5,0,100);
+            if(level==next)return;
+            level=next;updateVolume();break;
+        }
+        case Shortcut:case QuitShortcut:if(activate)s.capture=true;break;
         case PadMap:if(activate)selectPage(Buttons);break;
         case KeyMap:if(activate)selectPage(Keyboard);break;
         case Drops:s.drops=!s.drops;break;
@@ -157,13 +183,23 @@ inline void change(HWND window,int dir,bool activate){
         case Protect:s.protect=!s.protect;break;
         case Reach:s.reach=!s.reach;break;
         case Reset:if(activate)resetSection(window,page);return;
+        case ExitGame:
+            if(activate){
+                if(s.confirmQuit.exchange(true)){
+                    // Take the same close path as the window's close button.
+                    s.confirmQuit=false;PostMessageW(window,WM_CLOSE,0,0);
+                }
+                ++s.revision;
+            }
+            return;
     }
-    if(!binding(page) && row!=Player && row!=Shortcut && row!=PadMap && row!=KeyMap)
+    if(!binding(page) && row!=Player && row!=Shortcut && row!=QuitShortcut && row!=PadMap && row!=KeyMap)
         saveEdit(row);
     ++s.revision;
 }
 inline void toggle(){
     auto& s=state();s.open=!s.open;s.capture=false;s.rateEntry=-1;s.invalid=false;
+    s.confirmQuit=false;
     if(s.saveError)saveEdit(-1);
     if(s.open && s.motors)tp_motors_off();
     ++s.revision;
@@ -175,13 +211,31 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
     bool button=msg==menuKey;
     int page=s.page,i=s.row,n=rows(page);
     bool repeat=keyboard && (lp&(1LL<<30));
+    // Only claim the Windows close shortcut while recording its replacement.
+    if(msg==WM_SYSKEYDOWN && key==VK_F4 && (lp&(1LL<<29)) && s.open && action(page,i)==QuitShortcut){
+        if(lp&(1LL<<30))return true;
+        if(s.capture){
+            p.quitKey=0;s.capture=false;s.invalid=false;saveEdit(QuitShortcut);++s.revision;return true;
+        }
+    }
     if(msg==WM_KILLFOCUS && s.capture){s.capture=false;s.invalid=false;++s.revision;}
+    if(msg==WM_KILLFOCUS && s.confirmQuit.exchange(false))++s.revision;
     if(msg==menuSelect){
         if(!s.capture){s.owner=int(lp);if(!s.open)s.player=int(lp);toggle();}
         return true;
     }
     if(keyboard && !s.capture && key==WPARAM(p.hotkey.load())){
         if(!repeat){s.owner=0;toggle();}
+        return true;
+    }
+    if(keyboard && !s.capture && key && key==WPARAM(p.quitKey.load())){
+        if(!repeat){
+            s.owner=0;
+            if(!s.open)toggle();
+            const int target=group(page);
+            selectPage(target,lastRow(target));
+            s.confirmQuit=true;
+        }
         return true;
     }
     if(!s.open)return false;
@@ -195,7 +249,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         int y=(int(short(HIWORD(lp)))-s.top)*panelHeight(page)/hpx;
         bool click=msg==WM_LBUTTONDOWN;
         if(click && x>=610 && x<=680 && y>=12 && y<76){toggle();return true;}
-        if(click && x>=28 && x<676 && y>=145 && y<202){selectPage((x-28)/216);return true;}
+        if(click && x>=28 && x<676 && y>=145 && y<202){selectPage((x-28)/tabWidth);return true;}
         if(s.capture){
             if(click){s.capture=false;s.invalid=false;++s.revision;}
             return true;
@@ -203,14 +257,15 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         if(binding(page) && click && y>=12 && y<76 && x>=20 && x<170){selectPage(Controls);return true;}
         int local=(y-220)/62;
         if(x>=26 && x<=panelW-26 && y>=220 && local<=visible(page) && (y-220)%62<59){
-            int pick=local==visible(page)?n:local+(binding(page)&&x>=352?8:0);
+            int pick=local==visible(page)?n+int(!binding(page)&&x>=352):local+(binding(page)&&x>=352?8:0);
             if(i!=pick)selectRow(pick);
             if(click)change(w,x>=399 && x<489?-1:1,true);
         }
         return true;
     }
     if(!keyboard && !button)return false;
-    if(repeat && (s.capture || (key!=VK_UP && key!=VK_DOWN)))return true;
+    bool volumeStep=page==Sound && i<n && (key==VK_LEFT || key==VK_RIGHT);
+    if(repeat && (s.capture || (key!=VK_UP && key!=VK_DOWN && !volumeStep)))return true;
     if(button){
         if(s.capture && page==Buttons && int(lp)!=s.player)return true;
         if(s.owner.exchange(int(lp))!=int(lp))++s.revision;
@@ -227,7 +282,13 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         }else if(page!=Buttons && keyboard){
             if(page==Keyboard){s.capture=!p.bindKey(i,int(key));if(!s.capture)saveEdit(KeyMap);}
             else if(tp_controls::allowed(int(key),true) && !p.used(int(key))){
-                p.hotkey=int(key);s.capture=false;saveEdit(Shortcut);
+                if(action(page,i)==QuitShortcut){
+                    if(key!=VK_F1 && key!=WPARAM(p.hotkey.load())){
+                        p.quitKey=int(key);s.capture=false;saveEdit(QuitShortcut);
+                    }
+                }else if(key!=WPARAM(p.quitKey.load())){
+                    p.hotkey=int(key);s.capture=false;saveEdit(Shortcut);
+                }
             }
             s.invalid=s.capture.load();
         }else if(button && (key&XINPUT_GAMEPAD_B))s.capture=false;
@@ -243,7 +304,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
     if(key==VK_F11)return false;
     if(key==VK_TAB || key==VK_PRIOR || key==VK_NEXT){
         bool prev=key==VK_PRIOR || (key==VK_TAB && (GetKeyState(VK_SHIFT)&0x8000));
-        selectPage((group(page)+(prev?2:1))%3);return true;
+        selectPage((group(page)+(prev?tabCount-1:1))%tabCount);return true;
     }
     if(page==Display && i==Rate && usable(Rate)){
         int entry=s.rateEntry;
@@ -264,10 +325,14 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         if(keyboard && key=='U'){s.rate=0;s.rateEntry=-1;saveEdit(Rate);++s.revision;return true;}
     }
     if(key==VK_ESCAPE){
-        if(binding(page))selectPage(Controls,page==Buttons?PadMap-Shortcut:KeyMap-Shortcut);
+        if(s.confirmQuit.exchange(false))++s.revision;
+        else if(binding(page))selectPage(Controls,page==Buttons?PadMap-Shortcut:KeyMap-Shortcut);
         else toggle();
     }else if(key==VK_UP || key==VK_DOWN){
-        selectRow((i+(key==VK_UP?-1:1)+n+1)%(n+1));
+        const int count=lastRow(page)+1;
+        selectRow((i+(key==VK_UP?-1:1)+count)%count);
+    }else if(!binding(page) && i>=n && (key==VK_LEFT || key==VK_RIGHT)){
+        selectRow(i==n?n+1:n);
     }else if(key==VK_RIGHT || key==VK_RETURN || key==VK_SPACE || key==VK_LEFT)
         change(w,key==VK_LEFT?-1:1,key==VK_RETURN || key==VK_SPACE);
     return true;

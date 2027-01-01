@@ -25,6 +25,18 @@ if(TP_AVX2 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_property(SOURCE "${local}" APPEND PROPERTY COMPILE_OPTIONS "-include;${CMAKE_CURRENT_LIST_DIR}/ppu_fast.h")
 endif()
 set(native_decoder "${CMAKE_CURRENT_LIST_DIR}/native_atrac.cpp")
+# The first SPU input is the base variant's USRDIR/EBOOT.elf. All supported
+# variants use the same packet sets, including when artwork is switched.
+list(GET PORT_SPU_INPUTS 0 tp_audio_elf)
+get_filename_component(tp_audio_usrdir "${tp_audio_elf}" DIRECTORY)
+set(tp_audio_indexer "${CMAKE_CURRENT_LIST_DIR}/audio_groups.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${tp_audio_indexer}")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${tp_audio_indexer}" "${tp_audio_usrdir}"
+                        "${CMAKE_CURRENT_BINARY_DIR}/tp_audio_groups.inc"
+                RESULT_VARIABLE tp_audio_status ERROR_VARIABLE tp_audio_error)
+if(NOT tp_audio_status EQUAL 0)
+    message(FATAL_ERROR "Cannot index local audio categories. ${tp_audio_error}")
+endif()
 target_sources(${PORT_TARGET} PRIVATE "${native_decoder}")
 set_source_files_properties("${native_decoder}" PROPERTIES
-    INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/third_party/at3_standalone")
+    INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/third_party/at3_standalone;${CMAKE_CURRENT_BINARY_DIR}")

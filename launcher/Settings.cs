@@ -82,8 +82,8 @@ internal sealed partial class Launcher {
         foreach(var box in new[]{focusMode,counter,padStyle,rates,resolutions,device,gameAssets,gameLanguage})
             box.SelectionChanged+=(s,e)=>SaveSettings();
         typedRate.TextChanged+=(s,e)=>SaveSettings();
-        strength.ValueChanged+=(s,e)=>SaveSettings();
-        zone.ValueChanged+=(s,e)=>SaveSettings();
+        foreach(var slider in new[]{zone,strength,masterVolume,musicVolume,effectsVolume})
+            slider.ValueChanged+=(s,e)=>SaveSettings();
         w.Closing+=(s,e)=>{if(saveError!=null)SaveSettings();};
     }
 

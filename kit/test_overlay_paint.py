@@ -45,7 +45,7 @@ static void compare(){
     s.height=2160;s.maxRate=120;s.vrrSupport=true;
     for(int page=Display;page<=Keyboard;++page){
         selectPage(page);
-        const int h=panelHeight(page),n=rows(page);
+        const int h=panelHeight(page),n=lastRow(page);
         int previous=-1;
         for(int i=0;i<=n+2;i++){
             int row=i<=n?i:0;

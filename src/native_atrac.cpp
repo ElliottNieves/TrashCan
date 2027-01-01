@@ -2,17 +2,51 @@
 // consumes a big-endian planar PCM window with 50 percent overlap. Each stream
 // needs its own overlap and synthesis history, including duplicate sound cues.
 #include "at3_decoders.h"
+#include "audio_volume.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <xmmintrin.h>
 
 namespace {
+#include "tp_audio_groups.inc"
 constexpr unsigned Frame = 1024;
 constexpr unsigned Stride = 4096;
 constexpr unsigned MaxChannels = 2;
 constexpr unsigned MaxVoices = 64;
+
+enum class Group { Unknown, Music, Effects };
+
+// A voice ID can be reused for an unrelated cue. Look up the actual packet
+// using the same eight little-endian words as audio_groups.py at setup.
+Group packet_group(const uint8_t* data,unsigned bytes) {
+    if (bytes!=304) return Group::Unknown;
+    uint64_t key=14695981039346656037ull;
+    for (unsigned offset:{0u,16u,48u,80u,152u,168u,200u,232u}) {
+        uint64_t word;
+        memcpy(&word,data+offset,sizeof word);
+        key=(key^word)*1099511628211ull;
+    }
+    const uint32_t id=uint32_t(key ^ (key>>32));
+    if (std::binary_search(std::begin(tp_effects_packets),std::end(tp_effects_packets),id))
+        return Group::Effects;
+    if (std::binary_search(std::begin(tp_music_packets),std::end(tp_music_packets),id))
+        return Group::Music;
+    return Group::Unknown;
+}
+
+void trace_group(Group group) {
+    static thread_local bool reported[3]={};
+    if (reported[unsigned(group)]) return;
+    reported[unsigned(group)]=true;
+    if (std::getenv("TP_AUDIO_CHECK")) {
+        const char* names[]={"unmatched","music","effects"};
+        fprintf(stderr,"[tp-volume] %s packet\n",names[unsigned(group)]);
+    }
+}
 
 uint32_t get32(const uint8_t* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
@@ -34,6 +68,8 @@ struct Voice {
     uint32_t id = 0;
     unsigned channels = 0, mode = 0;
     uint64_t used = 0;
+    Group group=Group::Unknown;
+    int level=-1;
     int16_t pcm[MaxChannels][Frame] = {};
     ~Voice() { close(); }
     void close() {
@@ -44,6 +80,8 @@ struct Voice {
     bool open(uint32_t key, unsigned ch, unsigned format, int bytes) {
         close();
         id=key; channels=ch; mode=format;
+        group=Group::Unknown;
+        level=-1;
         memset(pcm,0,sizeof pcm);
         // WAV-style parameters for the standalone FFmpeg ATRAC3 decoder.
         uint8_t joint = format == 4;
@@ -62,6 +100,8 @@ struct Voice {
         int n=0;
         if (atrac3_decode_frame(decoder,planes,&n,packet,bytes) != int(bytes) || n != Frame)
             return false;
+        group=packet_group(data,bytes);
+        trace_group(group);
         for (unsigned c=0;c<channels;c++) {
             for (unsigned i=0;i<Frame;i++) {
                 // The original mixer expects the opposite polarity.
@@ -71,6 +111,33 @@ struct Voice {
             }
         }
         return true;
+    }
+    void apply_volume(uint8_t* output,unsigned samples) {
+        // Keep undecoded, unknown and newly added formats at unity. The
+        // master fader still covers them at the host output.
+        if (group==Group::Unknown) return;
+        const unsigned levels=tp_audio_volumes();
+        const int target=int(group==Group::Music ? tp_music_volume(levels) : tp_effects_volume(levels));
+        const int start=level<0 ? target : level;
+        level=target;
+        if (start==100 && target==100) return;
+        // Scale only this output copy, never the decoder's overlap state.
+        // Finish a live edit in the first half so the repeated second half
+        // and the resampler's four lookahead samples all see the new gain.
+        const int first=(start*65536+50)/100, last=(target*65536+50)/100;
+        const int ramp=start==target ? 0 : int(samples/2);
+        for (unsigned c=0;c<channels;c++) {
+            uint8_t* p=output+Stride*c;
+            if (!first && !last) {
+                memset(p,0,(samples+4)*2);
+                continue;
+            }
+            for (int i=0;i<int(samples)+4;i++,p+=2) {
+                int gain=i<ramp ? first+(last-first)*(i+1)/ramp : last;
+                int product=int16_t((p[0]<<8)|p[1])*gain;
+                put16(p,(product+32768-(product<0))>>16);
+            }
+        }
     }
 };
 
@@ -151,6 +218,7 @@ extern "C" void tp_native_atrac(uint8_t* ls, unsigned samples) {
         int diff=last-int16_t((end[-4]<<8)|end[-3]);
         for (int j=1;j<=4;j++) put16(end+2*(j-1),last+diff*j);
     }
+    voice->apply_volume(output,samples);
     put32(state,(pos+samples/2)%Frame);
     put32(state+4,channels);
     put32(state+8,width);

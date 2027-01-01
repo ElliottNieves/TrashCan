@@ -35,7 +35,11 @@ struct ProfileEdits {
             case AA:flag("fxaa",s.aa==1);flag("smaa",s.aa==3);flag("msaa2",s.aa==2);flag("msaa4",s.aa==4);break;
             case Shadows:flag("shadows",s.shadows);break;
             case Lens:flag("lens",false);number("focus",s.lens);break;
+            case MasterVolume:number("masterVolume",s.master);break;
+            case MusicVolume:number("musicVolume",s.music);break;
+            case EffectsVolume:number("effectsVolume",s.effects);break;
             case Shortcut:number("menuKey",p.hotkey);break;
+            case QuitShortcut:number("quitKey",p.quitKey);break;
             case Device:number("pad",p.slot);number("pad2",p.slot2);break;
             case Layout:number(second?"layout2":"layout",second?p.style2:p.style);break;
             case SwapFaces:flag(second?"swapFaces2":"swapFaces",second?p.swap2:p.swap);break;
@@ -109,7 +113,7 @@ struct ProfileEdits {
         return ok;
     }
 };
-inline void saveEdit(int row,int resetPage=-1,bool resetKey=false){
+inline void saveEdit(int row,int resetPage=-1,bool resetKey=false,bool resetQuit=false){
     auto &s=state();
     if(!interactive() || !s.ready)return;
     const wchar_t* path=_wgetenv(L"TP_LAUNCHER_INI");
@@ -119,6 +123,7 @@ inline void saveEdit(int row,int resetPage=-1,bool resetKey=false){
     else if(resetPage==Keyboard){
         file.record(KeyMap,false);
         if(resetKey)file.record(Shortcut,false);
+        if(resetQuit)file.record(QuitShortcut,false);
     }else if(resetPage>=0){
         for(int i=0;i<rows(resetPage);i++)file.record(action(resetPage,i),false);
         if(resetPage==Controls)for(int r:{Layout,SwapFaces,PadMap})file.record(r,true);

@@ -185,13 +185,14 @@
     </Button>
     <Border DockPanel.Dock="Right" Width="1" Background="#314056" Height="24" Margin="10,0,12,0"/>
     <TextBlock x:Name="setupTitle" DockPanel.Dock="Left" Margin="16,0,0,0" Text="Setup" Visibility="Collapsed" FontSize="29" FontWeight="Bold" VerticalAlignment="Center"/>
-    <UniformGrid x:Name="tabs" Columns="5" VerticalAlignment="Center">
+    <StackPanel x:Name="tabs" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
      <RadioButton x:Name="displayTab" Style="{StaticResource settingsTab}" Content="Display" IsChecked="True"/>
+     <RadioButton x:Name="soundTab" Style="{StaticResource settingsTab}" Content="Sound"/>
      <RadioButton x:Name="assetsTab" Style="{StaticResource settingsTab}" Content="Assets"/>
      <RadioButton x:Name="controlsTab" Style="{StaticResource settingsTab}" Content="Controls"/>
      <RadioButton x:Name="cheatsTab" Style="{StaticResource settingsTab}" Content="Cheats"/>
      <RadioButton x:Name="savesTab" Style="{StaticResource settingsTab}" Content="Saves"/>
-    </UniformGrid>
+    </StackPanel>
    </DockPanel>
    <Grid Grid.Column="1" Margin="32,90,42,25">
     <StackPanel x:Name="setupPane" Visibility="Collapsed" Margin="0,-20,0,0">
@@ -355,13 +356,37 @@
        </StackPanel>
       </Border>
      </StackPanel>
-     <StackPanel x:Name="controlsPane" Visibility="Collapsed">
+     <StackPanel x:Name="soundPane" Visibility="Collapsed">
+      <TextBlock Style="{StaticResource caption}" Text="VOLUME"/>
+      <DockPanel Height="48">
+       <TextBlock DockPanel.Dock="Left" Width="145" VerticalAlignment="Center" Text="Master"/>
+       <TextBlock DockPanel.Dock="Right" Width="50" VerticalAlignment="Center" TextAlignment="Right" Foreground="#A9DCFF" Text="{Binding ElementName=masterVolume, Path=Value, StringFormat={}{0:0}%}"/>
+       <Slider x:Name="masterVolume" Maximum="100" Value="100" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="Master volume"/>
+      </DockPanel>
+      <StackPanel x:Name="mixLevels">
+       <DockPanel Height="48">
+        <TextBlock DockPanel.Dock="Left" Width="145" VerticalAlignment="Center" Text="Music"/>
+        <TextBlock DockPanel.Dock="Right" Width="50" VerticalAlignment="Center" TextAlignment="Right" Foreground="#A9DCFF" Text="{Binding ElementName=musicVolume, Path=Value, StringFormat={}{0:0}%}"/>
+        <Slider x:Name="musicVolume" Maximum="100" Value="100" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="Music volume"/>
+       </DockPanel>
+       <DockPanel Height="48">
+        <TextBlock DockPanel.Dock="Left" Width="145" VerticalAlignment="Center" Text="Sound effects"/>
+        <TextBlock DockPanel.Dock="Right" Width="50" VerticalAlignment="Center" TextAlignment="Right" Foreground="#A9DCFF" Text="{Binding ElementName=effectsVolume, Path=Value, StringFormat={}{0:0}%}"/>
+        <Slider x:Name="effectsVolume" Maximum="100" Value="100" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="Sound effects volume"/>
+       </DockPanel>
+      </StackPanel>
+     </StackPanel>
+     <StackPanel x:Name="controlsPane" Visibility="Collapsed" Margin="0,-6,0,0">
       <DockPanel Margin="0,0,0,4">
-       <Button DockPanel.Dock="Right" x:Name="menuKey" Background="#1B324B" Foreground="#A9DCFF" Height="36" Width="145" FontWeight="SemiBold"/>
+       <Button DockPanel.Dock="Right" x:Name="menuKey" Background="#1B324B" Foreground="#A9DCFF" Height="32" Width="145" FontWeight="SemiBold"/>
        <TextBlock Text="Settings hotkey" VerticalAlignment="Center"/>
       </DockPanel>
+      <DockPanel Margin="0,0,0,4">
+       <Button DockPanel.Dock="Right" x:Name="quitKey" Background="#1B324B" Foreground="#A9DCFF" Height="32" Width="145" FontWeight="SemiBold" ToolTip="Choose a single key or press Alt+F4 to restore the default."/>
+       <TextBlock Text="Quit game hotkey" VerticalAlignment="Center"/>
+      </DockPanel>
       <TextBlock x:Name="keyHint" Height="25" Foreground="#9DB0C8" FontSize="12" TextWrapping="Wrap"/>
-      <UniformGrid Columns="2" Margin="-4,0,-4,10">
+      <UniformGrid Columns="2" Margin="-4,0,-4,6">
        <RadioButton x:Name="player1" Content="Player 1" IsChecked="True"/>
        <RadioButton x:Name="player2" Content="Player 2"/>
       </UniformGrid>
@@ -369,14 +394,14 @@
        <Button DockPanel.Dock="Right" x:Name="refreshPads" Foreground="#9CCFFF" FontSize="12" Content="Refresh" Padding="8,0,0,0"/>
        <TextBlock Style="{StaticResource caption}" Text="CONTROLLER" Margin="0"/>
       </DockPanel>
-      <ComboBox x:Name="device" Height="37" Margin="0,0,0,8" AutomationProperties.Name="Controller" ToolTip="Choosing an occupied slot swaps the two controllers."/>
-      <DockPanel Margin="0,1,0,4">
-       <ComboBox DockPanel.Dock="Right" x:Name="padStyle" Width="194" Height="37" ToolTip="Changes the displayed icons only. Also available in the in-game Settings menu."/>
+      <ComboBox x:Name="device" Height="33" Margin="0,0,0,6" AutomationProperties.Name="Controller" ToolTip="Choosing an occupied slot swaps the two controllers."/>
+      <DockPanel Margin="0,1,0,2">
+       <ComboBox DockPanel.Dock="Right" x:Name="padStyle" Width="194" Height="33" ToolTip="Changes the displayed icons only. Also available in the in-game Settings menu."/>
        <TextBlock Text="Button icons" VerticalAlignment="Center"/>
       </DockPanel>
       <CheckBox x:Name="swapFaces" Content="Swap face buttons" ToolTip="Swap bottom with right and left with top for this player."/>
       <TextBlock x:Name="faceHint" Foreground="#9DB0C8" FontSize="12" Margin="0,0,0,5"/>
-      <Button x:Name="buttonEdit" Content="Controller buttons    ›" Background="#192330" Foreground="#EFF4FA" Height="39" Margin="0,4,0,12"/>
+      <Button x:Name="buttonEdit" Content="Controller buttons    ›" Background="#192330" Foreground="#EFF4FA" Height="34" Margin="0,2,0,8"/>
       <TextBlock Style="{StaticResource caption}" Text="SHARED SETTINGS" Margin="0,0,0,4"/>
       <UniformGrid Columns="2">
        <CheckBox Margin="0,0,20,0" x:Name="xbox" Content="XInput only" ToolTip="Leave off for automatic Xbox, PlayStation and SDL3 support. Switching input drivers requires restarting the game."/>
@@ -384,7 +409,7 @@
       </UniformGrid>
       <Grid Margin="0,1,0,7">
        <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition/><ColumnDefinition Width="50"/></Grid.ColumnDefinitions>
-       <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/></Grid.RowDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="32"/></Grid.RowDefinitions>
        <TextBlock Text="Vibration strength" VerticalAlignment="Center"/>
        <Slider Grid.Column="1" x:Name="strength" Minimum="10" Maximum="100" TickFrequency="10" SmallChange="10" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
        <TextBlock Grid.Column="2" x:Name="powerLabel" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#A9DCFF"/>
@@ -392,7 +417,7 @@
        <Slider Grid.Row="1" Grid.Column="1" x:Name="zone" Minimum="0" Maximum="50" TickFrequency="2" SmallChange="2" LargeChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
        <TextBlock Grid.Row="1" Grid.Column="2" x:Name="zoneLabel" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#A9DCFF"/>
       </Grid>
-      <Button x:Name="keyboardEdit" Content="Player 1 keyboard bindings    ›" Background="#192330" Foreground="#EFF4FA" Height="42"/>
+      <Button x:Name="keyboardEdit" Content="Player 1 keyboard bindings    ›" Background="#192330" Foreground="#EFF4FA" Height="34"/>
      </StackPanel>
      <StackPanel x:Name="bindingPane" Visibility="Collapsed">
       <DockPanel Margin="0,0,0,13">

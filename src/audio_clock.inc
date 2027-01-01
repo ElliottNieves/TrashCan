@@ -1,3 +1,5 @@
+#include "audio_volume.h"
+
 /* A 256-frame PS3 period at 48 kHz is 5 1/3 ms. A shared-mode Windows
  * device often takes 480 samples per wake. Never use one wake to timestamp
  * two guest events when a steady device queue can cover both deadlines. */

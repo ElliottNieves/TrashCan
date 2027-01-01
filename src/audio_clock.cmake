@@ -1,4 +1,5 @@
 set(audio_dir "${PS3RECOMP_DIR}/libs/audio")
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/audio_volume.c")
 set(audio_local "${CMAKE_CURRENT_BINARY_DIR}/tp_audio.c")
 file(READ "${audio_dir}/cellAudio.c" src)
 tp_edit("static void audio_mix_one_block(void)" "#include \"${CMAKE_CURRENT_LIST_DIR}/audio_clock.inc\"\n#include \"${CMAKE_CURRENT_LIST_DIR}/audio_port_trace.inc\"\nstatic void audio_mix_one_block(void)")
@@ -33,6 +34,10 @@ tp_edit("    /* Clip to [-1.0, 1.0] */" [=[
 #endif
     /* Clip to [-1.0, 1.0] */
 ]=])
+tp_edit([=[        if (s_mix_buffer[i] < -1.0f) s_mix_buffer[i] = -1.0f;
+    }]=] [=[        if (s_mix_buffer[i] < -1.0f) s_mix_buffer[i] = -1.0f;
+    }
+    tp_audio_master(s_mix_buffer,CELL_AUDIO_BLOCK_SAMPLES);]=])
 tp_edit("    unsigned long long blocks = 0;\n    while (s_mix_thread_running) {" [=[    unsigned long long blocks = 0;
 #if AUDIO_BACKEND_WASAPI
     tp_audio_begin();

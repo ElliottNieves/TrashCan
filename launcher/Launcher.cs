@@ -228,6 +228,42 @@ internal sealed partial class Launcher {
         if(saveError!=null || !File.Exists(settings) || !File.ReadAllLines(settings).SequenceEqual(Profile()))
             throw new Exception("Settings did not persist after "+edit+" "+saveError);
     }
+    void TestSoundAndQuit(Action<string> preview,Action<int> resetPage){
+        if(quitKey!=0 || (string)Find<Button>("quitKey").Content!="Alt+F4" ||
+           masterVolume.Value!=100 || musicVolume.Value!=100 || effectsVolume.Value!=100)
+            throw new Exception("Sound or quit defaults");
+        Listen(QuitCapture);
+        if(AssignKey(112)||AssignKey(119)||AssignKey(hotkey)||AssignKey(keys[0])||!AssignKey(117))
+            throw new Exception("Quit hotkey validation");
+        CheckSaved("quit hotkey");
+        Listen(-1);
+        if(AssignKey(117))throw new Exception("Settings accepted the quit hotkey");
+        Listen(0);
+        if(AssignKey(117))throw new Exception("Keyboard accepted the quit hotkey");
+        Listen(QuitCapture);
+        if(AssignShortcut(Key.F4,ModifierKeys.Control)||!AssignShortcut(Key.F4,ModifierKeys.Alt)||
+           (string)Find<Button>("quitKey").Content!="Alt+F4")
+            throw new Exception("Quit hotkey default binding");
+        CheckSaved("quit hotkey default");
+        Toggle("soundTab").IsChecked=true;
+        masterVolume.Value=71;CheckSaved("master volume");
+        musicVolume.Value=0;CheckSaved("music mute");
+        effectsVolume.Value=48;CheckSaved("sound effects");
+        // A game-side update can arrive while a slider is being dragged.
+        WriteSettings(ReadDisk().Select(line=>line=="musicVolume=0"?"musicVolume=25":line=="quitKey=0"?"quitKey=117":line).ToArray());
+        masterVolume.Value=72;
+        var info=new ProcessStartInfo();
+        ControlEnvironment(info);
+        if(info.EnvironmentVariables["TP_MASTER_VOLUME"]!="72"||info.EnvironmentVariables["TP_MUSIC_VOLUME"]!="25"||
+           info.EnvironmentVariables["TP_EFFECTS_VOLUME"]!="48"||info.EnvironmentVariables["TP_QUIT_KEY"]!="117")
+            throw new Exception("Concurrent volume and quit settings");
+        preview("sound");
+        resetPage(Sound);
+        if(masterVolume.Value!=100||musicVolume.Value!=100||effectsVolume.Value!=100||quitKey!=117||hotkey!=114)
+            throw new Exception("Independent sound reset");
+        musicVolume.Value=61;
+        Toggle("controlsTab").IsChecked=true;
+    }
     void TestSync(){
         Apply(new[]{"size=2880x1800","skipIntro","xbox","fullscreen","fps=120","shadows","enhanced"});
         Toggle("controlsTab").IsChecked=true;
@@ -342,7 +378,7 @@ internal sealed partial class Launcher {
             var button=Find<Button>("resetSection");
             w.UpdateLayout();
             if(section!=expected || !button.IsVisible ||
-               button.TranslatePoint(new Point(0,button.ActualHeight),w).Y>=Find<Button>("play").TranslatePoint(new Point(0,0),w).Y)
+               button.TranslatePoint(new Point(0,button.ActualHeight),w).Y>=Find<TextBlock>("menuNote").TranslatePoint(new Point(),w).Y)
                 throw new Exception("Section reset layout "+expected);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             CheckSaved("section reset "+expected);
@@ -514,6 +550,7 @@ internal sealed partial class Launcher {
         Page(Controls);Listen(-1);
         if(AssignKey(122)||AssignKey(keys[0])||!AssignKey(114))throw new Exception("Menu key validation");
         CheckSaved("settings hotkey");
+        TestSoundAndQuit(preview,resetPage);
         strength.Value=60;CheckSaved("vibration strength");
         zone.Value=12;CheckSaved("stick dead zone");
         device.SelectedIndex=1;CheckSaved("controller selection");
@@ -532,9 +569,11 @@ internal sealed partial class Launcher {
         if(!profile.Contains("layout2=1")||!profile.Contains("swapFaces2")||!profile.Contains("pad2=0"))
             throw new Exception("Player 2 persistence");
         resetPage(Controls);
+        if(quitKey!=0 || musicVolume.Value!=61)throw new Exception("Controls reset and sound isolation");
         if(OutputSize!="3440x1440")throw new Exception("Controller reset changed output");
         if(On("swapFaces")||padStyle.SelectedIndex!=0||!On("boss")||focusMode.SelectedIndex!=1||hotkey!=112||Slot()!=0||buttons[0]!=0||keys[0]!=90)throw new Exception("Controls reset");
         Apply(profile);
+        if(quitKey!=117 || musicVolume.Value!=61)throw new Exception("Quit and sound profile reload");
         Page(Pad);resetPage(Pad);
         if(buttons[0]!=0||buttons[6]!=6||keys[0]!=88||hotkey!=114||padStyle.SelectedIndex!=2)throw new Exception("Button reset");
         Apply(profile);Page(KeyboardPage);resetPage(KeyboardPage);

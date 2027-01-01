@@ -141,7 +141,7 @@ struct Profile {
     }
     std::atomic<int> style{envInt("TP_PAD_STYLE",0,2,0)};
     std::atomic<bool> swap{envInt("TP_SWAP_FACES",0,1,0)!=0};
-    std::atomic<int> slot{0},hotkey{VK_F1},strength{100},dead{24};
+    std::atomic<int> slot{0},hotkey{VK_F1},quitKey{0},strength{100},dead{24};
     std::atomic<uint64_t> bindings{identity()};
     std::atomic<int> keyboard[16]{};
     void translate(XINPUT_GAMEPAD &g,unsigned port=0)const{
@@ -159,12 +159,13 @@ struct Profile {
     }
     void resetKeys(){for(auto a:layout)keyboard[a.guest]=a.key;}
     void reset(){
+        quitKey=0;
         style=PlayStation;style2=PlayStation;swap=false;swap2=false;slot=0;slot2=1;bindings2=identity();noteInput(First);hotkey=VK_F1;strength=100;dead=24;
         bindings=identity();resetKeys();
     }
     bool used(int key)const{for(auto &k:keyboard)if(k==key)return true;return false;}
     bool bindKey(int action,int key){
-        if(!allowed(key,false)||key==hotkey)return false;
+        if(!allowed(key,false)||key==hotkey||key==quitKey)return false;
         int i=layout[action].guest;
         for(auto &k:keyboard)if(k==key){k=keyboard[i].load();break;}
         keyboard[i]=key;return true;
@@ -209,6 +210,8 @@ struct Profile {
         int v=envInt("TP_MENU_KEY",1,255,VK_F1);
         if(allowed(v,true)&&!used(v))hotkey=v;
         else if(used(VK_F1))resetKeys();
+        const int quit=envInt("TP_QUIT_KEY",0,255,0);
+        if(allowed(quit,true) && quit!=VK_F1 && quit!=hotkey && !used(quit))quitKey=quit;
     }
 };
 inline Profile &profile(){static Profile p;return p;}

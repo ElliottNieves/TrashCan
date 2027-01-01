@@ -31,9 +31,10 @@ internal sealed partial class Launcher {
     }
     readonly ComboBox[] padFields=new ComboBox[16];
     readonly Button[] keyFields=new Button[16];
-    readonly string[] panes={"displayPane","controlsPane","cheatsPane","assetsPane","bindingPane"};
-    const int Display=0,Controls=1,Cheats=2,Assets=3,Pad=4,KeyboardPage=5,Saves=6;
-    int section,capture=-2,hotkey=112;
+    readonly string[] panes={"displayPane","controlsPane","cheatsPane","assetsPane","soundPane","bindingPane"};
+    const int Display=0,Controls=1,Cheats=2,Assets=3,Sound=4,Pad=5,KeyboardPage=6,Saves=7;
+    const int QuitCapture=-3;
+    int section,capture=-2,hotkey=112,quitKey;
     bool writing;
     ComboBox counter,padStyle,focusMode;
     static readonly string[] nintendo={"A","B","X","Y","L","R","ZL","ZR","D-pad up","D-pad down","D-pad left","D-pad right","Left stick","Right stick","+","−"};
@@ -47,6 +48,7 @@ internal sealed partial class Launcher {
     }
     void UpdateKeyHint(){
         Find<TextBlock>("keyHint").Text=capture==-1?"Press an unused letter or function key. Esc cancels.":
+            capture==QuitCapture?"Press a key or Alt+F4 for the default. Esc cancels.":
             buttons[15]==15?"Tap Select / View / − on a controller to open Settings.":"Select is rebound for this player. Use the settings hotkey.";
     }
     void FaceLabels(){
@@ -56,7 +58,7 @@ internal sealed partial class Launcher {
         UpdateKeyHint();
         if(section==Pad)BuildBindings();
     }
-    Slider zone,strength;
+    Slider zone,strength,masterVolume,musicVolume,effectsVolume;
     void StyleChoice(ComboBox c){
         var template=rates??Find<ComboBox>("rates");
         c.Template=template.Template;c.ItemContainerStyle=template.ItemContainerStyle;
@@ -85,8 +87,12 @@ internal sealed partial class Launcher {
         counter=Find<ComboBox>("counter");StyleChoice(counter);
         foreach(var name in new[]{"Off","Compact","Detailed"})counter.Items.Add(name);
         strength=Find<Slider>("strength");zone=Find<Slider>("zone");
+        masterVolume=Find<Slider>("masterVolume");
+        musicVolume=Find<Slider>("musicVolume");
+        effectsVolume=Find<Slider>("effectsVolume");
         zone.ValueChanged+=(s,e)=>ShowLevels();strength.ValueChanged+=(s,e)=>ShowLevels();
         Toggle("displayTab").Checked+=(s,e)=>Page(Display);
+        Toggle("soundTab").Checked+=(s,e)=>Page(Sound);
         Toggle("controlsTab").Checked+=(s,e)=>Page(Controls);
         Toggle("assetsTab").Checked+=(s,e)=>Page(Assets);
         Toggle("cheatsTab").Checked+=(s,e)=>Page(Cheats);
@@ -98,6 +104,7 @@ internal sealed partial class Launcher {
         Find<Button>("backControls").Click+=(s,e)=>Page(Controls);
         Find<Button>("resetSection").Click+=(s,e)=>ResetSettings(()=>Defaults(section));
         Find<Button>("menuKey").Click+=(s,e)=>Listen(-1);
+        Find<Button>("quitKey").Click+=(s,e)=>Listen(QuitCapture);
         w.PreviewKeyDown+=ReadKey;
         w.Deactivated+=(s,e)=>CancelListen();
         w.PreviewMouseDown+=(s,e)=>CancelListen();
@@ -114,7 +121,7 @@ internal sealed partial class Launcher {
         ShowElement("sectionFooter",page!=Saves);
         ShowElement("savesPane",page==Saves);
         if(page==Saves){ReadSaves();return;}
-        var name=new[]{"display","controls","cheats","regional settings","controller buttons","keyboard bindings"}[page];
+        var name=new[]{"display","controls","cheats","regional settings","sound","controller buttons","keyboard bindings"}[page];
         Find<Button>("resetSection").Content="Reset "+name+" to defaults";
         if(page>=Pad)BuildBindings();
         if(page==Controls)ScanPads();
@@ -127,6 +134,8 @@ internal sealed partial class Launcher {
             Toggle(Toggle("enhanced").IsEnabled?"enhanced":"uiOriginal").IsChecked=true;
             foreach(var item in new[]{"skipIntro","vrr"})Toggle(item).IsChecked=false;
             SetRate(60);counter.SelectedIndex=0;focusMode.SelectedIndex=0;
+        }else if(page==Sound){
+            masterVolume.Value=musicVolume.Value=effectsVolume.Value=100;
         }else if(page==Assets){
             LoadEditions(new string[0]);
         }else if(page==Cheats){
@@ -136,11 +145,12 @@ internal sealed partial class Launcher {
                 Toggle("xbox").IsChecked=Toggle("rumble").IsChecked=false;
                 Toggle("player1").IsChecked=true;
                 for(int i=0;i<2;i++){slots[i]=i;layouts[i]=0;swaps[i]=false;for(int j=0;j<16;j++)maps[i][j]=j;}
-                ShowPlayer();strength.Value=100;zone.Value=24;hotkey=112;
+                ShowPlayer();strength.Value=100;zone.Value=24;hotkey=112;quitKey=0;
             }
             if(page!=Pad){
                 Array.Copy(defaultKeys,keys,16);
                 if(keys.Contains(hotkey))hotkey=112;
+                if(keys.Contains(quitKey))quitKey=0;
             }
             if(page!=KeyboardPage)for(int i=0;i<16;i++)buttons[i]=i;
             UpdateBindings();
@@ -194,6 +204,7 @@ internal sealed partial class Launcher {
     void UpdateBindings(){
         writing=true;
         Find<Button>("menuKey").Content=capture==-1?"Press a key":KeyName(hotkey);
+        Find<Button>("quitKey").Content=capture==QuitCapture?"Press a key":quitKey==0?"Alt+F4":KeyName(quitKey);
         UpdateKeyHint();
         Find<TextBlock>("bindHint").Text=section==Pad?
             "Choose a physical button for each PS3 input. Assigning a used button swaps the two actions. Rebinding does not change Settings navigation.":
@@ -206,15 +217,27 @@ internal sealed partial class Launcher {
     }
     void Listen(int index){capture=index;UpdateBindings();}
     void CancelListen(){if(capture!=-2)Listen(-2);}
+    // Zero keeps the system Alt+F4 shortcut. F1 must remain safe as the Settings fallback.
+    bool AllowedQuit(int v){
+        return v==0 || (Allowed(v,true)&&v!=112&&v!=hotkey&&!keys.Contains(v));
+    }
     bool AssignKey(int v){
-        if(capture==-1){
-            if(!Allowed(v,true)||keys.Contains(v))return false;
+        if(capture==QuitCapture){
+            if(!AllowedQuit(v))return false;
+            quitKey=v;
+        }else if(capture==-1){
+            if(!Allowed(v,true)||v==quitKey||keys.Contains(v))return false;
             hotkey=v;
         }else{
-            if(capture<0||v==hotkey||!Allowed(v,false))return false;
+            if(capture<0||v==hotkey||v==quitKey||!Allowed(v,false))return false;
             Swap(keys,capture,v);
         }
         CancelListen();SaveSettings();return true;
+    }
+    bool AssignShortcut(Key key,ModifierKeys modifiers){
+        if(capture==QuitCapture&&modifiers==ModifierKeys.Alt&&key==Key.F4)return AssignKey(0);
+        int v=KeyInterop.VirtualKeyFromKey(key);
+        return modifiers==ModifierKeys.None&&v!=0&&AssignKey(v);
     }
     void ReadKey(object sender,KeyEventArgs e){
         if(capture==-2){
@@ -224,8 +247,10 @@ internal sealed partial class Launcher {
         e.Handled=true;
         if(e.IsRepeat)return;
         if(e.Key==Key.Escape){CancelListen();return;}
-        if(System.Windows.Input.Keyboard.Modifiers!=ModifierKeys.None||!AssignKey(KeyInterop.VirtualKeyFromKey(e.Key==Key.System?e.SystemKey:e.Key)))
-            Find<TextBlock>(capture==-1?"keyHint":"bindHint").Text="Key unavailable. Choose another key or press Esc to cancel.";
+        Key key=e.Key==Key.System?e.SystemKey:e.Key;
+        if(capture==QuitCapture&&(key==Key.LeftAlt||key==Key.RightAlt))return;
+        if(!AssignShortcut(key,System.Windows.Input.Keyboard.Modifiers))
+            Find<TextBlock>(capture<0?"keyHint":"bindHint").Text="Key unavailable. Choose another key or press Esc to cancel.";
     }
     static string Setting(string[] items,string field){
         string prefix=field+"=";
@@ -253,6 +278,9 @@ internal sealed partial class Launcher {
         focusMode.SelectedIndex=Number(items,"focus",0,2,0)==2?1:0;
         counter.SelectedIndex=Number(items,"counter",0,2,0);
         strength.Value=10*(Number(items,"strength",10,100,100)/10);
+        masterVolume.Value=Number(items,"masterVolume",0,100,100);
+        musicVolume.Value=Number(items,"musicVolume",0,100,100);
+        effectsVolume.Value=Number(items,"effectsVolume",0,100,100);
         zone.Value=2*(Number(items,"zone",0,50,24)/2);
         ShowLevels();
         string kb=Setting(items,"keyboard");
@@ -263,6 +291,8 @@ internal sealed partial class Launcher {
         hotkey=Number(items,"menuKey",1,255,112);
         if(!Allowed(hotkey,true)||keys.Contains(hotkey))hotkey=112;
         if(keys.Contains(hotkey))Array.Copy(defaultKeys,keys,16);
+        quitKey=Number(items,"quitKey",0,255,0);
+        if(!AllowedQuit(quitKey))quitKey=0;
         UpdateBindings();ScanPads();
     }
     string[] Profile(bool forLaunch=false){
@@ -270,6 +300,8 @@ internal sealed partial class Launcher {
         var padSlots=forLaunch?ActiveSlots():slots;
         var extra=new[]{"size="+OutputSize,"fps="+lastValidRate,"counter="+counter.SelectedIndex,"menuKey="+hotkey,"focus="+(focusMode.SelectedIndex==1?2:0),
             "zone="+(int)zone.Value,"strength="+(int)strength.Value,
+            "masterVolume="+(int)masterVolume.Value,"musicVolume="+(int)musicVolume.Value,
+            "effectsVolume="+(int)effectsVolume.Value,"quitKey="+quitKey,
             "keyboard="+string.Concat(keys.Select(i=>i.ToString("X2")))}.ToList();
         extra.Add("assets="+SelectedEdition);
         extra.Add("language="+SelectedLanguage);
@@ -288,8 +320,10 @@ internal sealed partial class Launcher {
         info.EnvironmentVariables["PS3_LANG"]=SelectedLanguage;
         info.EnvironmentVariables["TP_SWAP_FACES"]=swaps[0]?"1":"0";
         info.EnvironmentVariables["TP_SWAP_FACES2"]=swaps[1]?"1":"0";
-        var names=new[]{"PAD_SLOT","PAD_ZONE","PAD_STRENGTH","PAD_MAP","KEY_MAP","MENU_KEY","FPS_COUNTER","PAD_STYLE","PAD_SLOT2","PAD_STYLE2","PAD_MAP2"};
-        var fields=new[]{"pad","zone","strength","buttons","keyboard","menuKey","counter","layout","pad2","layout2","buttons2"};
+        var names=new[]{"PAD_SLOT","PAD_ZONE","PAD_STRENGTH","PAD_MAP","KEY_MAP","MENU_KEY","FPS_COUNTER","PAD_STYLE","PAD_SLOT2","PAD_STYLE2","PAD_MAP2",
+            "MASTER_VOLUME","MUSIC_VOLUME","EFFECTS_VOLUME","QUIT_KEY"};
+        var fields=new[]{"pad","zone","strength","buttons","keyboard","menuKey","counter","layout","pad2","layout2","buttons2",
+            "masterVolume","musicVolume","effectsVolume","quitKey"};
         for(int i=0;i<names.Length;i++)info.EnvironmentVariables["TP_"+names[i]]=Setting(ini,fields[i]);
     }
 }

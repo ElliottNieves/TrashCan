@@ -86,7 +86,7 @@ struct LiveOverlay {
         if(!menu && !mode)return;
         const unsigned rev=s.revision.load();
         const int page=menu?s.page.load():-1;
-        const int row=menu?std::clamp(s.row.load(),0,rows(page)):-1;
+        const int row=menu?std::clamp(s.row.load(),0,lastRow(page)):-1;
         int w=menu?panelW:mode==1?313:644,h=menu?panelHeight(page):70;
         const bool same=rev==version && paintedWidth==w && paintedHeight==h && page==paintedPage;
         const bool update=dirty || !same || paintedRow!=row;
