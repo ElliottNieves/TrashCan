@@ -35,6 +35,8 @@ typedef struct {char id[65];u8 *base;int seen;} tp_art_item;
 static struct {tp_art_item *manual_first[2],*boot_first[2],*outlamp,*gameover;int page_stage,timing;} tp_art;
 static struct {tp_art_item *pending,*desired;volatile LONG status;u8 *pixels;} tp_manual;
 static void tp_manual_pump(void){}
+static tp_art_item *large_card;
+static tp_art_item *tp_menu_large_card(void){return large_card;}
 static struct {
     ID3D12Device *dev;
     ID3D12Resource *upload;
@@ -130,6 +132,24 @@ int main(void){
     assert(retired==4 && allocated==7 && copies==1);
     for(int i=1;i<16;i++)advance();
     assert(tp_page_finish(next.id,next.base)==&texture && ready==4);
+    // A main-menu image can borrow slot two. A pending manual read must
+    // reclaim the slot even if the image is only partly uploaded.
+    tp_art_item menu={"menu",first.base,0};
+    tp_art.outlamp=NULL;large_card=&menu;
+    g_ld_frames=80;copies=0;spare=1200;
+    advance();assert(!copies && allocated==7);
+    spare=1800;g_ld_frames+=60;advance();
+    assert(copies==1 && allocated==8 && tp_pages[2].tex);
+    assert(!tp_page_consume(menu.id));
+    tp_manual.status=0;
+    tp_manual.pending=tp_manual.desired=&next;
+    advance();assert(!tp_pages[2].tex && retired==5);
+    copies=0;tp_manual.status=1;
+    for(int i=0;i<16;i++)advance();
+    assert(!tp_page_consume(menu.id) && tp_page_consume(next.id)==&texture);
+    tp_manual.pending=NULL;copies=0;
+    for(int i=0;i<16;i++)advance();
+    assert(ready==6 && tp_page_consume(menu.id)==&texture);
     tp_page_close();free(g.upload_mapped);free(first.base);
 }
 """
