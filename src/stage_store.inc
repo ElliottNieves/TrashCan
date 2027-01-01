@@ -24,16 +24,31 @@ static __declspec(thread) unsigned tp_clear_checked;
 // read an uninitialized fallback context or infer cleanliness by range.
 __attribute__((target("sse4.1")))
 static inline void tp_sse_clear_tail(uint8_t *tail,unsigned size){
+    // A dirty first vector proves the entire block needs clearing.
+    // Coalesce those runs, but inspect every byte of any block that
+    // starts with zeros. No addresses are assumed to stay untouched.
+    enum { block=1024 };
     unsigned pos=0;
-    for(;pos+2048<=size;pos+=2048){
+    for(;pos+block<=size;pos+=block){
+        __m128i first=_mm_loadu_si128((const __m128i_u*)(tail+pos));
+        if(!_mm_testz_si128(first,first)){
+            unsigned start=pos;
+            while(pos+2*block<=size){
+                __m128i next=_mm_loadu_si128((const __m128i_u*)(tail+pos+block));
+                if(_mm_testz_si128(next,next))break;
+                pos+=block;
+            }
+            memset(tail+start,0,pos-start+block);
+            continue;
+        }
         __m128i bits[4]={0};
-        for(unsigned j=0;j<2048;j+=64)
+        for(unsigned j=0;j<block;j+=64)
             for(unsigned k=0;k<4;k++)
                 bits[k]=_mm_or_si128(bits[k],
                     _mm_loadu_si128((const __m128i_u*)(tail+pos+j+16*k)));
         const __m128i seen=_mm_or_si128(_mm_or_si128(bits[0],bits[1]),
                                          _mm_or_si128(bits[2],bits[3]));
-        if(!_mm_testz_si128(seen,seen))memset(tail+pos,0,2048);
+        if(!_mm_testz_si128(seen,seen))memset(tail+pos,0,block);
     }
     if(pos<size)memset(tail+pos,0,size-pos);
 }
