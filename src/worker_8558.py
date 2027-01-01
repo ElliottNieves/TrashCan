@@ -8,12 +8,23 @@ MASKS = {
     102: '07060504 0b0a0908 17161514 1b1a1918',
 }
 
-# SSE4.1 lacks per-lane variable shifts. Let clang fold the four ROTM
-# operations when their invariant counts select shifts of 4, 6, 4 and 0.
-SSE_MASKS = {**MASKS, 61: 'fcffffff faffffff fcffffff 00000000'}
+# The SSE loop accepts any v20 selecting only the first operand. Without
+# per-lane variable shifts, pin the four ROTM counts to 4, 6, 4 and 0.
+SSE_MASKS = {102: MASKS[102], 61: 'fcffffff faffffff fcffffff 00000000'}
 
 
 FOUR_LANE = r"""
+static inline __attribute__((always_inline)) u128 tp_8558_first(u128 a,__m128i index) {
+    __m128i x=_mm_loadu_si128((const __m128i_u*)&a);
+    _mm_storeu_si128((__m128i_u*)&a,_mm_shuffle_epi8(x,index));
+    return a;
+}
+static inline __attribute__((always_inline)) u128 tp_8558_shift(u128 a) {
+    __m128i x=_mm_loadu_si128((const __m128i_u*)&a);
+    __m128i y=_mm_blend_epi16(_mm_srli_epi32(x,4),_mm_srli_epi32(x,6),0x0c);
+    _mm_storeu_si128((__m128i_u*)&a,_mm_blend_epi16(y,x,0xc0));
+    return a;
+}
 /* Only for FI following FRSQEST, whose result has no sign and exponent
  * >= 62. The implicit leading one contributes 2^32 to the magnitude.
  * A borrow therefore needs one normalization shift and cannot underflow. */
@@ -116,18 +127,35 @@ def variable_shifts(source):
 
 
 def specialize_8558(orig,writes,sse=False):
-    # The worker_codegen.py digest pins the entire original loop. Six fixed
-    # shuffles use v20 or v102. Preserve the other four variable selectors.
+    # The digest pins the original loop. Preserve all four variable selectors.
     selectors=re.findall(r'tp_shuffle\(v\d+, v\d+, v(\d+)\)', orig)
-    if len(selectors)!=10 or selectors.count('20')!=4 or selectors.count('102')!=2:
+    if '20' in writes or len(selectors)!=10 or selectors.count('20')!=4 or selectors.count('102')!=2:
         raise ValueError('Review 8558 fixed shuffles')
     if sse:
         # FI follows the same two FRSQEST operations for every selector.
         # Both paths keep the original MXCSR and local-store handling.
         orig=once(orig,'spu_fi(v11, v77)','tp_8558_fi(v11, v77)')
         orig=once(orig,'spu_fi(v10, v4)','tp_8558_fi(v10, v4)')
+    else:
+        # Pairing the two estimates is independent of every shuffle selector.
+        # Keep the original constant-shuffle AVX2 loop for matching inputs.
+        orig=once(orig,'        v4 = spu_frsqest(v10);\n','')
+        orig=once(orig,'        v77 = spu_frsqest(v11);\n','')
+        orig=once(orig,'        v5 = spu_fi(v11, v77);','        tp_8558_pairs(v10,v11,&v4,&v5,&v77);')
+        orig=once(orig,'        v4 = spu_fi(v10, v4);\n','')
     fast=orig
     guard=[]
+    if sse:
+        # Bit 7 requests a constant and bit 4 selects operand B. Bits 5
+        # and 6 are ignored for regular indices. Correct host byte order once.
+        guard.append('    __m128i selector=_mm_loadu_si128((const __m128i_u*)&ctx->gpr[20]);')
+        guard.append('    if(!_mm_testz_si128(selector,_mm_set1_epi8((char)0x90))){baseline_8558(ctx);return;}')
+        fast=once(fast,'u128 v20=ctx->gpr[20];','const __m128i index20=_mm_xor_si128(selector,_mm_set1_epi8(3));')
+    else:
+        # As on SSE, the reference arithmetic can differ outside the default
+        # rounding and denormal mode. Preserve the caller's flags on return.
+        guard.append('    unsigned csr=_mm_getcsr();')
+        guard.append('    if((csr&0xffc0u)!=0x1f80u){control_8558(ctx);_mm_setcsr(csr);return;}')
     for r,hexmask in (SSE_MASKS if sse else MASKS).items():
         mask=bytes.fromhex(hexmask)
         if str(r) in writes or len(mask)!=16:
@@ -135,17 +163,15 @@ def specialize_8558(orig,writes,sse=False):
         guard.append(f'    static const uint8_t m{r}[16]={{'+','.join(map(str,mask))+'};')
         guard.append(f'    if(memcmp(&ctx->gpr[{r}],m{r},16)){{baseline_8558(ctx);return;}}')
         fast=once(fast,f'u128 v{r}=ctx->gpr[{r}];',f'u128 v{r}; memcpy(&v{r},m{r},16);')
-    if not sse:
-        # v10 and v11 remain intact until both FI operations. v4's estimate is
-        # dead after FI, while v77 must equal the second estimate at loop exit.
-        fast=once(fast,'        v4 = spu_frsqest(v10);\n','')
-        fast=once(fast,'        v77 = spu_frsqest(v11);\n','')
-        fast=once(fast,'        v5 = spu_fi(v11, v77);','        tp_8558_pairs(v10,v11,&v4,&v5,&v77);')
-        fast=once(fast,'        v4 = spu_fi(v10, v4);\n','')
     fast=inline_8558(fast)
+    if sse:
+        fast,n=re.subn(r'tp_shuffle\((v\d+), v\d+, v20\)',r'tp_8558_first(\1,index20)',fast)
+        fast,m=re.subn(r'spu_rotm\((v\d+), v61\)',r'tp_8558_shift(\1)',fast)
+        if n!=4 or m!=4:
+            raise ValueError('Review 8558 first-operand shuffles and shifts')
     head='    uint8_t *ls=ctx->ls;'
     fast=once(fast,head,'\n'.join(guard+[head]))
     baseline=once(orig,'void fast_8558(','void baseline_8558(')
     if sse:
         return [FOUR_LANE,inline_8558(variable_shifts(baseline)),fast]
-    return [baseline,PAIRED,fast]
+    return [PAIRED,inline_8558(baseline),fast]
