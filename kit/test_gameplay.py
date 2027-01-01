@@ -76,16 +76,34 @@ class GameplayBuild(unittest.TestCase):
         (self.root/".local/build-edition.txt").write_text(regions.JP)
         source=self.root/"src"
         source.mkdir()
-        with patch.object(prepare,"generated_inputs",return_value={}) as capture:
+        with patch.object(prepare,"compatible_cache",return_value=True), \
+                patch.object(prepare,"generated_inputs",return_value={}) as capture:
             (source/"hook.inc").write_bytes(b"new version")
             self.run_build(regions.JP)
             capture.assert_called_once()
+            self.assertNotIn("--fresh",self.calls[-2])
             capture.reset_mock()
             self.run_build(regions.US)
             capture.assert_not_called()
+            self.assertIn("--fresh",self.calls[-2])
             os.utime(self.root/".tools/ready",(2000000000,2000000000))
             self.run_build(regions.JP)
             capture.assert_not_called()
+            self.assertIn("--fresh",self.calls[-2])
+
+    def test_incremental_reconfigure_requires_matching_cmake_inputs(self):
+        args=["cmake","--fresh","-DRECOMP_DIR:PATH=originals","-DCMAKE_C_FLAGS=-O2"]
+        path=self.output/"CMakeCache.txt"
+        self.assertFalse(prepare.compatible_cache(self.root,args))
+        cache=(f"CMAKE_CACHEFILE_DIR:INTERNAL={self.output.as_posix()}\n"
+               f"CMAKE_HOME_DIRECTORY:INTERNAL={self.root.as_posix()}/ps3recomp/templates/project\n"
+               "CMAKE_GENERATOR:INTERNAL=Ninja\nRECOMP_DIR:PATH=originals\nCMAKE_C_FLAGS:STRING=-O2\n")
+        path.write_text(cache,encoding="utf-8")
+        self.assertTrue(prepare.compatible_cache(self.root,args))
+        for bad in (cache.replace("originals","another"),cache.replace("-O2","-O0"),
+                    cache+"TP_EASTERN_RELEASE:BOOL=ON\n",cache.replace("Ninja","Make")):
+            path.write_text(bad,encoding="utf-8")
+            self.assertFalse(prepare.compatible_cache(self.root,args))
 
     def setup_game(self,*args):
         with contextlib.ExitStack() as stack:

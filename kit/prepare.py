@@ -45,6 +45,33 @@ def materialise(root, local, title=regions.US):
             path.write_bytes(data)
 
 
+def compatible_cache(root, args):
+    """Allow incremental reconfiguration only for this exact CMake invocation."""
+    output = root/"build-probe"
+    cache = output/"CMakeCache.txt"
+    if not cache.is_file() or not (output/"build.ninja").is_file():
+        return False
+    values = {}
+    for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line or line.startswith(("//", "#")):
+            continue
+        field, sep, value = line.partition("=")
+        if sep and ":" in field:
+            values[field.split(":")[0]] = value
+    if (values.get("CMAKE_GENERATOR") != "Ninja" or
+            Path(values.get("CMAKE_CACHEFILE_DIR", "")) != output or
+            Path(values.get("CMAKE_HOME_DIRECTORY", "")) != root/"ps3recomp/templates/project"):
+        return False
+    options = {}
+    for arg in args:
+        if arg.startswith("-D"):
+            name, value = arg[2:].split("=", 1)
+            options[name.split(":")[0]] = value
+    if "TP_EASTERN_RELEASE" not in options and "TP_EASTERN_RELEASE" in values:
+        return False
+    return all(values.get(key) == value for key, value in options.items())
+
+
 def generated_inputs(output):
     """Record the last successful build's generated C/C++ inputs only."""
     snapshot = {}
@@ -121,7 +148,11 @@ def build(root,local,elf,jobs,run,title=regions.US):
     marker=root/".local/build-edition.txt"
     previous={}
     if (stamp.is_file() and marker.is_file() and marker.read_text().strip()==title
-            and (root/".tools/ready").stat().st_mtime_ns<=stamp.stat().st_mtime_ns):
+            and (root/".tools/ready").stat().st_mtime_ns<=stamp.stat().st_mtime_ns
+            and compatible_cache(root,args)):
+        # --fresh removes the object files in CMakeFiles. Reconfigure the
+        # existing tree so Ninja can actually retain unaffected objects.
+        args.remove("--fresh")
         previous=generated_inputs(output)
     # A failed reconfiguration must never identify itself as the last build.
     stamp.unlink(missing_ok=True)
