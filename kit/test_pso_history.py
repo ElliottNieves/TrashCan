@@ -37,8 +37,13 @@ class PipelineHistory(unittest.TestCase):
         self.assertEqual(plan.count("0x0000000000000007ull"),1)
         with self.assertRaises(ValueError):
             pso_plan.render([recipe(7)[:-1]])
+        limits = (ROOT/"src/pso_limits.h").read_text(encoding="ascii")
+        self.assertIn(f"#define TP_PSO_PLAN_LIMIT {pso_plan.PLAN_LIMIT}\n",limits)
+        self.assertIn(f"#define TP_PSO_LIMIT {history.LIMIT}\n",limits)
+        full = [recipe(i) for i in range(pso_plan.PLAN_LIMIT)]
+        self.assertEqual(pso_plan.render(full).count("ull,"),2*len(full))
         with self.assertRaises(ValueError):
-            pso_plan.render([recipe(i) for i in range(history.LIMIT+1)])
+            pso_plan.render(full+[recipe(len(full))])
         with self.assertRaises(ValueError):
             payload=bytearray(recipe(5)[8:])
             payload[32]=1

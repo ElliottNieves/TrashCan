@@ -6,7 +6,7 @@
 #include "pso_limits.h"
 #include "pso_plan.h"
 enum { TP_PLAN_COUNT=sizeof(tp_plan)/sizeof(tp_plan[0]) };
-_Static_assert(TP_PLAN_COUNT<=TP_PSO_LIMIT,"Review startup pipeline budget");
+_Static_assert(TP_PLAN_COUNT<=TP_PSO_PLAN_LIMIT,"Review startup pipeline budget");
 typedef struct {
     u64 vs, ps;
     u32 nv, np, mask, packed;
