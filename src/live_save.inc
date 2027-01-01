@@ -99,10 +99,11 @@ struct ProfileEdits {
         DeleteFileW(temp.c_str());
         return false;
     }
-    bool publish(const wchar_t* path){
+    enum class Result { Saved, Busy, Failed };
+    Result publish(const wchar_t* path,bool closing){
         HANDLE lock=CreateMutexW(nullptr,FALSE,L"Local\\TrashCan.LauncherSettings");
-        if(!lock)return false;
-        DWORD wait=WaitForSingleObject(lock,150);
+        if(!lock)return Result::Failed;
+        DWORD wait=WaitForSingleObject(lock,closing?150:0);
         bool ok=false;
         if(wait==WAIT_OBJECT_0 || wait==WAIT_ABANDONED){
             ok=write(path);
@@ -110,10 +111,30 @@ struct ProfileEdits {
         }
         CloseHandle(lock);
         if(ok)pending.clear();
-        return ok;
+        return ok?Result::Saved:wait==WAIT_TIMEOUT?Result::Busy:Result::Failed;
     }
 };
-inline void saveEdit(int row,int resetPage=-1,bool resetKey=false,bool resetQuit=false){
+// Timer and pending edits are owned by the window thread. The first key
+// press saves immediately. Autorepeat updates the mixer on every step but
+// publishes the final value on key release, focus loss, close or timeout.
+constexpr UINT_PTR saveTimer=0x54504353;
+struct SettingsTimer {
+    HWND window=nullptr;
+    int retries=0;
+    bool request(UINT delay){
+        HWND w=state().window;
+        if(!w || !SetTimer(w,saveTimer,delay,nullptr))return false;
+        window=w;
+        return true;
+    }
+    void cancel(){
+        if(window)KillTimer(window,saveTimer);
+        window=nullptr;
+    }
+};
+inline SettingsTimer& settingsTimer(){static SettingsTimer timer;return timer;}
+inline void saveEdit(int row,int resetPage=-1,bool resetKey=false,bool resetQuit=false,
+                     bool repeat=false,bool closing=false){
     auto &s=state();
     if(!interactive() || !s.ready)return;
     const wchar_t* path=_wgetenv(L"TP_LAUNCHER_INI");
@@ -129,7 +150,13 @@ inline void saveEdit(int row,int resetPage=-1,bool resetKey=false,bool resetQuit
         if(resetPage==Controls)for(int r:{Layout,SwapFaces,PadMap})file.record(r,true);
     }else file.record(row,s.player);
     if(file.pending.empty())return;
-    bool failed=!file.publish(path);
+    auto &timer=settingsTimer();
+    if(repeat && timer.request(100))return;
+    timer.cancel();
+    const auto result=file.publish(path,closing);
+    if(result==ProfileEdits::Result::Busy && !closing && timer.retries++<6 && timer.request(50))return;
+    timer.retries=0;
+    bool failed=result!=ProfileEdits::Result::Saved;
     if(failed && !s.saveError)std::fprintf(stderr,"[settings] Write failed, will retry pending edits\n");
     if(s.saveError.exchange(failed)!=failed)++s.revision;
 }

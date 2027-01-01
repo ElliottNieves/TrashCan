@@ -47,7 +47,7 @@ struct OverlayArt {
         block(x,y,w,h,0,0xf50e1319);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     }
-    void paint(int width,int height,bool menu,double fps,double source,double worst,bool statsOnly){
+    void paint(int width,int height,bool menu,double fps,double source,double worst,bool statsOnly,bool volumeOnly=false){
         using namespace tp_live;
         auto &s=state();
         wchar_t rate[48],pacing[96],limit[48],info[128],signals[120];
@@ -60,11 +60,11 @@ struct OverlayArt {
         }
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        if(statsOnly || previous>=0){
+        if(!volumeOnly && (statsOnly || previous>=0)){
             background(20,84,664,52);
             label(signals,34,86,636,45,23,green,true);
             if(statsOnly)return;
-        }else g.Clear(Color(0));
+        }else if(!volumeOnly)g.Clear(Color(0));
         auto &p=tp_controls::profile();
         wchar_t hot[24];tp_controls::keyName(p.hotkey,hot);
         if(!menu){
@@ -191,6 +191,7 @@ struct OverlayArt {
                 }
             }
         }
+        if(volumeOnly)return;
         const int y=220+visible(page)*62;
         if(previous>=0)background(20,y-1,664,120);
         int resetWidth=remap?656:324;

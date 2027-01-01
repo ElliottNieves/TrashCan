@@ -62,7 +62,11 @@ int main(){
     key(VK_F1);padKey(XINPUT_GAMEPAD_RIGHT_SHOULDER);
     assert(s.open && s.page==Sound && s.master==47 && s.effects==0);
     key(VK_LEFT);assert(gain[0]==42 && gain[1]==9 && !gain[2] && saved("masterVolume=42"));
+    HWND target=CreateWindowExW(0,L"STATIC",nullptr,0,0,0,0,0,HWND_MESSAGE,nullptr,nullptr,nullptr);
+    assert(target);s.window=target;
     key(VK_DOWN);key(VK_LEFT);key(VK_LEFT,1LL<<30);key(VK_LEFT);
+    assert(!gain[1] && saved("musicVolume=4") && settingsTimer().window==target);
+    message(target,WM_KEYUP,VK_LEFT,0);assert(!settingsTimer().window);
     assert(changes==3 && gain[1]==0 && saved("musicVolume=0"));
     padKey(XINPUT_GAMEPAD_DPAD_DOWN);padKey(XINPUT_GAMEPAD_DPAD_RIGHT);
     assert(gain[2]==5 && saved("effectsVolume=5"));
@@ -97,5 +101,11 @@ int main(){
     message(nullptr,WM_LBUTTONDOWN,0,point);assert(s.confirmQuit && !closed());
     key(VK_LEFT);assert(!s.confirmQuit && s.row==rows(Display));
     assert(!s.saveError);
+    selectPage(Sound);key(VK_LEFT,1LL<<30);
+    assert(settingsTimer().window==target && saved("masterVolume=100"));
+    assert(message(target,WM_TIMER,saveTimer,0) && saved("masterVolume=95"));
+    key(VK_RIGHT,1LL<<30);message(target,WM_CLOSE,0,0);
+    assert(!settingsTimer().window && saved("masterVolume=100"));
+    s.window=nullptr;DestroyWindow(target);
 }
 """

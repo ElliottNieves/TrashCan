@@ -52,7 +52,7 @@ struct State {
     std::atomic<bool> smash{option("TP_PLAY_SMASH")},burn{option("TP_PLAY_BURN")};
     std::atomic<bool> rot{option("TP_PLAY_ROT")},protect{option("TP_PLAY_PROTECT")};
     std::atomic<bool> reach{option("TP_PLAY_REACH")};
-    std::atomic<unsigned> revision{1};
+    std::atomic<unsigned> revision{1},volumeRows{0};
     std::atomic<HWND> window{nullptr};
     std::atomic<int> left{0},top{0},width{0},tall{0};
     const int multisample=msaa(), launchRate=tp_rates::requested();
@@ -126,7 +126,7 @@ inline void resetSection(HWND w,int page){
     saveEdit(Reset,page,p.hotkey!=oldKey,p.quitKey!=oldQuit);
     s.rateEntry=-1;s.capture=false;s.invalid=false;++s.revision;
 }
-inline void change(HWND window,int dir,bool activate){
+inline void change(HWND window,int dir,bool activate,bool repeat=false){
     auto& s=state();auto &p=tp_controls::profile();
     int page=s.page,i=s.row,row=action(page,i);
     if(!usable(row))return;
@@ -194,18 +194,26 @@ inline void change(HWND window,int dir,bool activate){
             return;
     }
     if(!binding(page) && row!=Player && row!=Shortcut && row!=QuitShortcut && row!=PadMap && row!=KeyMap)
-        saveEdit(row);
-    ++s.revision;
+        saveEdit(row,-1,false,false,repeat && page==Sound);
+    if(page==Sound && i<rows(Sound))s.volumeRows.fetch_or(1u<<i);
+    else ++s.revision;
 }
 inline void toggle(){
     auto& s=state();s.open=!s.open;s.capture=false;s.rateEntry=-1;s.invalid=false;
     s.confirmQuit=false;
-    if(s.saveError)saveEdit(-1);
+    if(s.saveError || settingsTimer().window)saveEdit(-1);
     if(s.open && s.motors)tp_motors_off();
     ++s.revision;
 }
 inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
     auto &s=state();if(!s.ready)return false;
+    if(msg==WM_TIMER && key==saveTimer){
+        if(settingsTimer().window)saveEdit(-1);
+        return true;
+    }
+    if(msg==WM_CLOSE && (s.saveError || settingsTimer().window))
+        saveEdit(-1,-1,false,false,false,true);
+    if((msg==WM_KILLFOCUS || msg==WM_KEYUP) && settingsTimer().window)saveEdit(-1);
     auto &p=tp_controls::profile();
     bool keyboard=msg==WM_KEYDOWN || (msg==WM_SYSKEYDOWN && key==VK_F10 && !(lp&(1LL<<29)));
     bool button=msg==menuKey;
@@ -334,7 +342,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
     }else if(!binding(page) && i>=n && (key==VK_LEFT || key==VK_RIGHT)){
         selectRow(i==n?n+1:n);
     }else if(key==VK_RIGHT || key==VK_RETURN || key==VK_SPACE || key==VK_LEFT)
-        change(w,key==VK_LEFT?-1:1,key==VK_RETURN || key==VK_SPACE);
+        change(w,key==VK_LEFT?-1:1,key==VK_RETURN || key==VK_SPACE,repeat);
     return true;
 }
 // Only rising physical edges navigate or bind. Never invoke window code

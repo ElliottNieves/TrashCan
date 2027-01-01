@@ -89,16 +89,21 @@ struct LiveOverlay {
         const int row=menu?std::clamp(s.row.load(),0,lastRow(page)):-1;
         int w=menu?panelW:mode==1?313:644,h=menu?panelHeight(page):70;
         const bool same=rev==version && paintedWidth==w && paintedHeight==h && page==paintedPage;
-        const bool update=dirty || !same || paintedRow!=row;
+        const unsigned volumes=page==Sound?s.volumeRows.exchange(0):0;
+        const bool update=dirty || !same || paintedRow!=row || volumes;
         if(update){
-            const bool partial=menu && same;
-            const bool statsOnly=partial && paintedRow==row;
-            const int first=partial?84:0,rows=statsOnly?52:partial?rowTop(visible(page))+119-first:h;
+            // A held volume key updates one strip. If the selection, another
+            // level or the stats also changed, render the full pending state.
+            const bool volumeOnly=volumes && !dirty && same && paintedRow==row && volumes==(1u<<row);
+            const bool partial=menu && same && (!volumes || volumeOnly);
+            const bool statsOnly=partial && !volumeOnly && paintedRow==row;
+            const int first=volumeOnly?rowTop(row)-1:partial?84:0;
+            const int rows=volumeOnly?62:statsOnly?52:partial?rowTop(visible(page))+119-first:h;
             {
                 Gdiplus::Bitmap bitmap(w,h,pitch,PixelFormat32bppPARGB,canvas.get());
                 Gdiplus::Graphics graphics(&bitmap);
                 OverlayArt painter{graphics,fonts,page,row,partial?paintedRow:-1};
-                painter.paint(w,h,menu,fps,sourceFps,peak,statsOnly);
+                painter.paint(w,h,menu,fps,sourceFps,peak,statsOnly,volumeOnly);
             }
             for(int y=0;y<rows;y++)std::memcpy(mapped+y*pitch,canvas.get()+(first+y)*pitch,w*4);
             D3D12_TEXTURE_COPY_LOCATION dst{},src{};

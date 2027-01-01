@@ -65,6 +65,21 @@ static void compare(){
     s.rateEntry=144;
     selectRow(0);
     assert(s.rateEntry==-1 && s.revision!=before);
+    for(int row=0;row<rows(Sound);row++){
+        selectPage(Sound,row);
+        const int h=panelHeight(Sound);
+        auto draw=[&](BYTE *buffer,bool strip){
+            Gdiplus::Bitmap bitmap(panelW,h,pitch,PixelFormat32bppPARGB,buffer);
+            Gdiplus::Graphics g(&bitmap);
+            OverlayArt painter{g,fonts,Sound,row,strip?row:-1};
+            painter.paint(panelW,h,true,60,30,16.8,false,strip);
+        };
+        draw(part.get(),false);
+        (row==0?s.master:row==1?s.music:s.effects)=15;
+        draw(part.get(),true);
+        draw(full.get(),false);
+        assert(!memcmp(part.get(),full.get(),pitch*h));
+    }
 }
 int main(){
     ULONG_PTR token=0;

@@ -204,7 +204,6 @@ static LRESULT CALLBACK game_messages(HWND w,UINT msg,WPARAM key,LPARAM lp) {
             break;
         }
     }
-    if(msg==WM_CLOSE && tp_live::state().saveError)tp_live::saveEdit(-1);
     if (msg==WM_KILLFOCUS) {
         AcquireSRWLockExclusive(&lock);
         kb={}; pad={}; armed=false; focused=false;
