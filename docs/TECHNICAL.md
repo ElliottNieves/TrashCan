@@ -35,6 +35,16 @@ At startup the renderer compares each cached shader with the full source and com
 
 The session log shows loaded and compiled shader counts under `[tp-prep]`. The `[tp-pso]` line counts ready pipelines, equivalent entries and recipes that are unavailable for the current copy. A regional recipe can be unavailable when the corresponding shader is absent. Use the [frame report](../kit/frame_report.py) on a diagnostic run to check whether a long interval coincided with a compilation event.
 
+## Frame timing and reports in development
+
+The [title target reserve](../src/title_targets.inc) asks the driver for the sizes of common first-scene render targets. It skips advance allocation when the budget is unknown, when the full set would exceed 4 GiB or when less than 2 GiB would remain. The first draw takes ownership only on an exact match. Unused resources are released. Set `TP_NO_TITLE_TARGETS=1` in a diagnostic run to compare on-demand allocation. The [CPU texture cache](../src/texture.inc) recycles copies unused for 120 frames if a new view would exceed 96 MiB. It verifies the new content before upload.
+
+From the installation folder, run `.\.tools\python\python.exe -B kit\frame_report.py --play-log` for a local summary of the newest session. It does not send anything. A `[tp-gap]` sample marks a gap of 50 ms to two seconds bordering an animated frame, at most once every five seconds. `[tp-slow]` requires two consecutive one-second windows below 90% of the requested rate, capped at 60 FPS. These samples are rate limited. A quiet log cannot prove smooth gameplay.
+
+Source wait measures time from the previous Present return until the source image was ready, floored at zero. Display work includes the display fence and excludes scheduled sleep. Present measures time in the API call. These are wall-clock measurements. They cannot isolate GPU execution time.
+
+The [report tool](../kit/report_issue.py) matches the running game’s process ID to the session settings locally. It reads only selected counts and timings into the preview. The seven cheat flags follow menu order. Stage zero means no stage was identified. The service has no access to the game folder. Only the GitHub workflow can read the queue. It posts the note and diagnostics as plain text and clears them from the queue on acknowledgement.
+
 ## Volume controls in development
 
 Setup [indexes recognised audio packets](../src/audio_groups.py) from the supplied copy. The game applies the music or effects setting to matching audio before mixing. Unrecognised packets keep their original level. Master volume affects the whole mix. With all controls at 100% the game skips the extra scaling. A muted diagnostic can confirm the packet groups used in a scene, but checking the balance still requires listening.

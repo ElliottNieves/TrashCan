@@ -19,12 +19,23 @@ These results are from local builds. They don’t describe the current download.
 | `8107992` · Japanese menu repeat, AVX2 | Updates 44–279 averaged 59.87 FPS. In the shorter menu transition at 312–409 there were three intervals of at least 25 ms. The longest two took about 50 and 47 ms. Neither coincided with shader compilation. |
 | `6a92345` · US menu, Stage 1 and Game Over, empty shader cache | The game compiled 117 shaders at startup and none during the run. The Game Over section at 1030–1194 averaged 60 FPS with a 99th percentile of 17.06 ms. Across updates 30–1194, including loading, the average was 59.27 FPS. Six intervals took at least 25 ms. The two longest were 183 ms at the title and 167 ms loading Stage 1. |
 | `8107992` · Japanese install, repeat update | Setup rebuilt from the retained files in 28 seconds. `--check` passed and the settings and save files matched their previous contents. |
+| `f09cda6` · US title screen, warm shaders | The game used all 78 graphics resources prepared at startup. The longest title interval was still 133 ms. In an earlier comparison, processing the first scene’s graphics commands took 46 ms with preparation and 97 ms without. The wait for the game to send those commands varied between runs. |
 | `51ecc72` · shader setup, all four bases | Setup compiled 117 shaders each for North America and Europe and 116 each for Japan and Asia. Every file matched a runtime compilation from a US or Japanese launch with an empty shader cache. Europe and Asia share programs with those copies. They still need independent cold launches. |
 | Audio · all four indexes, short US gameplay | Both volume groups were recognised in a muted run. Sample tests covered both mixer layouts. Listening and checking levels in every stage remain open. |
 
 These short runs used Windows 11, an i9-12900KF limited to four physical performance cores with one thread each, and an RTX 5090. The game ran at 3840 × 2160 with 4× MSAA, Enhanced artwork, soft shadows, VRR requested and SSE4.1 unless specified. Sound was muted and vibration was off. Frame times measure intervals between successful Present calls.
 
 The airship test used an isolated save and a scripted queue of 20 airships. The sample covers game updates 835–1529, with 18 selections reached. The last 320 updates are the busiest section. This is a stress test. A full playthrough, older hardware and the reported Ryzen 7 5800X slowdown still need checking.
+
+### Reporting from the game in development builds
+
+**Activation pending.** The report window and receiving service are ready. Until the GitHub workflow connects, sending will show an unavailable message. The current public download doesn't include this feature.
+
+Open **Settings** and select **Report a bug or performance issue**. Pick **Performance** or **Bug**. A note is optional. For a glitch, a few words about the item, effect or menu can help us reproduce it. Check the diagnostics and choose **Send report** or **Cancel**.
+
+**Reports are public.** The game sends only the displayed diagnostics and your note to the reporting service. You don’t need a GitHub account. Leave out personal details. The report doesn’t include raw logs, save files, screenshots, computer names, account names or folder paths. The GPU field is the primary Windows display adapter and may differ from the one doing the rendering.
+
+The service limits submissions, groups identical reports and queues them for GitHub. The hosting provider receives the connection address. The queue uses a daily hash of the address to limit spam. It doesn’t put the address or hash in the issue. A receipt means the service accepted the report. Once the workflow has run, search [the issue tracker](https://github.com/elliottn73/TrashCan/issues) for the receipt code. If the service is offline, you can still [file a report yourself](https://github.com/elliottn73/TrashCan/issues/new?template=bug.yml).
 
 ## 0.6.2 checks
 
