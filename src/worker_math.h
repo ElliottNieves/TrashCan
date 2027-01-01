@@ -99,3 +99,24 @@ static inline u128 tp_unsigned_scaled(u128 a,int exponent) {
 }
 static inline u128 tp_unsigned123(u128 a) {return tp_unsigned_scaled(a,95);}
 static inline u128 tp_unsigned155(u128 a) {return tp_unsigned_scaled(a,127);}
+
+// In the packed position loop only, the inputs are CSFLT 155 (a signed
+// integer) and CUFLT 123 (an unsigned fraction rounded down to <1).
+// With tp_begin_rz active, any nonzero sum has magnitude in [2^-32,2^31].
+// Only two positive zeros can produce zero. Keep the exact same add and
+// optional comparison, without the extended-exponent and -0 checks.
+static inline u128 tp_fixed_add(u128 integer,u128 fraction) {
+    __m128 r;
+#ifdef TP_SSE_GRID
+    r=tp_sse_add(tp_ps(integer),tp_ps(fraction));
+#else
+    __asm__ volatile("vaddps %2,%1,%0":"=x"(r):"x"(tp_ps(integer)),"x"(tp_ps(fraction)));
+#endif
+    u128 out;
+    memcpy(&out,&r,16);
+#ifdef TP_SERIAL_NUMERIC
+    if(__builtin_expect(tp_interval && !--tp_check_in,0))
+        return tp_serial_check(out,integer,fraction,integer,0);
+#endif
+    return out;
+}

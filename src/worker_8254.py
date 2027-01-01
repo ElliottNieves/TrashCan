@@ -1,4 +1,4 @@
-"""Use SSE word shifts across four independent vectors of the 8254 worker."""
+"""Packed position conversions and four independent shifts in the 8254 worker."""
 import hashlib
 import re
 
@@ -31,6 +31,30 @@ def columns(rows):
             result.append(f"                memcpy(&{dst},&y{i},16);")
         result.append("            }")
     return "\n".join(result + ["        }"])
+
+
+def fixed_adds(source):
+    # The caller already verifies the entire lifted loop. Check the
+    # localized operands too, including intervening writes and aliases.
+    kinds = {}
+    rows = []
+    count = 0
+    for line in source.splitlines():
+        m = re.fullmatch(r"        (v\d+) = (\w+)\((.*)\);", line)
+        if m:
+            dst, op, args = m.groups()
+            if op == "tp_fa":
+                if [kinds.get(v) for v in args.split(", ")] != ["tp_signed155", "tp_unsigned123"]:
+                    raise ValueError("Review 8254 fixed-point operands")
+                line = line.replace("tp_fa(", "tp_fixed_add(")
+                count += 1
+            kinds[dst] = op
+        else:
+            kinds.clear()
+        rows.append(line)
+    if count != 4:
+        raise ValueError("Review 8254 fixed-point add count")
+    return "\n".join(rows)
 
 
 def vector_shifts(source):

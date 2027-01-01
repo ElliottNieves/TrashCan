@@ -236,12 +236,13 @@ def prepare(code,sse=False,eastern=False):
             if "17" in writes:
                 raise ValueError("Control is no longer invariant")
             pos=next(i for i,s in enumerate(methods) if s.startswith("static __declspec(noinline) void fast_8254("))
-            orig="\n".join(methods[pos:])
+            from worker_8254 import fixed_adds, vector_shifts
+            orig=fixed_adds("\n".join(methods[pos:]))
             if sse:
-                from worker_8254 import vector_shifts
                 orig=vector_shifts(orig)
             candidate,n=re.subn(r"tp_shuffle\((v\d+), v\d+, v17\)",r"\1",orig)
-            if n!=4:
+            candidate=candidate.replace("    u128 v17=ctx->gpr[17];\n","")
+            if n!=4 or re.search(r'\bv17\b',candidate):
                 raise ValueError("Review identity shuffle count")
             guard="""    static const uint8_t identity[16]={3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12};
     if(memcmp(&ctx->gpr[17],identity,16)){baseline_8254(ctx);return;}
