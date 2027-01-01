@@ -1,6 +1,6 @@
 param([switch]$RecordWork,[switch]$XInputOnly,[switch]$ProfileGrid,[ValidateRange(1,12)][int]$JobLanes=8,[switch]$AutoLanes,
       [ValidateRange(540,2400)][int]$Height=540,[ValidateRange(0,7680)][int]$Width=0,[switch]$Fullscreen,[switch]$LegacyHostTiming,
-      [switch]$LegacySpu,[ValidateRange(0,4096)][int]$DrawChunk=0,
+      [switch]$LegacySpu,[ValidateRange(0,4096)][int]$DrawChunk=0,[switch]$AdaptiveChunk,
       [switch]$Unpaced,[switch]$Pose60,[switch]$Interpolate,[switch]$Practice,
       [switch]$BreakOnLanding,[switch]$PersistentFire,[switch]$DryDecomposition,[switch]$InvincibleMottainai,[switch]$UnlimitedMottainaiReach,[switch]$NoBlur,
       [switch]$UnlimitedDrops,[switch]$BossAssist,[switch]$HdArt,[switch]$LineArt,[switch]$Enhanced,[switch]$HighShadows,[switch]$Rumble,[switch]$SkipIntro,[switch]$CheckLaunch,
@@ -162,6 +162,7 @@ $env:TP_GRID_REUSE=if($Interactive -and $LiveEngine -and !$LegacySpu){'1'}else{$
 $env:TP_LOCAL_MFC=$env:TP_GRID_REUSE
 if($DrawChunk -and $DrawChunk -lt 32){throw 'A nonzero DrawChunk must be at least 32'}
 $env:TP_DRAW_CHUNK=if($Interactive -and $LiveEngine -and $DrawChunk){"$DrawChunk"}else{$null}
+$env:TP_ADAPT_CHUNK=if($AdaptiveChunk -and $env:TP_DRAW_CHUNK -eq '160'){'1'}else{$null}
 $env:TP_FLIP_SIGNAL=if($Interactive -and $LiveEngine -and !$LegacyHostTiming){'1'}else{$null}
 $env:TP_PRECISE_CLOCK=$env:TP_FLIP_SIGNAL
 $env:TP_PACE30=if(!$Unpaced){$env:TP_PRECISE_CLOCK}else{$null}

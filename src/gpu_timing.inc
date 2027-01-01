@@ -4,7 +4,8 @@
 extern unsigned cellGcm_flip_request_count(void);
 extern const unsigned tp_detail_first;
 enum { TP_MAX_LISTS=32 };
-static unsigned tp_list_index,tp_chunk_draws,tp_chunk_limit;
+static unsigned tp_list_index,tp_chunk_draws;
+static tp_chunk_plan tp_chunks;
 static int tp_park_submit;
 static unsigned tp_park_lists;
 static struct {
@@ -28,8 +29,11 @@ static void tp_gpu_drop(void) {
 }
 static void tp_gpu_start(void) {
     const char *limit=getenv("TP_DRAW_CHUNK");
-    if(limit && atoi(limit)>=32)tp_chunk_limit=(unsigned)atoi(limit);
-    tp_park_submit=tp_pose_on && tp_chunk_limit==160 && getenv("TP_PARK_SUBMIT")!=NULL;
+    tp_chunks=(tp_chunk_plan){0};
+    if(limit && atoi(limit)>=32)tp_chunks.limit=(unsigned)atoi(limit);
+    tp_park_submit=tp_pose_on && tp_chunks.limit==TP_CHUNK_NORMAL && getenv("TP_PARK_SUBMIT")!=NULL;
+    tp_chunks.adaptive=tp_pose_on && !tp_park_submit && tp_chunks.limit==TP_CHUNK_NORMAL &&
+                       getenv("TP_ADAPT_CHUNK")!=NULL;
     if(!getenv("TP_TIMELINE"))return;
     D3D12_QUERY_HEAP_DESC hd={0};
     hd.Type=D3D12_QUERY_HEAP_TYPE_TIMESTAMP;hd.Count=2*TP_MAX_LISTS;
@@ -106,16 +110,18 @@ static void tp_submit_prefix(void) {
         g.ready=0;
         return;
     }
+    const unsigned submitted=tp_chunk_draws;
+    if(tp_chunks.adaptive)tp_chunks.limit=TP_CHUNK_NORMAL;
     ++tp_list_index;
     tp_chunk_draws=0;
     if(tp_gpu.enabled)g.list->lpVtbl->EndQuery(g.list,tp_gpu.heap,D3D12_QUERY_TYPE_TIMESTAMP,2*tp_list_index);
     static unsigned count;
     ++count;
-    if(!(count&(count-1)))fprintf(stderr,"[tp-chunk] draws=%u submissions=%u frame=%u\n",tp_chunk_limit,count,g_ld_frames);
+    if(!(count&(count-1)))fprintf(stderr,"[tp-chunk] draws=%u submissions=%u frame=%u\n",submitted,count,g_ld_frames);
 }
 static void tp_submit_chunk(void) {
-    if(!tp_chunk_limit || !g.ready || tp_list_index+1>=(tp_pose_on?TP_MAX_LISTS:8) ||
-       ++tp_chunk_draws<tp_chunk_limit)return;
+    if(!tp_chunks.limit || !g.ready || tp_list_index+1>=(tp_pose_on?TP_MAX_LISTS:8) ||
+       ++tp_chunk_draws<tp_chunks.limit)return;
     tp_submit_prefix();
 }
 

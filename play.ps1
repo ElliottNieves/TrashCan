@@ -63,7 +63,10 @@ if($Pose60){$options+='-Pose60'}
 if($Interpolate -and ($Unpaced -or $LegacyHostTiming -or $TemplateRenderer)){
     throw 'Interpolation requires the paced live renderer.'
 }
-if(!$Unpaced -and !$LegacyHostTiming -and !$PSBoundParameters.ContainsKey('DrawChunk')){$DrawChunk=160}
+if(!$Unpaced -and !$LegacyHostTiming -and !$PSBoundParameters.ContainsKey('DrawChunk')){
+    $DrawChunk=160
+    $options+='-AdaptiveChunk'
+}
 $options+='-MixerMode',$MixerMode
 if($OriginalFocus){$options+='-OriginalFocus'}
 if($HardClip){$options+='-HardClip'}
