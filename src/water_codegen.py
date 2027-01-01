@@ -26,6 +26,7 @@ LINE = re.compile(r' +ctx->gpr\[(\d+)\] = spu_(\w+)\(([^;]+)\);')
 HEADER = r'''
 #include "grid_math.h"
 #include "worker_math.h"
+#include "water_insert.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -132,8 +133,39 @@ def generate(source,eastern=False):
     return '\n'.join(out) + '\n', '\n'.join(definitions), '\n'.join(fixtures)
 
 
+def insert_masks(body):
+    """Track CWD/CDD only within a straight-line run of register writes.
+
+    A store to LS cannot change a register. Forget masks at every label,
+    branch, call or unknown statement, including an arithmetic block that
+    uses the register file directly. Never remove a guest register write.
+    """
+    controls = {}
+    result = []
+    for line in body.splitlines():
+        match = LINE.fullmatch(line)
+        if match:
+            dst, op, args = match.groups()
+            if op == 'shufb':
+                operands = args.split(', ')
+                mask = REG.fullmatch(operands[-1]) if len(operands) == 3 else None
+                kind = controls.get(mask[1]) if mask else None
+                fn = {'cwd':'tp_insert_word', 'cdd':'tp_insert_pair'}.get(kind, 'tp_shuffle')
+                line = line.replace('spu_shufb(', fn+'(')
+            if op in ('cwd','cdd'):
+                line = line.replace('spu_'+op+'(', 'tp_'+op+'(')
+            controls[dst] = op
+        elif not line.strip().startswith(('/* nop */;', '/* branch hint (ignored) */;', 'spu_ls_write128(')):
+            controls.clear()
+        result.append(line)
+    return '\n'.join(result)+'\n'
+
+
 def prepare(source,eastern=False):
     body, definitions, _ = generate(source,eastern)
+    body = insert_masks(body)
+    if body.count('tp_insert_word(') != 26 or body.count('tp_insert_pair(') != 6:
+        raise ValueError('Review water/oil insert masks')
     include = '#include "spu_helpers.h"'
     return body.replace(include, include + '\n' + definitions)
 
