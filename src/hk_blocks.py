@@ -106,13 +106,33 @@ def ticket_wait(source,kind,eastern):
         f"{test} {{ if (++tp_ticket_spins >= 12) hk_ticket_wait(ctx); goto {label}; }}")
 
 
+def task_sync(source,kind,eastern):
+    # Preserve every nonzero event acknowledgement. Only calls from a
+    # reviewed image with the expected number of sites reach this helper.
+    source,n=re.subn(r"(?m)^        spu_wrch\(ctx, SPU_WrEventAck, (ctx->gpr\[\d+\])\);$",
+                     r"        hk_ack(ctx, \1);",source)
+    if n!={"collide":6,"integrate":2}[kind]:
+        raise ValueError("Review event acknowledgement sites")
+    return ticket_wait(source,kind,eastern)
+
+
 def eastern_wait(kind,source):
-    # The eastern programs use different register allocations. No western
-    # arithmetic, channel or collision-loop substitutions apply to them.
+    # These workers have different register allocations. Reuse only
+    # synchronization and checked parameter writes, never western arithmetic.
     if sha256(source.encode()).hexdigest()!=EAST_IMAGES[kind][1] or source.count(hk.INCLUDE)!=1:
         raise ValueError("Review changed eastern ticket loop image")
-    return ticket_wait(source,kind,True).replace(
-        hk.INCLUDE,hk.INCLUDE+"\nextern void hk_ticket_wait(spu_context *ctx);")
+    out = []
+    latches = 0
+    for line in task_sync(source,kind,True).splitlines():
+        m = LATCH.fullmatch(line)
+        if m:
+            line = latch(m)
+            latches += 1
+        out.append(line)
+    if latches != {"collide":429,"integrate":470}[kind]:
+        raise ValueError("Review eastern parameter writes")
+    include = hk.INCLUDE+f'\n#define HK_UNIT_NAME "{kind}"\n#define HK_EASTERN_TASK 1\n#include "hk_blocks.h"'
+    return "\n".join(out).replace(hk.INCLUDE,include)+"\n"
 
 
 def emit(kind, source, blocks=True, fixture=None):
@@ -123,13 +143,7 @@ def emit(kind, source, blocks=True, fixture=None):
         source,refs=loops.emit(source)
     if not blocks:
         return source.replace(hk.INCLUDE,hk.INCLUDE+"\n"+refs)
-    # Only the two authenticated images reach this point. Do not elide an
-    # acknowledgement with any set bits, even if the bit is absent right now.
-    source,n=re.subn(r"(?m)^        spu_wrch\(ctx, SPU_WrEventAck, (ctx->gpr\[\d+\])\);$",
-                     r"        hk_ack(ctx, \1);",source)
-    if n!={"collide":6,"integrate":2}[kind]:
-        raise ValueError("Review event acknowledgement sites")
-    source=ticket_wait(source,kind,False)
+    source=task_sync(source,kind,False)
     out, pending, sites=[], [], []
     latches=ops=runs=0
     def flush():

@@ -69,8 +69,12 @@ static __declspec(noinline) void hk_retry_init(void){
 // All nonzero writes go through the complete locked channel handler.
 static inline __attribute__((always_inline)) void hk_ack(spu_context *ctx,u128 value){
     if(__builtin_expect(hk_empty_mode<0,0))hk_retry_init();
-    if(hk_empty_mode && !value._u32[0] &&
-       (ctx->image_id==281619384u || ctx->image_id==298404646u)){
+#ifdef HK_EASTERN_TASK
+    const int reviewed=ctx->image_id==447044336u || ctx->image_id==408817562u;
+#else
+    const int reviewed=ctx->image_id==281619384u || ctx->image_id==298404646u;
+#endif
+    if(hk_empty_mode && !value._u32[0] && reviewed){
         SPU_EVENT_CLEAR(ctx,0u);
         hk_after_empty(ctx);
         return;

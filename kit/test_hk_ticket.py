@@ -21,6 +21,46 @@ class Ticket(unittest.TestCase):
                 hk.ticket_wait("loc_00017ADC:\n", task, True)
 
     @unittest.skipUnless(C.is_file(), "Requires the kit compiler")
+    def test_empty_ack_only_in_reviewed_tasks(self):
+        code = r"""
+#include <stdint.h>
+typedef struct { uint32_t _u32[4]; } u128;
+typedef struct {
+    uint32_t image_id,event_mask,event_status,resv_ea,resv_valid;
+} spu_context;
+static unsigned locked,empty,yields;
+#define HK_RETRY_YIELD() ((void)++yields)
+#define HK_RETRY_PAUSE() ((void)0)
+#define SPU_EVENT_CLEAR(ctx,mask) ((void)++empty)
+#define SPU_WrEventAck 1
+static void spu_wrch(spu_context* ctx,unsigned ch,u128 arg){++locked;}
+#include "hk_retry.h"
+int main(void) {
+    const unsigned ids[]={281619384,298404646,447044336,408817562,0};
+    hk_empty_mode=hk_retry_mode=1;
+    for(unsigned i=0;i<5;i++){
+        spu_context ctx={ids[i],0x400,0,128,1};
+        u128 word={{0,1,2,3}};
+        locked=empty=yields=0;
+        for(int j=0;j<64;j++)hk_ack(&ctx,word);
+        int selected=i==FIRST || i==FIRST+1;
+        if(empty!=(selected?64:0) || empty+locked!=64 || yields!=selected)return 1;
+        word._u32[0]=1;
+        hk_ack(&ctx,word);
+        if(locked!=(selected?1:65))return 2;
+    }
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src, exe = Path(tmp)/"ack.c", Path(tmp)/"ack.exe"
+            src.write_text(code, encoding="utf-8")
+            for flags in (["-DFIRST=0"], ["-DFIRST=2","-DHK_EASTERN_TASK"]):
+                subprocess.run([C, "-O2", "-fms-extensions", *flags, "-I", ROOT/"src",
+                                src, "-o", exe], check=True)
+                subprocess.run([exe], check=True, timeout=5)
+
+    @unittest.skipUnless(C.is_file(), "Requires the kit compiler")
     def test_retry_keeps_read_and_comparison(self):
         source = r"""
 typedef struct { unsigned short _u16[8]; } word;

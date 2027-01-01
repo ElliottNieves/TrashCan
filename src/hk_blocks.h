@@ -1,5 +1,7 @@
 #pragma once
+#ifndef HK_EASTERN_TASK
 #include "havok_math.h"
+#endif
 #include "hk_retry.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,7 +11,7 @@
 // blocks that have no exits or externally observable calls. Validation
 // computes each reference before the destination register changes.
 static __declspec(thread) int hk_ops_mode=-1, hk_args_mode=-1;
-static __declspec(thread) unsigned long long hk_ops_checked,hk_args_checked;
+static __declspec(thread) unsigned long long hk_args_checked;
 static __declspec(noinline) void hk_init_modes(void){
     const char *o=getenv("TP_HK_BLOCKS"), *p=getenv("TP_HK_PARAMS");
     hk_ops_mode=o && !strcmp(o,"2")?2:o && !strcmp(o,"1");
@@ -31,6 +33,8 @@ static __declspec(noinline) void hk_report(unsigned long long *total,const char*
           failed?"mismatch":"verified",what,count,HK_UNIT_NAME,line);
     if(failed)abort();
 }
+#ifndef HK_EASTERN_TASK
+static __declspec(thread) unsigned long long hk_ops_checked;
 static __declspec(noinline) u128 hk_compare(u128 out,u128 a,u128 b,u128 c,int op,int line){
     u128 ref=op==0?spu_fa_ref(a,b):op==1?spu_fs_ref(a,b):op==2?spu_fm_ref(a,b):
         op==3?spu_fma_ref(a,b,c):op==4?spu_fms_ref(a,b,c):spu_fnms_ref(a,b,c);
@@ -45,3 +49,4 @@ static __declspec(noinline) u128 hk_compare(u128 out,u128 a,u128 b,u128 c,int op
 #define hk_fma(a,b,c) HK_DO(fma,3,a,b,c,a,b,c)
 #define hk_fms(a,b,c) HK_DO(fms,4,a,b,c,a,b,c)
 #define hk_fnms(a,b,c) HK_DO(fnms,5,a,b,c,a,b,c)
+#endif
