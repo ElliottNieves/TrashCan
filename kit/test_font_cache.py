@@ -51,7 +51,7 @@ int main(){
             m.eM22.value=1;
             GLYPHMETRICS metrics{};
             DWORD len=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metrics,0,nullptr,&m);
-            NativeGlyph *g=native_glyph(ch,m);
+            NativeGlyph *g=native_glyph(ch,m,(i&1)==0);
             if(len==GDI_ERROR){assert(!g);continue;}
             assert(g && g->length==len && !std::memcmp(&metrics,&g->metric,sizeof metrics));
             std::vector<uint8_t> original(len),scratch(len+1,0xba);
@@ -66,6 +66,21 @@ int main(){
                 assert(scratch[len]==0xba);
                 if(len)std::memset(scratch.data(),0xff,len);
             }
+            MAT2 big=m;
+            big.eM11.value=SHORT(4u*m.eM11.fract>>16);
+            big.eM11.fract=WORD(4u*m.eM11.fract);
+            big.eM22.value=4;
+            len=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metrics,0,nullptr,&big);
+            if(len==GDI_ERROR || len>512*512)continue;
+            original.assign(len,0);
+            if(len){
+                assert(GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metrics,len,
+                                        original.data(),&big)==len);
+                for(auto &v:original)v=uint8_t((v*255+32)/64);
+            }
+            GLYPHMETRICS together{};
+            assert(draw_mask(ch,big,together,scratch,512*512)==len);
+            assert(!std::memcmp(&metrics,&together,sizeof metrics) && original==scratch);
         }
         SelectObject(face.dc,old);
         DeleteObject(f);

@@ -36,15 +36,14 @@ static InkTile *larger_tile(uint32_t ch,const MAT2& m) {
         v->value=SHORT(scaled>>16);v->fract=WORD(scaled);
     }
     GLYPHMETRICS metric{};
-    DWORD size=GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metric,0,nullptr,&big);
-    if(!size||size>512*512)return nullptr;
-    q.age=0;q.bits.resize(size);
-    if(GetGlyphOutlineW(face.dc,ch,GGO_GRAY8_BITMAP,&metric,size,q.bits.data(),&big)!=size)return nullptr;
+    const DWORD size=draw_mask(ch,big,metric,q.bits,512*512);
+    if(size==GDI_ERROR)return nullptr;
+    q.age=0;
+    if(!size)return nullptr;
     q.stride=(metric.gmBlackBoxX+3)&~3u;q.rows=metric.gmBlackBoxY;
     if(q.stride<=0 || q.rows<=0 || size_t(q.rows)*q.stride>size)return nullptr;
     q.ox=metric.gmptGlyphOrigin.x;q.oy=metric.gmptGlyphOrigin.y;
     q.key=key;q.age=++age;
-    for(auto &a:q.bits)a=uint8_t((a*255+32)/64);
     return &q;
 }
 static void remember(uint32_t surface,uint32_t ch,const MAT2 &matrix,int line,

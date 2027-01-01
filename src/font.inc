@@ -22,6 +22,7 @@ struct Raster {
     HFONT fonts[7]{};
     TEXTMETRICW metrics[7]{};
     bool measured[7]{};
+    struct Choice { uint16_t ch; int index; } choices[256]{};
     bool measure(TEXTMETRICW &out){
         if(current<0)return false;
         if(!measured[current]){
@@ -40,6 +41,7 @@ struct Raster {
         if(dc && initial)SelectObject(dc,initial);
         current=-1;
         std::memset(measured,0,sizeof measured);
+        std::memset(choices,0,sizeof choices);
         for(auto &f:fonts){if(f)DeleteObject(f);f=nullptr;}
     }
     ~Raster(){clear();if(dc)DeleteDC(dc);}
@@ -74,6 +76,8 @@ struct Raster {
             return 1;
         }();
         wchar_t c=wchar_t(ch);
+        auto &cached=choices[(ch*0x9e3779b1u)>>24];
+        if(cached.ch==ch && choose(cached.index))return true;
         int first=(ch>=0xac00 && ch<=0xd7af)?4:preference;
         const int order[]={0,first,1,2,3,4,5,6};
         unsigned seen=0;
@@ -82,7 +86,10 @@ struct Raster {
             seen|=1u<<n;
             WORD glyph=0xffff;
             if(choose(n) && GetGlyphIndicesW(dc,&c,1,&glyph,GGI_MARK_NONEXISTING_GLYPHS)==1 &&
-               glyph!=0xffff && glyph!=0)return true;
+               glyph!=0xffff && glyph!=0){
+                cached={uint16_t(ch),n};
+                return true;
+            }
         }
         return choose(0);
     }
@@ -210,7 +217,7 @@ template<bool draw> static void glyph(C* c) {
     double pen=c->fpr[1];
     MAT2 ink=matrix;
     const bool fit=draw && valid(s) && valid(t) && ending_ink(c,a,s,ch,ink,pen);
-    auto *entry=native_glyph(ch,matrix);
+    auto *entry=native_glyph(ch,matrix,draw && !fit);
     if(!entry)return;
     GLYPHMETRICS g=entry->metric;
     DWORD len=entry->length;
@@ -225,7 +232,7 @@ template<bool draw> static void glyph(C* c) {
     if(draw && valid(s) && valid(t)) {
         if(fit){
             matrix=ink;
-            entry=native_glyph(ch,matrix);
+            entry=native_glyph(ch,matrix,true);
             if(!entry)return;
             g=entry->metric;
             len=entry->length;
