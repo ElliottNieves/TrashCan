@@ -6,17 +6,26 @@
 #include <cstdio>
 #include <cstdlib>
 namespace {
+// SDL handles and haptic renewal belong to the polling thread. Game threads
+// see one complete sample and can queue a motor request without waiting on
+// discovery, HID reads, disconnects or a driver's rumble call.
 struct Device {
     SDL_JoystickID id;
     SDL_Gamepad* handle;
     XINPUT_STATE state;
-    WORD low, high;
+    XINPUT_VIBRATION applied;
     ULONGLONG renewed;
 };
 Device slots[4]{};
+struct Sample {
+    SDL_JoystickID id;
+    XINPUT_STATE state;
+    XINPUT_VIBRATION requested;
+};
+Sample published[4]{};
 SRWLOCK mutex=SRWLOCK_INIT;
 ULONGLONG next_scan;
-bool ready;
+std::atomic<bool> ready{false};
 constexpr SDL_GamepadButton byBit[]={
     SDL_GAMEPAD_BUTTON_DPAD_UP,SDL_GAMEPAD_BUTTON_DPAD_DOWN,
     SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
@@ -42,7 +51,7 @@ void rescan(){
                 slots[p].id=list[i];
                 slots[p].handle=h;
                 tp_controls::names().set(p,SDL_GetGamepadName(h));
-                std::fprintf(stderr,"[input] SDL3 port %d connected: %s\n",p,SDL_GetGamepadName(h));
+                std::fprintf(stderr,"[input] SDL3 port %d connected\n",p);
             }
             break;
         }
@@ -71,8 +80,11 @@ extern "C" bool tp_sdl_start(){
 extern "C" bool tp_sdl_update(bool focused, ULONGLONG ms){
     bool changed=false;
     SDL_UpdateGamepads();
-    AcquireSRWLockExclusive(&mutex);
     for(auto& d:slots) if(d.handle && !SDL_GamepadConnected(d.handle)){
+        // Stop accepting requests for the old instance before closing it.
+        AcquireSRWLockExclusive(&mutex);
+        published[&d-slots]={};
+        ReleaseSRWLockExclusive(&mutex);
         std::fprintf(stderr,"[input] SDL3 port %d disconnected\n",int(&d-slots));
         tp_controls::names().set(unsigned(&d-slots),nullptr);
         SDL_CloseGamepad(d.handle);
@@ -91,38 +103,48 @@ extern "C" bool tp_sdl_update(bool focused, ULONGLONG ms){
         g.sThumbRY=invert(SDL_GetGamepadAxis(h,SDL_GAMEPAD_AXIS_RIGHTY));
         g.bLeftTrigger=trigger(SDL_GetGamepadAxis(h,SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
         g.bRightTrigger=trigger(SDL_GetGamepadAxis(h,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
-        if(!focused){d.low=0;d.high=0;}
-        if(d.renewed && (!d.low && !d.high)){
-            SDL_RumbleGamepad(h,0,0,0);
-            d.renewed=0;
-        } else if((d.low||d.high) && (!d.renewed || ms-d.renewed>=150)){
-            SDL_RumbleGamepad(h,d.low,d.high,300);
-            d.renewed=ms;
-        }
         d.state.Gamepad=g;
         ++d.state.dwPacketNumber;
     }
+    XINPUT_VIBRATION commands[4];
+    AcquireSRWLockExclusive(&mutex);
+    for(unsigned i=0;i<4;++i){
+        auto& s=published[i];
+        const auto& d=slots[i];
+        if(!focused || s.id!=d.id)s.requested={};
+        s.id=d.id;
+        s.state=d.state;
+        commands[i]=s.requested;
+    }
     ReleaseSRWLockExclusive(&mutex);
+    for(unsigned i=0;i<4;++i){
+        auto& d=slots[i];
+        if(!d.handle)continue;
+        const auto& v=commands[i];
+        const WORD low=v.wLeftMotorSpeed,high=v.wRightMotorSpeed;
+        const bool active=low || high;
+        if(low!=d.applied.wLeftMotorSpeed || high!=d.applied.wRightMotorSpeed ||
+           (active && ms-d.renewed>=150)){
+            SDL_RumbleGamepad(d.handle,low,high,active?300:0);
+            d.applied=v;
+            d.renewed=ms;
+        }
+    }
     return changed;
 }
 extern "C" DWORD WINAPI tp_sdl_read(DWORD i,XINPUT_STATE* state){
     if(i>=4) return ERROR_DEVICE_NOT_CONNECTED;
     AcquireSRWLockShared(&mutex);
-    bool ok=slots[i].handle!=nullptr;
-    if(ok)*state=slots[i].state;
+    bool ok=published[i].id!=0;
+    if(ok)*state=published[i].state;
     ReleaseSRWLockShared(&mutex);
     return ok?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
 }
 extern "C" DWORD WINAPI tp_sdl_rumble(DWORD i,XINPUT_VIBRATION* v){
     if(i>=4)return ERROR_DEVICE_NOT_CONNECTED;
     AcquireSRWLockExclusive(&mutex);
-    auto& d=slots[i];
-    bool ok=d.handle!=nullptr;
-    if(ok && (d.low!=v->wLeftMotorSpeed || d.high!=v->wRightMotorSpeed)){
-        d.low=v->wLeftMotorSpeed;
-        d.high=v->wRightMotorSpeed;
-        if(d.low||d.high)d.renewed=0;
-    }
+    bool ok=published[i].id!=0;
+    if(ok)published[i].requested=*v;
     ReleaseSRWLockExclusive(&mutex);
     return ok?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
 }
