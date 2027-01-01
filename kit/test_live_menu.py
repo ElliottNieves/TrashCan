@@ -1,5 +1,6 @@
 """Exercise the actual menu message handler without injecting desktop input."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,11 +15,13 @@ class LiveMenu(unittest.TestCase):
     def test_live_controls(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
-            source, exe, ini = path/"menu.cpp", path/"menu.exe", path/"launcher.ini"
+            (path/"build-probe").mkdir()
+            source, exe, ini = path/"menu.cpp", path/"build-probe/TrashCan.exe", path/"launcher.ini"
             source.write_text(FIXTURE, encoding="ascii")
             ini.write_text("size=1920x1080\nshadows\nmusicVolume=9\n", encoding="ascii")
             subprocess.run([CXX, "-std=c++20", "-O1", "-static", "-I", ROOT/"src",
                             source, "-o", exe, "-luser32"], check=True)
+            shutil.copyfile(exe,path/"TrashCanLauncher.exe")
             env = {k: v for k, v in os.environ.items() if not k.startswith(("TP_", "PAD_"))}
             env.update(TP_LAUNCHER_INI=str(ini), TP_INTERACTIVE="1", TP_MASTER_VOLUME="47",
                        TP_MUSIC_VOLUME="9", TP_EFFECTS_VOLUME="0", TP_QUIT_KEY="112")
@@ -29,6 +32,8 @@ class LiveMenu(unittest.TestCase):
                          "effectsVolume=100", "quitKey=0", "menuKey=112"):
                 self.assertIn(item, lines)
             self.assertNotIn("musicVolume=9", lines)
+            report = (path/"report.txt").read_text().splitlines()
+            self.assertEqual(report, ["3840,2160,60,4,1,1,2,85,4,312,587,299,188"])
 
 
 FIXTURE = r"""
@@ -55,7 +60,12 @@ static bool closed(){
     MSG msg{};
     return PeekMessageW(&msg,nullptr,WM_CLOSE,WM_CLOSE,PM_REMOVE)!=0;
 }
-int main(){
+int main(int argc,char **argv){
+    if(argc>1){
+        if(argc!=4 || strcmp(argv[1],"--report") || strspn(argv[2],"0123456789")!=strlen(argv[2]))return 2;
+        std::ofstream("report.txt",std::ios::app)<<argv[3]<<"\n";
+        return 0;
+    }
     auto &s=state();auto &p=tp_controls::profile();
     assert(!closed() && !p.quitKey && p.hotkey==VK_F1);
     s.ready=true;
@@ -70,6 +80,7 @@ int main(){
     assert(changes==3 && gain[1]==0 && saved("musicVolume=0"));
     padKey(XINPUT_GAMEPAD_DPAD_DOWN);padKey(XINPUT_GAMEPAD_DPAD_RIGHT);
     assert(gain[2]==5 && saved("effectsVolume=5"));
+    key(VK_DOWN);assert(action(Sound,s.row)==ReportIssue);
     key(VK_DOWN);key(VK_RETURN);
     assert(gain[0]==100 && gain[1]==100 && gain[2]==100);
     s.width=panelW;s.tall=panelHeight(Sound);
@@ -97,9 +108,22 @@ int main(){
     selectPage(Controls);resetSection(nullptr,Controls);
     key(VK_NEXT);assert(s.page==Cheats);key(VK_NEXT);assert(s.page==Display);
     s.tall=panelHeight(Display);
-    LPARAM point=MAKELPARAM(520,rowTop(rows(Display))+12);
+    for(int page=0;page<tabCount;++page){
+        assert(action(page,rows(page))==ReportIssue && action(page,lastRow(page))==ExitGame);
+        assert(panelHeight(page)<=panelH);
+    }
+    LPARAM point=MAKELPARAM(520,rowTop(resetRow(Display))+12);
     message(nullptr,WM_LBUTTONDOWN,0,point);assert(s.confirmQuit && !closed());
-    key(VK_LEFT);assert(!s.confirmQuit && s.row==rows(Display));
+    key(VK_LEFT);assert(!s.confirmQuit && s.row==resetRow(Display));
+    s.outputWidth=3840;s.outputHeight=2160;s.rate=60;s.aa=4;s.vrr=true;s.shadows=true;s.lens=2;
+    s.drops=true;s.smash=true;s.rot=true;s.reach=true;
+    s.reportStage=4;s.reportFlip=312;s.reportFps=587;s.reportSource=299;s.reportPeak=188;
+    message(nullptr,WM_MOUSEMOVE,0,MAKELPARAM(345,rowTop(rows(Display))+12));
+    assert(action(Display,s.row)==ReportIssue);
+    key(VK_LEFT);key(VK_RIGHT);assert(!std::ifstream("report.txt"));
+    padKey(XINPUT_GAMEPAD_A);
+    for(int i=0;i<100 && !std::ifstream("report.txt");i++)Sleep(10);
+    assert(s.open && !closed() && std::ifstream("report.txt"));
     assert(!s.saveError);
     selectPage(Sound);key(VK_LEFT,1LL<<30);
     assert(settingsTimer().window==target && saved("masterVolume=100"));

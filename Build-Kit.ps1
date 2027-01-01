@@ -13,7 +13,8 @@ if((Get-FileHash $python).Hash -ne 'D1F04D990AEE1253D8569E8E5104E30FA9F5FA830899
     throw 'Python archive failed verification'
 }
 $refs=@('WPF\PresentationCore','WPF\PresentationFramework','WPF\WindowsBase','System.Xaml','System.Windows.Forms','System.IO.Compression','System.IO.Compression.FileSystem')|ForEach-Object{"/r:$fx\$_.dll"}
-$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions','Saves','RecompLauncher')|ForEach-Object{"launcher\$_.cs"}
+$refs+="/r:$fx\System.Web.Extensions.dll"
+$code=@('Launcher','Setup','Display','Controls','Devices','Settings','Editions','Saves','RecompLauncher','Report')|ForEach-Object{"launcher\$_.cs"}
 $scripts=@('play.ps1','smoke.ps1','av-options.ps1','prepare-shaders.ps1')|ForEach-Object{"/resource:$_,$_"}
 $scripts+='/resource:launcher\pso_history.py,pso_history.py'
 $scripts+='/resource:THIRD_PARTY.md,THIRD_PARTY.md'

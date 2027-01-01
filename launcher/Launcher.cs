@@ -675,6 +675,8 @@ internal sealed partial class Launcher {
         bool test=sync || testSetup || (args.Length==1 && args[0]=="--test");
         try{
             var app=new Application();
+            if(args.Length>0 && args[0]=="--report")
+                return RunReportDialog(app,args);
             string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".local");
             if(test){
                 app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -682,7 +684,10 @@ internal sealed partial class Launcher {
                 string temporary=Path.Combine(local,"launcher-test-"+Guid.NewGuid().ToString("N")+".ini");
                 try{
                     if(testSetup)TestImportChoices(temporary);
-                    else new Launcher(temporary).Test(sync);
+                    else {
+                        if(!sync)TestReportDialog();
+                        new Launcher(temporary).Test(sync);
+                    }
                 }
                 finally{File.Delete(temporary);}
                 return 0;

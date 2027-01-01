@@ -74,6 +74,12 @@ struct LiveOverlay {
         if(stamp-start>=hz/2){
             double perSecond=double(hz)/double(stamp-start);
             fps=samples*perSecond;sourceFps=sources*perSecond;peak=1000.*largest/hz;
+            auto &s=tp_live::state();
+            if(!s.open){
+                s.reportFps=unsigned(fps*10+.5);
+                s.reportSource=unsigned(sourceFps*10+.5);
+                s.reportPeak=unsigned(peak*10+.5);
+            }
             start=stamp;samples=sources=0;largest=0;dirty=true;
         }
     }

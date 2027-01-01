@@ -130,7 +130,7 @@ struct OverlayArt {
             L"Anti-aliasing",L"Soft shadows",L"Depth of field",L"Master volume",L"Music",L"Sound effects",
             L"Settings hotkey",L"Quit game hotkey",L"Edit controls for",L"Controller",L"Button icons",L"Swap face buttons",
             L"Stick dead zone",L"Vibration",L"Vibration strength",L"Controller buttons",
-            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Weak objects",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults",L"Quit game"};
+            L"Player 1 keyboard bindings",L"Unlimited drops",L"Boss assist",L"Weak objects",L"Persistent fire",L"Dry decomposition",L"Invincible Mottainai",L"Unlimited Mottainai reach",L"Reset to defaults",L"Quit game",L"Report a bug or performance issue"};
         const wchar_t *values[]={
             s.counter==0?L"Off":s.counter==1?L"Compact":L"Detailed",limit,
             s.rate==0?L"Uncapped":s.vrrSupport?on(s.vrr):L"Unavailable",on(s.fullscreen),
@@ -141,7 +141,7 @@ struct OverlayArt {
             s.capture && action(page,picked)==QuitShortcut?L"Press a key":quit,
             s.player?L"Player 2":L"Player 1",
             slot,tp_controls::styles[editStyle],on(editSwap),zone,on(s.motors),motor,
-            L"Rebind  \u203a",L"Rebind  \u203a",on(s.drops),on(s.boss),on(s.smash),on(s.burn),on(s.rot),on(s.protect),on(s.reach),L"",L""};
+            L"Rebind  \u203a",L"Rebind  \u203a",on(s.drops),on(s.boss),on(s.smash),on(s.burn),on(s.rot),on(s.protect),on(s.reach),L"",L"",L""};
         const wchar_t *help[]={
             L"Detailed shows average frame time and source FPS.",rateHelp,
             L"Enable VRR on the display and in the driver first.",L"F11 switches between fullscreen and windowed.",
@@ -165,7 +165,8 @@ struct OverlayArt {
             L"Breakable objects shatter wherever they land.",L"Burning objects stay lit until they explode.",
             L"Decomposition balls work as if they are always underwater.",L"Protect Mottainai objects from destruction.",
             L"Helpers can grab Mottainai at any height in the bin.",L"Restore defaults for this section only.",
-            s.confirmQuit?L"Unsaved progress will be lost. Select again to quit.":L"Return to the desktop."};
+            s.confirmQuit?L"Unsaved progress will be lost. Select again to quit.":L"Return to the desktop.",
+            L"Review diagnostics and add an optional note before sending."};
         static_assert(std::size(names)==Bind && std::size(values)==Bind && std::size(help)==Bind);
         for(int i=0;i<n;i++){
             if(previous>=0 && i!=previous && i!=picked)continue;
@@ -193,17 +194,23 @@ struct OverlayArt {
         }
         if(volumeOnly)return;
         const int y=220+visible(page)*62;
-        if(previous>=0)background(20,y-1,664,120);
-        int resetWidth=remap?656:324;
-        block(24,y,resetWidth,58,8,picked==n?amber:0xff202730);
-        label(names[Reset],24,y,resetWidth,56,22,picked==n?0xff14181d:muted,true,1);
+        if(previous>=0)background(20,y-(remap?1:63),664,remap?120:182);
         if(!remap){
-            bool chosen=picked==n+1;
+            const bool chosen=picked==n;
+            block(24,y-62,656,58,8,chosen?amber:0xff202730);
+            label(names[ReportIssue],24,y-62,656,56,22,chosen?0xff14181d:blue,true,1);
+        }
+        const int reset=resetRow(page);
+        int resetWidth=remap?656:324;
+        block(24,y,resetWidth,58,8,picked==reset?amber:0xff202730);
+        label(names[Reset],24,y,resetWidth,56,22,picked==reset?0xff14181d:muted,true,1);
+        if(!remap){
+            bool chosen=picked==reset+1;
             block(356,y,324,58,8,chosen?amber:0xff202730);
             swprintf_s(info,L"Quit game    %ls",quit);
             label(s.confirmQuit?L"Confirm quit":info,356,y,324,56,22,chosen?0xff14181d:muted,true,1);
         }
-        auto hint=picked==n?help[Reset]:remap?L"Choose an action. Existing assignments swap places.":help[action(page,picked)];
+        auto hint=picked==reset?help[Reset]:remap?L"Choose an action. Existing assignments swap places.":help[action(page,picked)];
         wchar_t deviceName[96]{};
         if(page==Controls && action(page,picked)==Device && s.connected){
             tp_controls::names().get(unsigned(deviceSlot),deviceName);

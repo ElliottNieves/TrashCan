@@ -19,7 +19,7 @@ constexpr int tabCount=Cheats+1,tabWidth=648/tabCount;
 enum Row { Counter, Rate, Sync, Fullscreen, AA, Shadows, Lens,
     MasterVolume, MusicVolume, EffectsVolume,
     Shortcut, QuitShortcut, Player, Device, Layout, SwapFaces, Deadzone, Rumble, Strength, PadMap, KeyMap,
-    Drops, Boss, Smash, Burn, Rot, Protect, Reach, Reset, ExitGame, Bind };
+    Drops, Boss, Smash, Burn, Rot, Protect, Reach, Reset, ExitGame, ReportIssue, Bind };
 inline bool option(const char *key){auto s=std::getenv(key);return s && std::strcmp(s,"1")==0;}
 inline bool interactive(){
     static const bool enabled=option("TP_INTERACTIVE") && !std::getenv("TP_GRID_BENCH") &&
@@ -41,6 +41,9 @@ struct State {
     std::atomic<int> page{Display},row{0},player{0},owner{0},counter{tp_controls::envInt("TP_FPS_COUNTER",0,2,0)},rate{60},maxRate{60},height{0};
     std::atomic<unsigned> connectedSlots{0};
     std::atomic<int> outputWidth{0},outputHeight{0};
+    // Last successful presentation before opening Settings. Keep the
+    // half-second counter sample even while the user writes a report.
+    std::atomic<unsigned> reportStage{0},reportFlip{0},reportFps{0},reportSource{0},reportPeak{0};
     std::atomic<int> rateEntry{-1}; // -1 when no keyboard edit is pending
     std::atomic<bool> vrr{option("TP_VRR")};
     std::atomic<int> aa{msaa()};
@@ -62,20 +65,23 @@ struct State {
     }
 };
 inline State &state(){static State data;return data;}
+#include "report_window.inc"
 constexpr UINT menuKey=WM_APP+0x348,menuSelect=WM_APP+0x349;
-constexpr int panelW=704,panelH=1210;
+constexpr int panelW=704,panelH=1272;
 inline bool binding(int page){return page==Buttons || page==Keyboard;}
 inline int rows(int page){
     return binding(page)?16:page==Display?MasterVolume-Counter:page==Sound?Shortcut-MasterVolume:
         page==Controls?Drops-Shortcut:Reset-Drops;
 }
-inline int lastRow(int page){return rows(page)+int(!binding(page));}
-inline int visible(int page){return binding(page)?8:rows(page);}
-inline int panelHeight(int page){return panelH-(11-visible(page))*62;}
+inline int resetRow(int page){return rows(page)+int(!binding(page));}
+inline int lastRow(int page){return resetRow(page)+int(!binding(page));}
+inline int visible(int page){return binding(page)?8:resetRow(page);}
+inline int panelHeight(int page){return panelH-(12-visible(page))*62;}
 inline int group(int page){return binding(page)?Controls:page;}
 inline int rowTop(int i){return 220+i*62;}
 inline int action(int page,int i){
-    if(i>=rows(page))return i==rows(page)||binding(page)?Reset:ExitGame;
+    if(i>=resetRow(page))return i==resetRow(page)||binding(page)?Reset:ExitGame;
+    if(i==rows(page))return ReportIssue;
     if(binding(page))return Bind+i;
     return (page==Controls?Shortcut:page==Cheats?Drops:page==Sound?MasterVolume:Counter)+i;
 }
@@ -183,6 +189,11 @@ inline void change(HWND window,int dir,bool activate,bool repeat=false){
         case Protect:s.protect=!s.protect;break;
         case Reach:s.reach=!s.reach;break;
         case Reset:if(activate)resetSection(window,page);return;
+        case ReportIssue:
+            if(activate && interactive() && !openReport())
+                MessageBoxW(window,L"Could not open the report window. Check that TrashCanLauncher.exe is in the game folder.",
+                            L"TrashCan",MB_OK|MB_ICONWARNING);
+            return;
         case ExitGame:
             if(activate){
                 if(s.confirmQuit.exchange(true)){
@@ -265,7 +276,7 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
         if(binding(page) && click && y>=12 && y<76 && x>=20 && x<170){selectPage(Controls);return true;}
         int local=(y-220)/62;
         if(x>=26 && x<=panelW-26 && y>=220 && local<=visible(page) && (y-220)%62<59){
-            int pick=local==visible(page)?n+int(!binding(page)&&x>=352):local+(binding(page)&&x>=352?8:0);
+            int pick=local==visible(page)?resetRow(page)+int(!binding(page)&&x>=352):local+(binding(page)&&x>=352?8:0);
             if(i!=pick)selectRow(pick);
             if(click)change(w,x>=399 && x<489?-1:1,true);
         }
@@ -339,8 +350,8 @@ inline bool message(HWND w,UINT msg,WPARAM key,LPARAM lp){
     }else if(key==VK_UP || key==VK_DOWN){
         const int count=lastRow(page)+1;
         selectRow((i+(key==VK_UP?-1:1)+count)%count);
-    }else if(!binding(page) && i>=n && (key==VK_LEFT || key==VK_RIGHT)){
-        selectRow(i==n?n+1:n);
+    }else if(!binding(page) && i>=resetRow(page) && (key==VK_LEFT || key==VK_RIGHT)){
+        selectRow(i==resetRow(page)?lastRow(page):resetRow(page));
     }else if(key==VK_RIGHT || key==VK_RETURN || key==VK_SPACE || key==VK_LEFT)
         change(w,key==VK_LEFT?-1:1,key==VK_RETURN || key==VK_SPACE,repeat);
     return true;

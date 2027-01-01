@@ -129,6 +129,7 @@ struct Pacer {
     Tick maxWake=0;
     PresentWait presentWait;
     PresentHealth health;
+    PresentGap gapReport;
     ComPtr<IDXGIAdapter3> memoryAdapter;
     ~Pacer(){
         for(auto h:{changed,done,timer,thread})if(h)CloseHandle(h);
@@ -390,6 +391,19 @@ struct Pacer {
         }
         overlay.completed(s.id,returned,hz,hr);
         if(overlay.available){
+            auto& snapshot=tp_live::state();
+            if(hr==S_OK && !snapshot.open){
+                snapshot.reportStage=s.stage;
+                snapshot.reportFlip=s.id;
+            }
+            if(gapReport.observe(hr==S_OK,s.hasPose,hz,s.ready,started+slept,prepared,submitted,returned)){
+                const auto& m=gapReport.sample;
+                const auto& live=tp_live::state();
+                std::fprintf(stderr,"[tp-gap] id=%u stage=%u menu_hz=%d settings=%d aa=%d target=%d "
+                    "gap_ms=%.2f source_wait_ms=%.2f display_work_ms=%.2f present_ms=%.2f\n",
+                    s.id,s.stage,s.menuHz,int(live.open.load()),live.aa.load(),live.rate.load(),
+                    m.gapMs,m.sourceWaitMs,m.displayMs,m.presentMs);
+            }
             if(hr!=S_OK || !s.hasPose || s.order.rate<0)health.previous=0;
             else if(health.observe(s.id,s.order.rate,hz,s.ready,due,started+slept,prepared,submitted,returned)){
                 // Query memory only on a sustained slowdown. Copy includes
