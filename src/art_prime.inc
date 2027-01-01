@@ -1,7 +1,7 @@
 // One reader owns the manifest, budget and registration. Each work item
 // has a separate validated file handle and decompressor. All workers are
 // joined before any image can be used or the codec can be unloaded.
-enum { TP_PRIME_BATCH=24 };
+enum { TP_PRIME_BATCH=48 };
 typedef struct {
     HANDLE file;
     DWORD stored,bytes;
@@ -15,6 +15,7 @@ typedef struct {
     unsigned helpers,count,loaded;
     volatile LONG cursor;
     u64 bytes;
+    unsigned order[TP_PRIME_BATCH];
     tp_prime_input entries[TP_PRIME_BATCH];
 } tp_prime_queue;
 
@@ -22,7 +23,7 @@ static void tp_prime_process(tp_prime_queue *q){
     for(;;){
         unsigned i=(unsigned)InterlockedIncrement(&q->cursor)-1;
         if(i>=q->count)return;
-        tp_prime_input *job=&q->entries[i];
+        tp_prime_input *job=&q->entries[q->order[i]];
         u8 *data=(u8*)malloc(job->bytes);
         if(data && !tp_art_read_pixels(job->file,job->stored,data,job->bytes)){
             free(data);
@@ -48,6 +49,17 @@ static void tp_prime_start(tp_prime_queue *q){
 
 static void tp_prime_flush(tp_prime_queue *q){
     if(!q->count)return;
+    // Start large compressed reads first so smaller images can finish
+    // alongside them. Only reorder work indices. The byte budget, labels
+    // and registration priority still follow the original manifest.
+    for(unsigned i=0;i<q->count;++i){
+        unsigned j=i;
+        while(j && q->entries[q->order[j-1]].stored<q->entries[i].stored){
+            q->order[j]=q->order[j-1];
+            --j;
+        }
+        q->order[j]=i;
+    }
     q->cursor=0;
     const unsigned workers=q->helpers<q->count?q->helpers:q->count-1;
     for(unsigned i=0;i<workers;i++)SubmitThreadpoolWork(q->work);
