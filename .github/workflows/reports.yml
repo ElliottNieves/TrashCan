@@ -1,0 +1,78 @@
+name: TrashCan reports
+on:
+  schedule:
+    - cron: '8,23,38,53 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: trashcan-reports
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'elliottn73/TrashCan' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish queued in-game reports
+        env:
+          READER: ${{ secrets.TRASHCAN_REPORT_READER }}
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          # No checkout, shell interpolation or credentials in the download.
+          # Player input is data, including when displayed in a public issue.
+          import http.client
+          import json
+          import os
+          import re
+
+          def request(host, path, payload=None):
+              headers = {"User-Agent": "TrashCan-reports", "Content-Type": "application/json"}
+              if host == "api.github.com":
+                  headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+              else:
+                  headers["X-TrashCan-Queue"] = os.environ["READER"]
+              conn = http.client.HTTPSConnection(host, timeout=15)
+              try:
+                  conn.request("GET" if payload is None else "POST", path,
+                               None if payload is None else json.dumps(payload), headers)
+                  response = conn.getresponse()
+                  if response.status not in (200, 201):
+                      raise RuntimeError(f"HTTP status {response.status} from {host}")
+                  return json.loads(response.read())
+              finally:
+                  conn.close()
+
+          queue = "trashcan-reports.daintyquince2.chatgpt.site"
+          api = "api.github.com"
+          path = "/repos/elliottn73/TrashCan/issues"
+          pending = request(queue, "/v1/pending")["reports"][:3]
+          if pending:
+              # Recover if a previous run posted but lost the acknowledgement.
+              previous = request(api, path + "?state=all&per_page=100&creator=github-actions%5Bbot%5D")
+          for row in pending:
+              key = row["id"]
+              if not re.fullmatch("[a-f0-9]{24}", key):
+                  raise ValueError("Invalid receipt")
+              marker = "<!-- trashcan-report-" + key + " -->"
+              number = next((x["number"] for x in previous if marker in (x.get("body") or "")), None)
+              if not number:
+                  kind = {"performance": "Performance issue", "bug": "Bug"}[row["category"]]
+                  diagnostic = row["diagnostics"]
+                  note = row["note"] or "No note provided."
+                  if len(note) > 1200 or len(diagnostic) > 1800 or any(c in note + diagnostic for c in ("@", chr(96), "\r")):
+                      raise ValueError("Unexpected report fields")
+                  stage = re.search(r"/ Stage ([1-9][0-9]?) /", diagnostic)
+                  where = " in Stage " + stage[1] if stage else ""
+                  title = f"[TrashCan] {kind}{where} ({key[:8]})"
+                  fence = chr(96) * 3
+                  body = (f"Sent from the in-game menu. Report {key[:8]}.\n\n"
+                          f"### Player note\n\n{fence}text\n{note}\n{fence}\n\n"
+                          f"### Session diagnostics\n\n{fence}text\n{diagnostic}\n{fence}\n\n{marker}")
+                  number = request(api, path, {"title": title, "body": body})["number"]
+              request(queue, "/v1/done", {"id": key, "issue": number})
+          print(f"Handled {len(pending)} report(s).")
